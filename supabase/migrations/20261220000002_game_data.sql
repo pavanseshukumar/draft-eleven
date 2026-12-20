@@ -123,65 +123,12 @@ create trigger draft_selections_immutable
   before update or delete on public.draft_selections
   for each row execute function public.forbid_selection_change();
 
-create table public.campaigns (
-  id          uuid primary key,
-  profile_id  uuid not null references public.profiles (id) on delete cascade,
-  draft_id    uuid not null references public.draft_sessions (id),
-  team_name   text not null,
-  seed        bigint not null,
-  status      text not null check (status in ('in-progress', 'perfect', 'ended', 'abandoned')),
-  reference   jsonb not null,
-  xi_snapshot jsonb not null,
-  created_at  timestamptz not null,
-  updated_at  timestamptz not null
-);
-
-create table public.fixtures (
-  campaign_id       uuid not null references public.campaigns (id) on delete cascade,
-  match_no          int  not null check (match_no between 1 and 14),
-  opponent_team_id  text not null,
-  opponent_season   int  not null,
-  opponent_snapshot jsonb not null,
-  venue             text not null check (venue in ('home', 'away')),
-  pitch             text not null check (pitch in ('balanced', 'flat', 'slow', 'green')),
-  seed              bigint not null,
-  status            text not null check (status in ('upcoming', 'won', 'lost', 'not-played')),
-  played_at         timestamptz,
-  primary key (campaign_id, match_no),
-  unique (campaign_id, opponent_team_id, opponent_season),
-  foreign key (opponent_team_id, opponent_season) references public.team_seasons (team_id, season)
-);
-
--- Simulated results. These are game simulations, never real IPL results.
-create table public.match_results (
-  campaign_id    uuid not null,
-  match_no       int  not null,
-  winner         text not null check (winner in ('A', 'B')),
-  margin         text not null,
-  engine_version text not null,
-  result         jsonb not null,
-  played_at      timestamptz not null,
-  primary key (campaign_id, match_no),
-  foreign key (campaign_id, match_no) references public.fixtures (campaign_id, match_no) on delete cascade
-);
-
-create table public.user_achievements (
-  profile_id     uuid not null references public.profiles (id) on delete cascade,
-  achievement_id text not null,
-  unlocked_at    timestamptz not null,
-  primary key (profile_id, achievement_id)
-);
-
 -- Row-level security: every row belongs to the signed-in (anonymous or permanent) user.
 alter table public.positions         enable row level security;
 alter table public.profiles          enable row level security;
 alter table public.draft_sessions    enable row level security;
 alter table public.draft_rolls       enable row level security;
 alter table public.draft_selections  enable row level security;
-alter table public.campaigns         enable row level security;
-alter table public.fixtures          enable row level security;
-alter table public.match_results     enable row level security;
-alter table public.user_achievements enable row level security;
 
 create policy "positions read" on public.positions for select using (true);
 
@@ -195,13 +142,3 @@ create policy "own rolls" on public.draft_rolls
 create policy "own selections" on public.draft_selections
   for all using (exists (select 1 from public.draft_sessions d where d.id = draft_id and d.profile_id = auth.uid()))
   with check (exists (select 1 from public.draft_sessions d where d.id = draft_id and d.profile_id = auth.uid()));
-create policy "own campaigns" on public.campaigns
-  for all using (profile_id = auth.uid()) with check (profile_id = auth.uid());
-create policy "own fixtures" on public.fixtures
-  for all using (exists (select 1 from public.campaigns c where c.id = campaign_id and c.profile_id = auth.uid()))
-  with check (exists (select 1 from public.campaigns c where c.id = campaign_id and c.profile_id = auth.uid()));
-create policy "own results" on public.match_results
-  for all using (exists (select 1 from public.campaigns c where c.id = campaign_id and c.profile_id = auth.uid()))
-  with check (exists (select 1 from public.campaigns c where c.id = campaign_id and c.profile_id = auth.uid()));
-create policy "own achievements" on public.user_achievements
-  for all using (profile_id = auth.uid()) with check (profile_id = auth.uid());

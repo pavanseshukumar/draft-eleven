@@ -1,10 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { Campaign } from "@/domain/campaign/campaign";
-import type { DraftSession } from "@/domain/draft/draft";
-import type { GameState, UnlockedAchievement } from "@/domain/game-state";
-import type { Fixture } from "@/domain/campaign/campaign";
-import type { DraftSelection } from "@/domain/draft/draft";
-import type { MatchResult } from "@/domain/simulation/types";
+import type { DraftSelection, DraftSession } from "@/domain/draft/draft";
+import type { GameState } from "@/domain/game-state";
 import { emptyState, type GameRepository } from "./repository";
 
 interface RollRow {
@@ -33,35 +29,6 @@ interface DraftRow {
   updated_at: string;
   draft_rolls: RollRow[];
   draft_selections: SelectionRow[];
-}
-interface ResultRow {
-  result: MatchResult;
-}
-interface FixtureRow {
-  match_no: number;
-  opponent_snapshot: Fixture["opponent"];
-  venue: Fixture["venue"];
-  pitch: Fixture["pitch"];
-  seed: number | string;
-  status: Fixture["status"];
-  played_at: string | null;
-  match_results: ResultRow | ResultRow[] | null;
-}
-interface CampaignRow {
-  id: string;
-  draft_id: string;
-  team_name: string;
-  seed: number | string;
-  status: Campaign["status"];
-  reference: Campaign["reference"];
-  xi_snapshot: Campaign["xi"];
-  created_at: string;
-  updated_at: string;
-  fixtures: FixtureRow[];
-}
-interface AchievementRow {
-  achievement_id: string;
-  unlocked_at: string;
 }
 
 /**
@@ -105,21 +72,12 @@ export class SupabaseRepository implements GameRepository {
   async load(): Promise<GameState> {
     const uid = await this.uid();
     const state = emptyState(uid, new Date().toISOString());
-    const [drafts, campaigns, achievements] = await Promise.all([
-      this.check(
-        this.client
-          .from("draft_sessions")
-          .select("id, seed, status, created_at, updated_at, draft_rolls(*), draft_selections(*)")
-          .order("created_at"),
-      ),
-      this.check(
-        this.client
-          .from("campaigns")
-          .select("id, draft_id, team_name, seed, status, reference, xi_snapshot, created_at, updated_at, fixtures(*, match_results(*))")
-          .order("created_at"),
-      ),
-      this.check(this.client.from("user_achievements").select("achievement_id, unlocked_at")),
-    ]);
+    const drafts = await this.check(
+      this.client
+        .from("draft_sessions")
+        .select("id, seed, status, created_at, updated_at, draft_rolls(*), draft_selections(*)")
+        .order("created_at"),
+    );
 
     state.drafts = ((drafts.data ?? []) as unknown as DraftRow[]).map((d) => ({
       id: d.id,
@@ -147,33 +105,6 @@ export class SupabaseRepository implements GameRepository {
         .map((s) => ({ positionId: s.position_id, rollIndex: s.roll_index, selectedAt: s.selected_at, player: s.snapshot })),
     }));
 
-    state.campaigns = ((campaigns.data ?? []) as unknown as CampaignRow[]).map((c) => ({
-      id: c.id,
-      draftId: c.draft_id,
-      teamName: c.team_name,
-      seed: Number(c.seed),
-      status: c.status,
-      reference: c.reference,
-      xi: c.xi_snapshot,
-      createdAt: c.created_at,
-      updatedAt: c.updated_at,
-      fixtures: [...c.fixtures]
-        .sort((a, b) => a.match_no - b.match_no)
-        .map((f) => ({
-          matchNo: f.match_no,
-          opponent: f.opponent_snapshot,
-          venue: f.venue,
-          pitch: f.pitch,
-          seed: Number(f.seed),
-          status: f.status,
-          result: (Array.isArray(f.match_results) ? f.match_results[0] : f.match_results)?.result ?? null,
-          playedAt: f.played_at,
-        })),
-    }));
-    state.achievements = ((achievements.data ?? []) as unknown as AchievementRow[]).map((a) => ({
-      id: a.achievement_id,
-      unlockedAt: a.unlocked_at,
-    }));
     return state;
   }
 
@@ -221,61 +152,6 @@ export class SupabaseRepository implements GameRepository {
         ),
       );
     }
-  }
-
-  async saveCampaign(c: Campaign): Promise<void> {
-    const uid = await this.uid();
-    await this.check(
-      this.client.from("campaigns").upsert({
-        id: c.id, profile_id: uid, draft_id: c.draftId, team_name: c.teamName, seed: c.seed, status: c.status,
-        reference: c.reference, xi_snapshot: c.xi, created_at: c.createdAt, updated_at: c.updatedAt,
-      }),
-    );
-    await this.check(
-      this.client.from("fixtures").upsert(
-        c.fixtures.map((f) => ({
-          campaign_id: c.id,
-          match_no: f.matchNo,
-          opponent_team_id: f.opponent.franchiseId,
-          opponent_season: f.opponent.season,
-          opponent_snapshot: f.opponent,
-          venue: f.venue,
-          pitch: f.pitch,
-          seed: f.seed,
-          status: f.status,
-          played_at: f.playedAt,
-        })),
-        { onConflict: "campaign_id,match_no" },
-      ),
-    );
-    const results = c.fixtures.filter((f) => f.result);
-    if (results.length) {
-      await this.check(
-        this.client.from("match_results").upsert(
-          results.map((f) => ({
-            campaign_id: c.id,
-            match_no: f.matchNo,
-            winner: f.result!.winner,
-            margin: f.result!.margin,
-            engine_version: f.result!.engineVersion,
-            result: f.result,
-            played_at: f.playedAt,
-          })),
-          { onConflict: "campaign_id,match_no" },
-        ),
-      );
-    }
-  }
-
-  async saveAchievements(unlocked: UnlockedAchievement[]): Promise<void> {
-    const uid = await this.uid();
-    if (!unlocked.length) return;
-    await this.check(
-      this.client.from("user_achievements").upsert(
-        unlocked.map((a) => ({ profile_id: uid, achievement_id: a.id, unlocked_at: a.unlockedAt })),
-        { onConflict: "profile_id,achievement_id", ignoreDuplicates: true },
-      ),
-    );
   }
 
   async reset(): Promise<void> {

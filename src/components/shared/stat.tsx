@@ -51,7 +51,7 @@ export function RatingBar({
   max?: number;
   tone?: "gold" | "blue" | "green" | "red";
 }) {
-  const color = { gold: "bg-gold", blue: "bg-[#6fa8c9]", green: "bg-victory", red: "bg-error" }[tone];
+  const color = { gold: "bg-gold", blue: "bg-cool", green: "bg-victory", red: "bg-error" }[tone];
   return (
     <div className="flex items-center gap-2 text-xs">
       <span className="w-12 shrink-0 text-muted-foreground">{label}</span>
@@ -88,5 +88,24 @@ export function EmptyState({
       {children && <div className="mt-2 max-w-md text-sm text-muted-foreground">{children}</div>}
       {action && <div className="mt-6">{action}</div>}
     </div>
+  );
+}
+
+/** A change in team rating: green ▲ when the team got better, red ▼ when it got worse. */
+export function RatingDelta({ delta, className }: { delta: number | null; className?: string }) {
+  if (delta === null) return null;
+  const label = delta > 0 ? `up ${delta}` : delta < 0 ? `down ${-delta}` : "no change";
+  return (
+    <span
+      className={cn(
+        "tnum inline-flex items-center gap-0.5 text-xs font-semibold",
+        delta > 0 ? "text-victory" : delta < 0 ? "text-error" : "text-muted-foreground",
+        className,
+      )}
+      aria-label={`Team rating ${label}`}
+      title={`Team rating ${label}`}
+    >
+      <span aria-hidden="true">{delta > 0 ? `▲${delta}` : delta < 0 ? `▼${-delta}` : "±0"}</span>
+    </span>
   );
 }

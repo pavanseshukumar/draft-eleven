@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { evaluateAchievements } from "@/domain/achievements/achievements";
 import { applyRoll, createDraft } from "@/domain/draft/draft";
 import { LocalRepository } from "@/persistence/local-repository";
 import { loadIndex, NOW } from "./helpers";
@@ -34,18 +33,5 @@ describe("local (demo-mode) repository", () => {
     expect(again.drafts).toHaveLength(1);
     // The pending roll survives a reload, so reloading cannot re-roll.
     expect(again.drafts[0].rolls[0]).toEqual(d.rolls[0]);
-  });
-
-  it("never stores an achievement twice", async () => {
-    const repo = new LocalRepository();
-    await repo.saveAchievements([{ id: "first-draft", unlockedAt: NOW }]);
-    await repo.saveAchievements([{ id: "first-draft", unlockedAt: NOW }]);
-    expect((await repo.load()).achievements).toHaveLength(1);
-  });
-});
-
-describe("achievements", () => {
-  it("unlocks nothing for an empty game and skips already unlocked ones", () => {
-    expect(evaluateAchievements({ drafts: [], campaigns: [] }, new Set())).toEqual([]);
   });
 });

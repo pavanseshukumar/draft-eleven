@@ -2,8 +2,10 @@
 
 import { CheckCircle2, Circle } from "lucide-react";
 import { useId } from "react";
+import { RatingDelta } from "@/components/shared/stat";
 import { POSITIONS, REQUIREMENT_LABELS } from "@/domain/config/game-config";
 import type { DraftSession, PoolEntry } from "@/domain/draft/draft";
+import { ratingProgression } from "@/domain/rating/rating";
 import { displayName } from "@/domain/types";
 import { cn } from "@/lib/utils";
 
@@ -21,12 +23,23 @@ export function PositionsPanel({
   const headingId = useId();
   const byPosition = new Map(draft.selections.map((s) => [s.positionId, s]));
   const filled = draft.selections.length;
+  const steps = ratingProgression(draft.selections.map((s) => s.player));
+  const stepByPosition = new Map(draft.selections.map((s, i) => [s.positionId, steps[i]]));
+  const latest = steps.at(-1);
   return (
     <section aria-labelledby={headingId} className={cn("surface p-4", className)}>
       <div className="mb-3 flex items-baseline justify-between">
         <h2 id={headingId} className="font-heading text-sm font-bold">{title}</h2>
-        <span className="tnum text-xs text-muted-foreground">
-          <span className="font-semibold text-foreground">{filled}</span> / {POSITIONS.length} filled
+        <span className="tnum flex items-baseline gap-2 text-xs text-muted-foreground">
+          <span>
+            <span className="font-semibold text-foreground">{filled}</span> / {POSITIONS.length} filled
+          </span>
+          {latest && (
+            <span className="flex items-baseline gap-1">
+              · Rating <span className="font-heading text-sm font-bold text-gold">{latest.rating}</span>
+              <RatingDelta delta={latest.delta} />
+            </span>
+          )}
         </span>
       </div>
       <div className="mb-3 h-1 overflow-hidden rounded-full bg-secondary">
@@ -62,6 +75,7 @@ export function PositionsPanel({
                   <div className="truncate text-[0.7rem] text-muted-foreground">{REQUIREMENT_LABELS[pos.requirement]}</div>
                 )}
               </div>
+              {sel && <RatingDelta delta={stepByPosition.get(pos.id)?.delta ?? null} className="shrink-0" />}
               {!sel && entries && (
                 <span
                   className={cn("tnum shrink-0 text-xs", candidates ? "font-semibold text-gold" : "text-muted-foreground/70")}

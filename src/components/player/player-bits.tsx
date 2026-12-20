@@ -32,7 +32,7 @@ export function OverseasBadge({ player }: { player: Player }) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <Badge variant="outline" className="gap-1 border-[#6fa8c9]/40 text-[#9cc6df]">
+          <Badge variant="outline" className="gap-1 border-cool/40 text-cool-soft">
             <Globe2 className="size-3" aria-hidden="true" />
             Overseas
           </Badge>

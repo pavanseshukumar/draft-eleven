@@ -14,12 +14,12 @@ const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], displa
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Draft XI — Build your XI. Conquer the league.", template: "%s · Draft XI" },
+  title: { default: "Draft XI — Build your XI from IPL history", template: "%s · Draft XI" },
   description:
-    "A historical IPL team-building strategy game. Roll a franchise and season, draft eleven players, then try to win all fourteen league matches.",
+    "A historical IPL team-building strategy game. Roll a franchise and season, draft eleven players and see how your XI rates.",
 };
 
-export const viewport: Viewport = { themeColor: "#101C25" };
+export const viewport: Viewport = { themeColor: "#120F24" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const kind = getDataset().dataset.meta.kind;
@@ -53,9 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </main>
             <footer className="hidden border-t border-border py-6 text-xs text-muted-foreground lg:block">
               <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-6">
-                <p>
-                  Match results are game simulations based on historical statistics — not real-world results or predictions.
-                </p>
+                <p>Player and team ratings are derived from historical IPL statistics.</p>
                 <Link href="/data" className="shrink-0 underline-offset-4 hover:text-foreground hover:underline">
                   Data sources & methodology
                 </Link>

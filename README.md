@@ -1,10 +1,8 @@
 # Draft XI
 
-**Build your XI. Conquer the league.**
+**Build your XI. Chase the top rating.**
 
-Draft XI is a strategy game about building a team from IPL history. It is not fantasy cricket. Each ROLL draws a franchise and a season, and you pick one player who played for that team-season into one open position. Positions are never rolled and nothing can be replaced. Once all eleven positions are filled, your XI plays a 14-match campaign against historical sides. One loss ends the run, and 14 wins earns the Perfect 14.
-
-Match results are **simulations**. Player inputs come from real historical statistics, but no simulated result claims to be a real match.
+Draft XI is a strategy game about building a team from IPL history. It is not fantasy cricket. Each ROLL draws a franchise and a season, and you pick one player who played for that team-season into one open position. Positions are never rolled and nothing can be replaced. Once all eleven positions are filled, your XI gets a final team rating out of 99, built from its batting, bowling and balance.
 
 ## Quick start
 
@@ -18,7 +16,7 @@ No credentials are needed. Without Supabase variables, progress is saved in the 
 | Script | What it does |
 | --- | --- |
 | `npm run dev` / `build` / `start` | Next.js 16 (App Router, Turbopack, Cache Components) |
-| `npm test` | Vitest: eligibility, draft rules, simulation calibration, campaign balance, persistence, SQL migrations (PGlite) |
+| `npm test` | Vitest: eligibility, draft rules, 1v1 duels, persistence, SQL migrations (PGlite) |
 | `npm run lint` / `typecheck` | ESLint / `tsc --noEmit` |
 | `npm run data:fetch` | Download Cricsheet IPL + international archives, the people register and Wikidata names/styles into `data/raw/` |
 | `npm run data:build` | Rebuild `data/processed/ipl_dataset.json`, `validation_report.md` and Supabase seed CSVs |
@@ -40,26 +38,23 @@ The data scripts need Python 3.10+ and only the standard library.
   - A player drafted by either side, in any season, is off the board for both.
   - When both XIs are done, the higher team rating wins. Level ratings go to the higher total of player ratings, then a draw. A side that runs out of rolls forfeits.
   - Duels are saved in the browser's localStorage. Logic lives in `src/domain/duel/`.
-- **Campaign:** 14 seeded fixtures in three difficulty tiers, with alternating home/away and seeded pitches. Each match is reproducible from its seed.
+- **Team rating:** 0.45 × batting (mean of the best seven batting ratings) + 0.45 × bowling (mean of the best five bowling ratings) + 0.10 × balance. It is shown on `/xi` and in the draft room once the XI is complete.
 
 ## Architecture
 
 ```
 src/domain/        pure TypeScript game logic (no React): config, eligibility, draft, team validation,
-                   rating model, ball-by-ball engine, campaign, achievements, stats
+                   rating model, 1v1 duel
 src/data/          dataset indexing (pure)
 src/server/        server-only dataset loading
 src/persistence/   GameRepository: local (localStorage) and Supabase implementations
-src/app/           routes: / (dashboard), /draft, /xi, /campaign, /match/[campaignId]/[matchNo], /stats,
-                   /achievements, /data; API: /api/pool, /api/campaign/opponents
-src/components/    UI (shadcn/ui + Tailwind, Framer Motion for the roll reveal, Recharts for worm/Manhattan)
+src/app/           routes: / (dashboard), /draft, /duel, /xi, /data; API: /api/pool
+src/components/    UI (shadcn/ui + Tailwind, Framer Motion for the roll reveal)
 scripts/data/      Python import pipeline
 supabase/          migrations + reference-data seed
 ```
 
 **Rating model:** batting and bowling indices are relative to each season's league averages, which keeps eras comparable. Small samples are shrunk toward career figures and then toward a below-average prior. The formulas are on the `/data` page.
-
-**Engine:** ball-by-ball and seeded (mulberry32). It models phase and pitch effects, a 4-over bowling quota, extras, run-outs and super overs, and picks a Player of the Match. Calibration tests check that average totals stay in a realistic T20 range. The engine sits behind `simulateMatch` and can be swapped out.
 
 ## Supabase (optional)
 

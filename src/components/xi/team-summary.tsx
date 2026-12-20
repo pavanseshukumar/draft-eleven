@@ -6,7 +6,7 @@ import { teamStrength } from "@/domain/rating/rating";
 import { validateTeam } from "@/domain/team/validation";
 import { cn } from "@/lib/utils";
 
-export function TeamSummary({ selections }: { selections: DraftSelection[] }) {
+export function TeamSummary({ selections, complete }: { selections: DraftSelection[]; complete: boolean }) {
   const v = validateTeam(selections);
   const strength = selections.length ? teamStrength(selections.map((s) => s.player)) : null;
   const cells = [
@@ -19,6 +19,22 @@ export function TeamSummary({ selections }: { selections: DraftSelection[] }) {
   ];
   return (
     <div className="space-y-5">
+      {strength && (
+        <section aria-labelledby="rating-h" className="surface p-4">
+          <h2 id="rating-h" className="eyebrow">{complete ? "Final team rating" : "Team rating so far"}</h2>
+          <p className="tnum mt-1 font-heading text-5xl font-extrabold text-gold">{strength.overall}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            0.45 × batting + 0.45 × bowling + 0.10 × balance, out of 99.
+            {!complete && " It changes until all eleven positions are filled."}
+          </p>
+          <div className="mt-4 space-y-1.5 border-t border-border pt-3">
+            <RatingBar label="Batting" value={strength.batting} />
+            <RatingBar label="Bowling" value={strength.bowling} tone="blue" />
+            <RatingBar label="Balance" value={strength.allRound} tone="green" />
+          </div>
+        </section>
+      )}
+
       <section aria-labelledby="balance-h" className="surface p-4">
         <h2 id="balance-h" className="mb-3 font-heading text-sm font-bold">Team balance</h2>
         <dl className="grid grid-cols-3 gap-3">
@@ -29,20 +45,13 @@ export function TeamSummary({ selections }: { selections: DraftSelection[] }) {
             </div>
           ))}
         </dl>
-        {strength && (
-          <div className="mt-4 space-y-1.5 border-t border-border pt-3">
-            <RatingBar label="Batting" value={strength.batting} />
-            <RatingBar label="Bowling" value={strength.bowling} tone="blue" />
-            <RatingBar label="Balance" value={strength.allRound} tone="green" />
-          </div>
-        )}
       </section>
 
       <section aria-labelledby="valid-h" className="surface p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 id="valid-h" className="font-heading text-sm font-bold">Validation</h2>
           <span className={cn("text-xs font-semibold", v.valid ? "text-victory" : "text-muted-foreground")}>
-            {v.valid ? "Ready for the league" : "Not ready"}
+            {v.valid ? "Valid XI" : "Not complete"}
           </span>
         </div>
         <ul className="space-y-2">

@@ -61,12 +61,12 @@ function Slot({ position, selection, onOpen, index }: { position: PositionDef; s
 export function Ground({ selections, onOpen }: { selections: DraftSelection[]; onOpen?: (s: DraftSelection) => void }) {
   const byId = new Map(selections.map((s) => [s.positionId, s]));
   return (
-    <div className="relative overflow-hidden rounded-xl border border-border bg-[#0f2430] p-4 sm:p-8">
+    <div className="relative overflow-hidden rounded-xl border border-border bg-pitch p-4 sm:p-8">
       {/* Field markings */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="absolute inset-[4%] rounded-[50%] border border-ivory/[0.07] bg-[radial-gradient(ellipse_at_center,rgb(53_167_122/0.10),transparent_70%)]" />
+        <div className="absolute inset-[4%] rounded-[50%] border border-ivory/[0.07] bg-[radial-gradient(ellipse_at_center,color-mix(in_oklab,var(--victory)_10%,transparent),transparent_70%)]" />
         <div className="absolute inset-[22%] rounded-[50%] border border-dashed border-ivory/[0.08]" />
-        <div className="absolute top-1/2 left-1/2 h-[34%] w-[5%] min-w-6 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-[#c9b48a]/[0.10] ring-1 ring-[#c9b48a]/15" />
+        <div className="absolute top-1/2 left-1/2 h-[34%] w-[5%] min-w-6 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-wicket/[0.10] ring-1 ring-wicket/15" />
       </div>
       <div className="relative space-y-5">
         {ZONES.map((zone) => {

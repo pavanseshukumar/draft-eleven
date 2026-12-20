@@ -1,6 +1,5 @@
-import type { Campaign } from "@/domain/campaign/campaign";
 import type { DraftSession } from "@/domain/draft/draft";
-import type { GameState, UnlockedAchievement } from "@/domain/game-state";
+import type { GameState } from "@/domain/game-state";
 
 /**
  * Storage boundary. Gameplay logic never talks to a backend directly; the
@@ -10,8 +9,6 @@ export interface GameRepository {
   readonly kind: "local" | "supabase";
   load(): Promise<GameState>;
   saveDraft(draft: DraftSession): Promise<void>;
-  saveCampaign(campaign: Campaign): Promise<void>;
-  saveAchievements(unlocked: UnlockedAchievement[]): Promise<void>;
   reset(): Promise<void>;
 }
 
@@ -20,8 +17,6 @@ export function emptyState(profileId: string, now: string): GameState {
     version: 1,
     profile: { id: profileId, displayName: "Manager", createdAt: now },
     drafts: [],
-    campaigns: [],
-    achievements: [],
   };
 }
 
