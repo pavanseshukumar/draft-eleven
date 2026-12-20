@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     "A historical IPL team-building strategy game. Roll a franchise and season, draft eleven players and see how your XI rates.",
 };
 
-export const viewport: Viewport = { themeColor: "#101C25" };
+export const viewport: Viewport = { themeColor: "#120F24" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const kind = getDataset().dataset.meta.kind;

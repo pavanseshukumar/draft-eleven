@@ -5,9 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Draft XI brand system — dark-first.
- *   Midnight navy #101C25 · Champagne gold #D6AD68 · Ivory #F5F0E7
- *   Slate blue #263B46 · Victory green #35A77A · Error red #D75C5C
+ * Draft XI brand system — dark-first "Twilight & Orange".
+ *   Indigo night #120F24 · Sunset orange #FF8A3D · Lavender white #F6F2FF
+ *   Dusk violet #2A2550 · Victory green #3FD08F · Error red #FF5470
  */
 @theme inline {
   --color-background: var(--background);
@@ -68,24 +68,24 @@
 :root,
 .dark {
   /* Brand palette. Names are roles: "gold" is the accent, "navy" the base, "ivory" the text. */
-  --navy: #101c25;
-  --navy-raised: #142430;
-  --gold: #d6ad68;
-  --gold-soft: #e7c993;
-  --ivory: #f5f0e7;
-  --slate: #263b46;
-  --victory: #35a77a;
-  --error: #d75c5c;
-  --cool: #6fa8c9;
-  --cool-soft: #9cc6df;
-  --pitch: #0f2430;
-  --wicket: #c9b48a;
+  --navy: #120f24;
+  --navy-raised: #1a1633;
+  --gold: #ff8a3d;
+  --gold-soft: #ffb98a;
+  --ivory: #f6f2ff;
+  --slate: #2a2550;
+  --victory: #3fd08f;
+  --error: #ff5470;
+  --cool: #5ec8e5;
+  --cool-soft: #a5e2f2;
+  --pitch: #17143a;
+  --wicket: #c3a8ff;
 
-  --surface-pop: #172a37;
-  --surface-muted: #1b2e3a;
-  --surface-accent: #213541;
-  --text-muted: #a3b2bb;
-  --on-gold: #101c25;
+  --surface-pop: #1f1a3d;
+  --surface-muted: #211c40;
+  --surface-accent: #262048;
+  --text-muted: #a9a3c4;
+  --on-gold: #1a0f05;
 
   /* shadcn roles, derived from the palette above */
   --background: var(--navy);
@@ -115,33 +115,6 @@
   color-scheme: dark;
 }
 
-/* Candidate palettes, previewed with <html data-palette="…">. */
-html[data-palette="floodlight"] {
-  --navy: #0e1116; --navy-raised: #161a21; --gold: #4f8cff; --gold-soft: #9dbcff; --ivory: #eef1f6;
-  --slate: #232a36; --victory: #3ecf8e; --error: #f2555a; --cool: #b48cff; --cool-soft: #d2bbff;
-  --pitch: #10161f; --wicket: #8aa0c0; --surface-pop: #1a1f28; --surface-muted: #1b212b;
-  --surface-accent: #20262f; --text-muted: #9aa4b2; --on-gold: #0b0f15;
-}
-html[data-palette="pitch"] {
-  --navy: #0b1712; --navy-raised: #112119; --gold: #c4e46a; --gold-soft: #dcf0a3; --ivory: #f1f5ee;
-  --slate: #1f3329; --victory: #45d6a4; --error: #ff6b5e; --cool: #7cc6f0; --cool-soft: #b4def7;
-  --pitch: #0e2419; --wicket: #b9c98e; --surface-pop: #15281e; --surface-muted: #172a20;
-  --surface-accent: #1b3026; --text-muted: #a0b3a7; --on-gold: #0b1712;
-}
-html[data-palette="sunset"] {
-  --navy: #120f24; --navy-raised: #1a1633; --gold: #ff8a3d; --gold-soft: #ffb98a; --ivory: #f6f2ff;
-  --slate: #2a2550; --victory: #3fd08f; --error: #ff5470; --cool: #5ec8e5; --cool-soft: #a5e2f2;
-  --pitch: #17143a; --wicket: #c3a8ff; --surface-pop: #1f1a3d; --surface-muted: #211c40;
-  --surface-accent: #262048; --text-muted: #a9a3c4; --on-gold: #1a0f05;
-}
-html[data-palette="clubhouse"] {
-  --navy: #f4f1ea; --navy-raised: #ffffff; --gold: #a8741a; --gold-soft: #7d5410; --ivory: #15222c;
-  --slate: #dcd6ca; --victory: #1d8a5b; --error: #c43d3d; --cool: #2f6f99; --cool-soft: #245a7e;
-  --pitch: #e9f0e9; --wicket: #b39b6a; --surface-pop: #ffffff; --surface-muted: #eee9df;
-  --surface-accent: #e7e1d5; --text-muted: #59646e; --on-gold: #ffffff;
-  --border: color-mix(in oklab, var(--ivory) 13%, transparent);
-  color-scheme: light;
-}
 
 @layer base {
   * {
