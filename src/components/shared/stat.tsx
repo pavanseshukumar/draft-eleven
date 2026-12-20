@@ -90,3 +90,22 @@ export function EmptyState({
     </div>
   );
 }
+
+/** A change in team rating: green ▲ when the team got better, red ▼ when it got worse. */
+export function RatingDelta({ delta, className }: { delta: number | null; className?: string }) {
+  if (delta === null) return null;
+  const label = delta > 0 ? `up ${delta}` : delta < 0 ? `down ${-delta}` : "no change";
+  return (
+    <span
+      className={cn(
+        "tnum inline-flex items-center gap-0.5 text-xs font-semibold",
+        delta > 0 ? "text-victory" : delta < 0 ? "text-error" : "text-muted-foreground",
+        className,
+      )}
+      aria-label={`Team rating ${label}`}
+      title={`Team rating ${label}`}
+    >
+      <span aria-hidden="true">{delta > 0 ? `▲${delta}` : delta < 0 ? `▼${-delta}` : "±0"}</span>
+    </span>
+  );
+}

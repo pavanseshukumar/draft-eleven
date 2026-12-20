@@ -4,8 +4,10 @@ import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { RatingDelta } from "@/components/shared/stat";
 import type { PoolEntry } from "@/domain/draft/draft";
-import { displayName } from "@/domain/types";
+import { ratingImpact } from "@/domain/rating/rating";
+import { displayName, type SeasonPlayer } from "@/domain/types";
 import { cn } from "@/lib/utils";
 
 /**
@@ -17,6 +19,8 @@ interface Props {
   onCancel: () => void;
   onConfirm: (positionId: string) => void;
   busy: boolean;
+  /** Players already in the XI. */
+  team: SeasonPlayer[];
 }
 
 export function SelectDialog(props: Props) {
@@ -25,12 +29,13 @@ export function SelectDialog(props: Props) {
   return <SelectDialogInner key={props.entry.sp.key} {...props} entry={props.entry} />;
 }
 
-function SelectDialogInner({ entry, onCancel, onConfirm, busy }: Props & { entry: PoolEntry }) {
+function SelectDialogInner({ entry, onCancel, onConfirm, busy, team }: Props & { entry: PoolEntry }) {
   const single = entry.openEligible.length === 1;
   const [positionId, setPositionId] = useState<string | null>(single ? entry.openEligible[0].id : null);
   const [step, setStep] = useState<"choose" | "confirm">(single ? "confirm" : "choose");
   const name = displayName(entry.sp.player);
   const position = entry.openEligible.find((p) => p.id === positionId);
+  const impact = ratingImpact(team, entry.sp);
   const reasonFor = (id: string) => entry.matrix.find((m) => m.position.id === id)?.reason;
 
   return (
@@ -90,6 +95,17 @@ function SelectDialogInner({ entry, onCancel, onConfirm, busy }: Props & { entry
               <li>
                 <span className="text-muted-foreground">Fills:</span> {position?.label} — this position closes for the rest of the
                 draft.
+              </li>
+              <li className="flex flex-wrap items-baseline gap-x-1.5">
+                <span className="text-muted-foreground">Team rating:</span>
+                {impact.before === null ? (
+                  <span className="tnum font-semibold text-gold">starts at {impact.after}</span>
+                ) : (
+                  <>
+                    <span className="tnum">{impact.before} → <span className="font-semibold text-gold">{impact.after}</span></span>
+                    <RatingDelta delta={impact.delta} />
+                  </>
+                )}
               </li>
               <li>
                 <span className="text-muted-foreground">Uses:</span> this roll. Your next roll unlocks straight after.

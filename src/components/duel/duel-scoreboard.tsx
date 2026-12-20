@@ -3,6 +3,8 @@
 import { POSITIONS, RULES } from "@/domain/config/game-config";
 import { overseasCount, rollsRemaining } from "@/domain/draft/draft";
 import { activeSide, pickNumber, upcomingTurns, type DuelSession, type SideIndex } from "@/domain/duel/duel";
+import { RatingDelta } from "@/components/shared/stat";
+import { ratingProgression } from "@/domain/rating/rating";
 import { cn } from "@/lib/utils";
 import { SIDE_TONE } from "./side-tone";
 
@@ -45,6 +47,7 @@ export function DuelScoreboard({ duel }: { duel: DuelSession }) {
 function SideCard({ duel, side, active }: { duel: DuelSession; side: SideIndex; active: boolean }) {
   const { name, draft } = duel.sides[side];
   const tone = SIDE_TONE[side];
+  const latest = ratingProgression(draft.selections.map((s) => s.player)).at(-1);
   const status =
     draft.status === "complete" ? "XI complete" : draft.status === "exhausted" ? "Out of rolls" : active ? "On the clock" : "Waiting";
   return (
@@ -64,6 +67,13 @@ function SideCard({ duel, side, active }: { duel: DuelSession; side: SideIndex; 
         </p>
       </div>
       <dl className="mt-3 flex gap-5 text-xs">
+        <div>
+          <dt className="text-muted-foreground">Team rating</dt>
+          <dd className="tnum flex items-baseline gap-1.5 font-semibold">
+            {latest ? latest.rating : "—"}
+            {latest && <RatingDelta delta={latest.delta} />}
+          </dd>
+        </div>
         <div>
           <dt className="text-muted-foreground">Overseas</dt>
           <dd className="tnum font-semibold">

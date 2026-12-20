@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useGame } from "@/components/game/game-provider";
 import { PageSkeleton } from "@/components/shared/loading";
 import { PageHeader } from "@/components/shared/page-header";
-import { EmptyState, Stat } from "@/components/shared/stat";
+import { EmptyState, RatingDelta, Stat } from "@/components/shared/stat";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,7 +33,7 @@ import {
   type PoolEntry,
 } from "@/domain/draft/draft";
 import { displayName, type Franchise, type TeamSeason } from "@/domain/types";
-import { teamStrength } from "@/domain/rating/rating";
+import { ratingProgression, teamStrength } from "@/domain/rating/rating";
 import { PlayerPool } from "./player-pool";
 import { PositionsPanel } from "./positions-panel";
 import { RollStage, useRollReveal } from "./roll-stage";
@@ -79,6 +79,8 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
   const available = entries?.filter((e) => e.available).length ?? 0;
   const unavailable = entries ? entries.length - available : 0;
   const skip = entries ? canSkip(draft, entries) : null;
+  const team = draft.selections.map((s) => s.player);
+  const latestStep = ratingProgression(team).at(-1);
 
   const doRoll = async () => {
     setBusy(true);
@@ -153,8 +155,23 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
         }
       />
 
-      <dl className="surface mb-5 grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
-        <Stat label="Positions filled" value={`${draft.selections.length}/${POSITIONS.length}`} tone="gold" />
+      <dl className="surface mb-5 grid grid-cols-2 gap-4 p-4 sm:grid-cols-5">
+        <Stat
+          label="Team rating"
+          value={
+            latestStep ? (
+              <span className="flex items-baseline gap-2">
+                {latestStep.rating}
+                <RatingDelta delta={latestStep.delta} className="text-sm" />
+              </span>
+            ) : (
+              "—"
+            )
+          }
+          tone="gold"
+          hint={latestStep ? (latestStep.delta === null ? "After your first pick" : "Change from your last pick") : "Rated after your first pick"}
+        />
+        <Stat label="Positions filled" value={`${draft.selections.length}/${POSITIONS.length}`} />
         <Stat label="Rolls used" value={`${draft.rolls.length}/${RULES.maxRolls}`} />
         <Stat label="Opportunities left" value={rollsRemaining(draft)} />
         <Stat label="Overseas" value={`${overseasCount(draft)}/${RULES.maxOverseas}`} />
@@ -251,7 +268,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
             poolError ? (
               <EmptyState title="Could not load players">{poolError}</EmptyState>
             ) : entries ? (
-              <PlayerPool entries={entries} filledPositionIds={filled} onSelect={setSelecting} />
+              <PlayerPool entries={entries} filledPositionIds={filled} onSelect={setSelecting} team={team} />
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {Array.from({ length: 4 }, (_, i) => (
@@ -275,7 +292,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
         </aside>
       </div>
 
-      <SelectDialog entry={selecting} busy={busy} onCancel={() => setSelecting(null)} onConfirm={confirmSelect} />
+      <SelectDialog entry={selecting} busy={busy} onCancel={() => setSelecting(null)} onConfirm={confirmSelect} team={team} />
     </>
   );
 }

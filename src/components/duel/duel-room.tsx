@@ -250,7 +250,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
             (poolError ? (
               <EmptyState title="Could not load players">{poolError}</EmptyState>
             ) : entries ? (
-              <PlayerPool entries={entries} filledPositionIds={filled} onSelect={setSelecting} />
+              <PlayerPool entries={entries} filledPositionIds={filled} onSelect={setSelecting} team={me.draft.selections.map((x) => x.player)} />
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {Array.from({ length: 4 }, (_, i) => (
@@ -280,7 +280,13 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
         </aside>
       </div>
 
-      <SelectDialog entry={selecting} busy={busy} onCancel={() => setSelecting(null)} onConfirm={confirmSelect} />
+      <SelectDialog
+        entry={selecting}
+        busy={busy}
+        onCancel={() => setSelecting(null)}
+        onConfirm={confirmSelect}
+        team={me.draft.selections.map((x) => x.player)}
+      />
     </>
   );
 }

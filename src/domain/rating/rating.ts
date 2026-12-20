@@ -160,3 +160,33 @@ export function teamStrength(players: SeasonPlayer[]): TeamStrength {
   const allRound = Math.round(clamp(40 + dual * 15, 0, 99));
   return { batting, bowling, allRound, overall: Math.round(batting * 0.45 + bowling * 0.45 + allRound * 0.1) };
 }
+
+/** Team rating, or null for an empty team (a rating of nobody means nothing). */
+export function teamRating(players: SeasonPlayer[]): number | null {
+  return players.length ? teamStrength(players).overall : null;
+}
+
+export interface RatingStep {
+  /** Team rating straight after this pick. */
+  rating: number;
+  /** Change from the rating before this pick; null for the first pick. */
+  delta: number | null;
+}
+
+/** The team rating after every pick, in pick order, so each selection shows how it moved the team. */
+export function ratingProgression(picks: SeasonPlayer[]): RatingStep[] {
+  let before: number | null = null;
+  return picks.map((_, i) => {
+    const rating = teamRating(picks.slice(0, i + 1))!;
+    const step = { rating, delta: before === null ? null : rating - before };
+    before = rating;
+    return step;
+  });
+}
+
+/** What the team rating would become if `candidate` joined `team`. */
+export function ratingImpact(team: SeasonPlayer[], candidate: SeasonPlayer) {
+  const before = teamRating(team);
+  const after = teamRating([...team, candidate])!;
+  return { before, after, delta: before === null ? null : after - before };
+}

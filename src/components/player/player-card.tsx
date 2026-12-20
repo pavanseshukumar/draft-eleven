@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { Check, Info, Lock } from "lucide-react";
-import { MiniStat } from "@/components/shared/stat";
+import { MiniStat, RatingDelta } from "@/components/shared/stat";
 import { Button } from "@/components/ui/button";
 import type { PoolEntry } from "@/domain/draft/draft";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
@@ -18,6 +18,7 @@ export function PlayerCard({
   onToggleCompare,
   onSelect,
   onDetails,
+  impact,
 }: {
   entry: PoolEntry;
   filledPositionIds: Set<string>;
@@ -25,6 +26,8 @@ export function PlayerCard({
   onToggleCompare: () => void;
   onSelect: () => void;
   onDetails: () => void;
+  /** Projected change in team rating if this player is picked. */
+  impact?: number | null;
 }) {
   const { sp, profile, matrix, available, unavailableText } = entry;
   const s = sp.season;
@@ -60,6 +63,11 @@ export function PlayerCard({
         <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
           <span className="tnum font-heading text-lg leading-none font-extrabold text-gold">{rating.overall}</span>
           <span className="text-[0.6rem] tracking-wider text-muted-foreground uppercase">Rating</span>
+          {available && impact !== undefined && impact !== null && (
+            <span className="mt-1 flex items-center gap-1 text-[0.6rem] tracking-wider text-muted-foreground uppercase">
+              Team <RatingDelta delta={impact} />
+            </span>
+          )}
         </div>
       </header>
 

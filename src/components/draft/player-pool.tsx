@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { PoolEntry } from "@/domain/draft/draft";
-import { rateSeasonPlayer } from "@/domain/rating/rating";
+import { rateSeasonPlayer, ratingImpact } from "@/domain/rating/rating";
 import { displayName, type SeasonPlayer } from "@/domain/types";
 import { CompareDialog } from "./compare-dialog";
 
@@ -38,8 +38,11 @@ export function PlayerPool({
   entries,
   filledPositionIds,
   onSelect,
+  team,
 }: {
   entries: PoolEntry[];
+  /** Players already in the XI, used to show how each pick would move the team rating. */
+  team: SeasonPlayer[];
   filledPositionIds: Set<string>;
   onSelect: (e: PoolEntry) => void;
 }) {
@@ -68,6 +71,11 @@ export function PlayerPool({
         return (va - vb) * s.dir;
       });
   }, [entries, q, role, sort, showUnavailable]);
+
+  const impacts = useMemo(
+    () => new Map(entries.filter((e) => e.available).map((e) => [e.sp.key, ratingImpact(team, e.sp).delta])),
+    [entries, team],
+  );
 
   const comparing = entries.filter((e) => compare.includes(e.sp.key));
   const toggleCompare = (key: string) =>
@@ -136,6 +144,7 @@ export function PlayerPool({
               onToggleCompare={() => toggleCompare(e.sp.key)}
               onSelect={() => onSelect(e)}
               onDetails={() => setDetail(e.sp)}
+              impact={impacts.get(e.sp.key)}
             />
           ))}
         </div>
