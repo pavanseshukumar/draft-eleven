@@ -33,6 +33,7 @@ import {
   type PoolEntry,
 } from "@/domain/draft/draft";
 import { displayName, type Franchise, type TeamSeason } from "@/domain/types";
+import { teamStrength } from "@/domain/rating/rating";
 import { PlayerPool } from "./player-pool";
 import { PositionsPanel } from "./positions-panel";
 import { RollStage, useRollReveal } from "./roll-stage";
@@ -164,8 +165,11 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
           <div className="flex items-center gap-3">
             <PartyPopper className="size-6 text-victory" aria-hidden="true" />
             <div>
-              <p className="font-heading font-bold">Your XI is complete</p>
-              <p className="text-sm text-muted-foreground">All eleven positions are filled. Review the team, then take on the league.</p>
+              <p className="font-heading font-bold">
+                Your XI is complete · Final team rating{" "}
+                <span className="tnum text-gold">{teamStrength(draft.selections.map((s) => s.player)).overall}</span>
+              </p>
+              <p className="text-sm text-muted-foreground">All eleven positions are filled. Review the batting, bowling and balance breakdown.</p>
             </div>
           </div>
           <Button asChild>

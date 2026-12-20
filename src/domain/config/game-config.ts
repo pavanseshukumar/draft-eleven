@@ -22,7 +22,7 @@ export interface PositionDef {
   requirement: PositionRequirement;
   /** Ground zone used by the My XI layout. */
   zone: "top" | "middle" | "lower" | "keeper" | "attack";
-  /** Default batting order slot used by the simulation (1-based). */
+  /** Default batting order slot (1-based), used to list an XI in batting order. */
   battingOrder: number;
 }
 
@@ -68,7 +68,6 @@ export const RULES = {
   allowReplacement: false,
   /** How the roll picks a team-season. */
   rollStrategy: "franchise-then-season" as "franchise-then-season" | "team-season-uniform",
-  campaignMatches: 14,
 } as const;
 
 /**

@@ -1,4 +1,3 @@
-import { buildOpponent, type OpponentTeam } from "@/domain/campaign/campaign";
 import {
   seasonPlayerKey,
   type Dataset,
@@ -11,9 +10,7 @@ import {
 /** Pure, framework-free index over a dataset. Used by the server and by tests. */
 export interface DatasetIndex {
   dataset: Dataset;
-  reference: SeasonContext;
   playerPool(franchiseId: string, season: number): SeasonPlayer[] | null;
-  allOpponents(): OpponentTeam[];
 }
 
 export function meanContext(contexts: SeasonContext[]): SeasonContext {
@@ -39,7 +36,6 @@ export function indexDataset(dataset: Dataset): DatasetIndex {
     careerContext.set(pid, meanContext(seasons.map((s) => ctx[String(s)])));
   }
   const playersById = new Map<string, Player>(dataset.players.map((p) => [p.id, p]));
-  const reference = meanContext(Object.values(ctx));
 
   const toSeasonPlayer = (ps: PlayerSeason): SeasonPlayer => ({
     key: seasonPlayerKey(ps.playerId, ps.franchiseId, ps.season),
@@ -55,18 +51,5 @@ export function indexDataset(dataset: Dataset): DatasetIndex {
     return rows.map(toSeasonPlayer).sort((a, b) => b.season.matches - a.season.matches);
   };
 
-  let opponents: OpponentTeam[] | null = null;
-  const allOpponents = () => {
-    if (!opponents) {
-      const fr = new Map(dataset.franchises.map((f) => [f.id, f]));
-      opponents = dataset.teamSeasons
-        .map((ts) => ({ teamSeason: ts, franchise: fr.get(ts.franchiseId)!, squad: playerPool(ts.franchiseId, ts.season) ?? [] }))
-        .filter((t) => t.squad.length >= 11)
-        .map(buildOpponent)
-        .filter((o) => o.players.length === 11);
-    }
-    return opponents;
-  };
-
-  return { dataset, reference, playerPool, allOpponents };
+  return { dataset, playerPool };
 }

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/shared/page-header";
 import { ELIGIBILITY, POSITIONS, REQUIREMENT_LABELS, RULES } from "@/domain/config/game-config";
 import { RATING_MODEL } from "@/domain/rating/rating";
-import { ENGINE_PARAMS, ENGINE_VERSION } from "@/domain/simulation/engine";
 import { getDataset } from "@/server/dataset";
 
 export const metadata: Metadata = { title: "Data & methodology" };
@@ -116,28 +115,12 @@ export default function DataPage() {
             blended towards a below-average prior, so limited evidence is never assumed to be excellent.
           </p>
           <p>
-            <strong>Team rating</strong> (which decides 1v1 matches) = 0.45 × batting (mean of the best seven batting ratings) + 0.45 ×
+            <strong>Team rating</strong> (your final score, and what decides 1v1 matches) = 0.45 × batting (mean of the best seven batting ratings) + 0.45 ×
             bowling (mean of the best five bowling ratings) + 0.10 × balance (40, plus 15 for each player rated 45+ with both bat
             and ball, capped at 99). Level team ratings are separated by the total of individual player ratings.
           </p>
         </Section>
 
-        <Section title="Match simulation">
-          <p>
-            Engine <strong>{ENGINE_VERSION}</strong> simulates every delivery. Outcome probabilities combine the batter&apos;s and
-            bowler&apos;s indices against a neutral reference league, adjusted for phase (powerplay, middle, death), pitch, home
-            advantage ({ENGINE_PARAMS.homeAdvantage * 100}%) and chase pressure. Bowling plans respect the four-over limit and use each
-            bowler&apos;s historical phase usage.
-          </p>
-          <p>
-            Each fixture stores its random seed: replaying a match with the same teams and seed reproduces the identical scorecard.
-            Opponents are hypothetical best XIs chosen from players who actually played for that team-season, using the same position
-            model as your draft.
-          </p>
-          <p>
-            <strong>Results are game simulations based on historical performance — not real IPL results and not predictions.</strong>
-          </p>
-        </Section>
       </div>
     </>
   );

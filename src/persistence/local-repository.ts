@@ -1,6 +1,5 @@
-import type { Campaign } from "@/domain/campaign/campaign";
 import type { DraftSession } from "@/domain/draft/draft";
-import type { GameState, UnlockedAchievement } from "@/domain/game-state";
+import type { GameState } from "@/domain/game-state";
 import { emptyState, newId, type GameRepository } from "./repository";
 
 const KEY = "draft-xi:state:v1";
@@ -14,7 +13,7 @@ export class LocalRepository implements GameRepository {
       const raw = window.localStorage.getItem(KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as GameState;
-        if (parsed.version === 1) return parsed;
+        if (parsed.version === 1) return { version: 1, profile: parsed.profile, drafts: parsed.drafts ?? [] };
       }
     } catch {
       // Corrupt or unavailable storage: start fresh below.
@@ -43,22 +42,6 @@ export class LocalRepository implements GameRepository {
         ? s.drafts.map((d) => (d.id === draft.id ? draft : d))
         : [...s.drafts, draft],
     }));
-  }
-
-  async saveCampaign(campaign: Campaign): Promise<void> {
-    this.update((s) => ({
-      ...s,
-      campaigns: s.campaigns.some((c) => c.id === campaign.id)
-        ? s.campaigns.map((c) => (c.id === campaign.id ? campaign : c))
-        : [...s.campaigns, campaign],
-    }));
-  }
-
-  async saveAchievements(unlocked: UnlockedAchievement[]): Promise<void> {
-    this.update((s) => {
-      const have = new Set(s.achievements.map((a) => a.id));
-      return { ...s, achievements: [...s.achievements, ...unlocked.filter((a) => !have.has(a.id))] };
-    });
   }
 
   async reset(): Promise<void> {
