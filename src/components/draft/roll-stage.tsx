@@ -173,7 +173,7 @@ export function RollStage({
             onClick={onRoll}
             disabled={!canRoll || busy}
             aria-describedby="roll-help"
-            className="h-14 min-w-44 gap-2.5 px-8 font-heading text-base font-extrabold tracking-[0.2em] shadow-[0_8px_30px_-10px_rgb(214_173_104/0.6)] transition-transform hover:-translate-y-0.5 disabled:shadow-none"
+            className="h-14 min-w-44 gap-2.5 px-8 font-heading text-base font-extrabold tracking-[0.2em] shadow-[0_8px_30px_-10px_color-mix(in_oklab,var(--gold)_60%,transparent)] transition-transform hover:-translate-y-0.5 disabled:shadow-none"
           >
             {canRoll ? <Dices className="size-5" /> : <Lock className="size-4" />}
             ROLL

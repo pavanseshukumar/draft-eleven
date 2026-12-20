@@ -32,7 +32,7 @@ export function FranchiseBadge({
         className,
       )}
       style={{
-        background: `linear-gradient(140deg, ${primary} 0%, color-mix(in oklab, ${primary} 55%, #101c25) 100%)`,
+        background: `linear-gradient(140deg, ${primary} 0%, color-mix(in oklab, ${primary} 55%, var(--background)) 100%)`,
         boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${secondary ?? primary} 45%, transparent)`,
       }}
     >

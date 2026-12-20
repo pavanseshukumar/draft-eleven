@@ -51,7 +51,7 @@ export function RatingBar({
   max?: number;
   tone?: "gold" | "blue" | "green" | "red";
 }) {
-  const color = { gold: "bg-gold", blue: "bg-[#6fa8c9]", green: "bg-victory", red: "bg-error" }[tone];
+  const color = { gold: "bg-gold", blue: "bg-cool", green: "bg-victory", red: "bg-error" }[tone];
   return (
     <div className="flex items-center gap-2 text-xs">
       <span className="w-12 shrink-0 text-muted-foreground">{label}</span>

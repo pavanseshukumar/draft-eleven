@@ -42,7 +42,7 @@ export function Dashboard({ datasetLine }: { datasetLine: string }) {
 
   return (
     <div className="space-y-8">
-      <section className="relative overflow-hidden rounded-xl border border-border bg-[linear-gradient(135deg,#142430_0%,#101c25_60%)] px-6 py-12 sm:px-10 sm:py-16">
+      <section className="relative overflow-hidden rounded-xl border border-border bg-[linear-gradient(135deg,var(--navy-raised)_0%,var(--navy)_60%)] px-6 py-12 sm:px-10 sm:py-16">
         <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-24 size-[420px] rounded-full border border-gold/15" />
         <div aria-hidden="true" className="pointer-events-none absolute -top-10 -right-10 size-[260px] rounded-full border border-dashed border-gold/10" />
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} className="relative max-w-2xl">

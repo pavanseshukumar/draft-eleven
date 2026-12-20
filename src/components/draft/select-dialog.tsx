@@ -66,7 +66,7 @@ function SelectDialogInner({ entry, onCancel, onConfirm, busy, team }: Props & {
                       value={p.id}
                       checked={positionId === p.id}
                       onChange={() => setPositionId(p.id)}
-                      className="mt-1 accent-[#d6ad68]"
+                      className="mt-1 accent-gold"
                     />
                     <span>
                       <span className="block text-sm font-semibold">{p.label}</span>

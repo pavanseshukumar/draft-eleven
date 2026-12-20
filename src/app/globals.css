@@ -45,14 +45,18 @@
   --color-sidebar-accent: var(--accent);
   --color-sidebar-accent-foreground: var(--accent-foreground);
 
-  --color-navy: #101c25;
-  --color-navy-raised: #142430;
-  --color-gold: #d6ad68;
-  --color-gold-soft: #e7c993;
-  --color-ivory: #f5f0e7;
-  --color-slate: #263b46;
-  --color-victory: #35a77a;
-  --color-error: #d75c5c;
+  --color-navy: var(--navy);
+  --color-navy-raised: var(--navy-raised);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-ivory: var(--ivory);
+  --color-slate: var(--slate);
+  --color-victory: var(--victory);
+  --color-error: var(--error);
+  --color-cool: var(--cool);
+  --color-cool-soft: var(--cool-soft);
+  --color-pitch: var(--pitch);
+  --color-wicket: var(--wicket);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -63,31 +67,80 @@
 
 :root,
 .dark {
-  --background: #101c25;
-  --foreground: #f5f0e7;
-  --card: #142430;
-  --card-foreground: #f5f0e7;
-  --popover: #172a37;
-  --popover-foreground: #f5f0e7;
-  --primary: #d6ad68;
-  --primary-foreground: #101c25;
-  --secondary: #263b46;
-  --secondary-foreground: #f5f0e7;
-  --muted: #1b2e3a;
-  --muted-foreground: #a3b2bb;
-  --accent: #213541;
-  --accent-foreground: #f5f0e7;
-  --destructive: #d75c5c;
-  --border: rgb(245 240 231 / 0.09);
-  --input: rgb(245 240 231 / 0.14);
-  --ring: #d6ad68;
-  --chart-1: #d6ad68;
-  --chart-2: #6fa8c9;
-  --chart-3: #35a77a;
-  --chart-4: #d75c5c;
-  --chart-5: #a3b2bb;
+  /* Brand palette. Names are roles: "gold" is the accent, "navy" the base, "ivory" the text. */
+  --navy: #101c25;
+  --navy-raised: #142430;
+  --gold: #d6ad68;
+  --gold-soft: #e7c993;
+  --ivory: #f5f0e7;
+  --slate: #263b46;
+  --victory: #35a77a;
+  --error: #d75c5c;
+  --cool: #6fa8c9;
+  --cool-soft: #9cc6df;
+  --pitch: #0f2430;
+  --wicket: #c9b48a;
+
+  --surface-pop: #172a37;
+  --surface-muted: #1b2e3a;
+  --surface-accent: #213541;
+  --text-muted: #a3b2bb;
+  --on-gold: #101c25;
+
+  /* shadcn roles, derived from the palette above */
+  --background: var(--navy);
+  --foreground: var(--ivory);
+  --card: var(--navy-raised);
+  --card-foreground: var(--ivory);
+  --popover: var(--surface-pop);
+  --popover-foreground: var(--ivory);
+  --primary: var(--gold);
+  --primary-foreground: var(--on-gold);
+  --secondary: var(--slate);
+  --secondary-foreground: var(--ivory);
+  --muted: var(--surface-muted);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--surface-accent);
+  --accent-foreground: var(--ivory);
+  --destructive: var(--error);
+  --border: color-mix(in oklab, var(--ivory) 9%, transparent);
+  --input: color-mix(in oklab, var(--ivory) 14%, transparent);
+  --ring: var(--gold);
+  --chart-1: var(--gold);
+  --chart-2: var(--cool);
+  --chart-3: var(--victory);
+  --chart-4: var(--error);
+  --chart-5: var(--text-muted);
   --radius: 0.5rem;
   color-scheme: dark;
+}
+
+/* Candidate palettes, previewed with <html data-palette="…">. */
+html[data-palette="floodlight"] {
+  --navy: #0e1116; --navy-raised: #161a21; --gold: #4f8cff; --gold-soft: #9dbcff; --ivory: #eef1f6;
+  --slate: #232a36; --victory: #3ecf8e; --error: #f2555a; --cool: #b48cff; --cool-soft: #d2bbff;
+  --pitch: #10161f; --wicket: #8aa0c0; --surface-pop: #1a1f28; --surface-muted: #1b212b;
+  --surface-accent: #20262f; --text-muted: #9aa4b2; --on-gold: #0b0f15;
+}
+html[data-palette="pitch"] {
+  --navy: #0b1712; --navy-raised: #112119; --gold: #c4e46a; --gold-soft: #dcf0a3; --ivory: #f1f5ee;
+  --slate: #1f3329; --victory: #45d6a4; --error: #ff6b5e; --cool: #7cc6f0; --cool-soft: #b4def7;
+  --pitch: #0e2419; --wicket: #b9c98e; --surface-pop: #15281e; --surface-muted: #172a20;
+  --surface-accent: #1b3026; --text-muted: #a0b3a7; --on-gold: #0b1712;
+}
+html[data-palette="sunset"] {
+  --navy: #120f24; --navy-raised: #1a1633; --gold: #ff8a3d; --gold-soft: #ffb98a; --ivory: #f6f2ff;
+  --slate: #2a2550; --victory: #3fd08f; --error: #ff5470; --cool: #5ec8e5; --cool-soft: #a5e2f2;
+  --pitch: #17143a; --wicket: #c3a8ff; --surface-pop: #1f1a3d; --surface-muted: #211c40;
+  --surface-accent: #262048; --text-muted: #a9a3c4; --on-gold: #1a0f05;
+}
+html[data-palette="clubhouse"] {
+  --navy: #f4f1ea; --navy-raised: #ffffff; --gold: #a8741a; --gold-soft: #7d5410; --ivory: #15222c;
+  --slate: #dcd6ca; --victory: #1d8a5b; --error: #c43d3d; --cool: #2f6f99; --cool-soft: #245a7e;
+  --pitch: #e9f0e9; --wicket: #b39b6a; --surface-pop: #ffffff; --surface-muted: #eee9df;
+  --surface-accent: #e7e1d5; --text-muted: #59646e; --on-gold: #ffffff;
+  --border: color-mix(in oklab, var(--ivory) 13%, transparent);
+  color-scheme: light;
 }
 
 @layer base {
@@ -100,8 +153,8 @@
   body {
     @apply bg-background text-foreground;
     background-image:
-      radial-gradient(1200px 600px at 85% -10%, rgb(214 173 104 / 0.07), transparent 60%),
-      radial-gradient(900px 500px at -10% 110%, rgb(38 59 70 / 0.55), transparent 60%);
+      radial-gradient(1200px 600px at 85% -10%, color-mix(in oklab, var(--gold) 7%, transparent), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, color-mix(in oklab, var(--slate) 55%, transparent), transparent 60%);
     background-attachment: fixed;
   }
   h1,
@@ -128,7 +181,7 @@
     @apply rounded-lg border border-border bg-card;
   }
   .gold-rule {
-    background: linear-gradient(90deg, transparent, rgb(214 173 104 / 0.6), transparent);
+    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--gold) 60%, transparent), transparent);
   }
 }
 
