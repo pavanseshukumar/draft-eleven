@@ -1,0 +1,162 @@
+import { roleProfile } from "../eligibility/eligibility";
+import type { SeasonContext, SeasonPlayer } from "../types";
+
+/**
+ * Transparent rating model.
+ *
+ * Every index is a ratio to the league average of the same season, so players
+ * from 2009 (≈7.5 runs per over) and 2025 (≈9.6) are comparable. Small samples
+ * are shrunk towards the player's IPL career, and the career is shrunk towards
+ * a below-average prior — a player with little evidence is never assumed good.
+ *
+ *   srIdx    = player strike rate / league strike rate           (1.0 = league average)
+ *   avgIdx   = (runs / league average + K·prior) / (dismissals + K)
+ *   runIdx   = runs conceded per ball / league economy per ball  (< 1.0 is good)
+ *   wktIdx   = wickets per ball / league wickets per ball         (> 1.0 is good)
+ *
+ *   batting rating = 50 + 60·ln(srIdx) + 22·ln(avgIdx)            clamped to 1–99
+ *   bowling rating = 50 − 70·ln(runIdx) + 25·ln(wktIdx)           clamped to 1–99
+ */
+export const RATING_MODEL = {
+  srPriorBalls: 60,
+  avgPriorDismissals: 4,
+  bowlPriorBalls: 120,
+  unknownBatterSrIdx: 0.85,
+  unknownBatterAvgIdx: 0.55,
+  unknownBowlerRunIdx: 1.12,
+  unknownBowlerWktIdx: 0.75,
+  minBallsToRateBowling: 24,
+  battingWeights: { sr: 60, avg: 22 },
+  bowlingWeights: { econ: 70, wkt: 25 },
+  keeperBonus: 3,
+} as const;
+
+export interface BattingIndex {
+  srIdx: number;
+  avgIdx: number;
+  fourIdx: number;
+  sixIdx: number;
+}
+
+export interface BowlingIndex {
+  runIdx: number;
+  wktIdx: number;
+  /** Share of historical balls bowled in each phase (career), for bowling plans. */
+  phaseShare: { pp: number; mid: number; death: number };
+}
+
+export interface PlayerRating {
+  batting: number;
+  bowling: number | null;
+  overall: number;
+  bat: BattingIndex;
+  bowl: BowlingIndex;
+}
+
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+const shrink = (value: number, weight: number, prior: number, priorWeight: number) =>
+  (value * weight + prior * priorWeight) / (weight + priorWeight);
+
+export function battingIndex(sp: SeasonPlayer): BattingIndex {
+  const M = RATING_MODEL;
+  const { season, player, context: ctx, careerContext: cctx } = sp;
+  const c = player.career.bat;
+  const s = season.bat;
+
+  const careerSr = c.balls ? c.runs / c.balls / (cctx.batStrikeRate / 100) : M.unknownBatterSrIdx;
+  const careerSrIdx = shrink(careerSr, c.balls, M.unknownBatterSrIdx, M.srPriorBalls);
+  const seasonSr = s.balls ? s.runs / s.balls / (ctx.batStrikeRate / 100) : careerSrIdx;
+  const srIdx = shrink(seasonSr, s.balls, careerSrIdx, M.srPriorBalls);
+
+  const K = M.avgPriorDismissals;
+  const careerAvgIdx = (c.runs / cctx.batAverage + K * M.unknownBatterAvgIdx) / (c.inns - c.no + K);
+  const avgIdx = (s.runs / ctx.batAverage + K * careerAvgIdx) / (s.inns - s.no + K);
+
+  const careerFour = c.balls ? c.fours / c.balls / cctx.fourPerBall : 0.8;
+  const careerSix = c.balls ? c.sixes / c.balls / cctx.sixPerBall : 0.6;
+  const cFour = shrink(careerFour, c.balls, 0.8, M.srPriorBalls);
+  const cSix = shrink(careerSix, c.balls, 0.6, M.srPriorBalls);
+  const fourIdx = shrink(s.balls ? s.fours / s.balls / ctx.fourPerBall : cFour, s.balls, cFour, M.srPriorBalls);
+  const sixIdx = shrink(s.balls ? s.sixes / s.balls / ctx.sixPerBall : cSix, s.balls, cSix, M.srPriorBalls);
+
+  return { srIdx, avgIdx, fourIdx, sixIdx };
+}
+
+function econPerBall(ctx: SeasonContext) {
+  return ctx.economy / 6;
+}
+
+export function bowlingIndex(sp: SeasonPlayer): BowlingIndex {
+  const M = RATING_MODEL;
+  const { season, player, context: ctx, careerContext: cctx } = sp;
+  const c = player.career.bowl;
+  const s = season.bowl;
+  const K = M.bowlPriorBalls;
+
+  const careerRun = c.balls ? c.runs / c.balls / econPerBall(cctx) : M.unknownBowlerRunIdx;
+  const careerRunIdx = shrink(careerRun, c.balls, M.unknownBowlerRunIdx, K);
+  const runIdx = shrink(s.balls ? s.runs / s.balls / econPerBall(ctx) : careerRunIdx, s.balls, careerRunIdx, K);
+
+  const careerWkt = c.balls ? (c.wkts * cctx.bowlStrikeRate) / c.balls : M.unknownBowlerWktIdx;
+  const careerWktIdx = shrink(careerWkt, c.balls, M.unknownBowlerWktIdx, K);
+  const wktIdx = shrink(s.balls ? (s.wkts * ctx.bowlStrikeRate) / s.balls : careerWktIdx, s.balls, careerWktIdx, K);
+
+  const total = c.phase.pp[1] + c.phase.mid[1] + c.phase.death[1];
+  const phaseShare = total
+    ? { pp: c.phase.pp[1] / total, mid: c.phase.mid[1] / total, death: c.phase.death[1] / total }
+    : { pp: 0.3, mid: 0.45, death: 0.25 };
+  return { runIdx, wktIdx, phaseShare };
+}
+
+export function battingRating(b: BattingIndex): number {
+  const W = RATING_MODEL.battingWeights;
+  return Math.round(clamp(50 + W.sr * Math.log(b.srIdx) + W.avg * Math.log(b.avgIdx), 1, 99));
+}
+
+export function bowlingRatingOf(b: BowlingIndex): number {
+  const W = RATING_MODEL.bowlingWeights;
+  return Math.round(clamp(50 - W.econ * Math.log(b.runIdx) + W.wkt * Math.log(b.wktIdx), 1, 99));
+}
+
+export function rateSeasonPlayer(sp: SeasonPlayer): PlayerRating {
+  const bat = battingIndex(sp);
+  const bowl = bowlingIndex(sp);
+  const batting = battingRating(bat);
+  const rated = sp.season.bowl.balls >= RATING_MODEL.minBallsToRateBowling ||
+    sp.player.career.bowl.balls >= RATING_MODEL.minBallsToRateBowling * 3;
+  const bowling = rated ? bowlingRatingOf(bowl) : null;
+  const role = roleProfile(sp).primaryRole;
+
+  let overall: number;
+  if (role === "Bowler") overall = bowling ?? batting;
+  else if (role === "All-rounder") {
+    const hi = Math.max(batting, bowling ?? 0);
+    const lo = Math.min(batting, bowling ?? 0);
+    overall = 0.65 * hi + 0.35 * lo + 6;
+  } else if (role === "Wicketkeeper-Batter") overall = batting + RATING_MODEL.keeperBonus;
+  else overall = batting;
+  return { batting, bowling, overall: Math.round(clamp(overall, 1, 99)), bat, bowl };
+}
+
+export interface TeamStrength {
+  batting: number;
+  bowling: number;
+  allRound: number;
+  overall: number;
+}
+
+/** Team strength summary: top-seven batting, top-five bowling and balance. */
+export function teamStrength(players: SeasonPlayer[]): TeamStrength {
+  const ratings = players.map(rateSeasonPlayer);
+  const bat = ratings.map((r) => r.batting).sort((a, b) => b - a).slice(0, 7);
+  const bowl = ratings
+    .map((r) => r.bowling ?? 0)
+    .sort((a, b) => b - a)
+    .slice(0, 5);
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
+  const batting = Math.round(avg(bat));
+  const bowling = Math.round(avg(bowl));
+  const dual = ratings.filter((r) => r.batting >= 45 && (r.bowling ?? 0) >= 45).length;
+  const allRound = Math.round(clamp(40 + dual * 15, 0, 99));
+  return { batting, bowling, allRound, overall: Math.round(batting * 0.45 + bowling * 0.45 + allRound * 0.1) };
+}

@@ -1,0 +1,22 @@
+# Data
+
+| Folder | Contents | Committed |
+| --- | --- | --- |
+| `raw/` | Downloads from Cricsheet and Wikidata (`npm run data:fetch`) | No |
+| `enrichment/` | Maintainer-curated CSVs that fill gaps the sources leave | Yes |
+| `processed/` | `ipl_dataset.json` used by the app, `validation_report.md`, `seed/` CSVs for Supabase | JSON and report: yes. Seed CSVs: no (rebuild) |
+| `demo/` | Fictional demo dataset (`meta.kind = "demo"`, seasons 2101–2104, "Demo …" franchises) | Yes |
+
+## Sources and licences
+
+- **Cricsheet** (https://cricsheet.org): ball-by-ball IPL match data and the people register. Made available under the Open Data Commons Attribution License (ODC-By 1.0). Every match statistic in the app comes from this data. Attribution is shown on the `/data` page.
+- **Wikidata** (https://www.wikidata.org): full names and some bowling styles, matched by Cricinfo ID. CC0.
+- **`enrichment/*.csv`**: bowling types (338 rows), overseas overrides (24 rows) and keeper overrides (none yet). Every row is tagged `source=maintainer-curated` and `verification=unverified`. These rows need review against a primary source before they can be treated as verified.
+
+## Known gaps (see `processed/validation_report.md`)
+
+- Bowling type is unknown for some players. They cannot fill the Fast or Spinner slots, but the generic Bowler slot still accepts them.
+- Overseas status comes from men's Test/ODI/T20I appearances in Cricsheet. Players with no internationals there are treated as uncapped (not overseas) unless an override says otherwise. Cricsheet has no Afghanistan international data, which is why the overrides exist.
+- Super overs and substitute fielders are excluded. Season = calendar year of the first match.
+
+No statistic is invented. A team-season with no data is not offered by ROLL.

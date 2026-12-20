@@ -1,0 +1,66 @@
+import { CheckCircle2, XCircle } from "lucide-react";
+import { RatingBar } from "@/components/shared/stat";
+import { POSITIONS, RULES } from "@/domain/config/game-config";
+import type { DraftSelection } from "@/domain/draft/draft";
+import { teamStrength } from "@/domain/rating/rating";
+import { validateTeam } from "@/domain/team/validation";
+import { cn } from "@/lib/utils";
+
+export function TeamSummary({ selections }: { selections: DraftSelection[] }) {
+  const v = validateTeam(selections);
+  const strength = selections.length ? teamStrength(selections.map((s) => s.player)) : null;
+  const cells = [
+    { label: "Filled", value: `${selections.length}/${POSITIONS.length}` },
+    { label: "Remaining", value: POSITIONS.length - selections.length },
+    { label: "Overseas", value: `${v.overseas}/${RULES.maxOverseas}` },
+    { label: "Bowling options", value: `${v.bowlingOptions}/${RULES.minBowlingOptions}+` },
+    { label: "Wicketkeeper", value: v.wicketkeepers ? "Yes" : "No" },
+    { label: "Uncapped", value: v.uncapped },
+  ];
+  return (
+    <div className="space-y-5">
+      <section aria-labelledby="balance-h" className="surface p-4">
+        <h2 id="balance-h" className="mb-3 font-heading text-sm font-bold">Team balance</h2>
+        <dl className="grid grid-cols-3 gap-3">
+          {cells.map((c) => (
+            <div key={c.label}>
+              <dt className="text-[0.65rem] tracking-wider text-muted-foreground uppercase">{c.label}</dt>
+              <dd className="tnum font-heading text-lg font-bold">{c.value}</dd>
+            </div>
+          ))}
+        </dl>
+        {strength && (
+          <div className="mt-4 space-y-1.5 border-t border-border pt-3">
+            <RatingBar label="Batting" value={strength.batting} />
+            <RatingBar label="Bowling" value={strength.bowling} tone="blue" />
+            <RatingBar label="Balance" value={strength.allRound} tone="green" />
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="valid-h" className="surface p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="valid-h" className="font-heading text-sm font-bold">Validation</h2>
+          <span className={cn("text-xs font-semibold", v.valid ? "text-victory" : "text-muted-foreground")}>
+            {v.valid ? "Ready for the league" : "Not ready"}
+          </span>
+        </div>
+        <ul className="space-y-2">
+          {v.checks.map((c) => (
+            <li key={c.id} className="flex items-start gap-2 text-sm">
+              {c.ok ? (
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-victory" aria-label="Passed" />
+              ) : (
+                <XCircle className="mt-0.5 size-4 shrink-0 text-error" aria-label="Not yet met" />
+              )}
+              <div>
+                <div>{c.label}</div>
+                <div className="text-xs text-muted-foreground">{c.detail}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
