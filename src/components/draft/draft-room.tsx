@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleSlash, Dices, PartyPopper, RotateCcw } from "lucide-react";
+import { CircleSlash, Dices, PartyPopper, RotateCcw, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -33,12 +33,13 @@ import {
   type PoolEntry,
 } from "@/domain/draft/draft";
 import { displayName, type Franchise, type TeamSeason } from "@/domain/types";
-import { ratingProgression, teamStrength } from "@/domain/rating/rating";
+import { ratingImpact, ratingProgression, teamStrength } from "@/domain/rating/rating";
 import { PlayerPool } from "./player-pool";
 import { PositionsPanel } from "./positions-panel";
 import { RollStage, useRollReveal } from "./roll-stage";
 import { RollHistory } from "./roll-history";
-import { SelectDialog } from "./select-dialog";
+import { PositionPicker } from "./position-picker";
+import { MobileTeamBar, RatingChip, TeamSheet } from "./team-sheet";
 import { useRollPool } from "./use-roll-pool";
 
 export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]; teamSeasons: TeamSeason[] }) {
@@ -48,6 +49,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
   const [animateIndex, setAnimateIndex] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [selecting, setSelecting] = useState<PoolEntry | null>(null);
+  const [teamOpen, setTeamOpen] = useState(false);
 
   const seasons = useMemo(() => [...new Set(teamSeasons.map((t) => t.season))].sort(), [teamSeasons]);
   const phase = useRollReveal(roll, roll !== null && animateIndex === roll.index);
@@ -94,14 +96,17 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
     }
   };
 
-  const confirmSelect = async (positionId: string) => {
-    if (!selecting) return;
+  const pick = async (entry: PoolEntry, positionId: string) => {
     setBusy(true);
     try {
-      await game.select(selecting.sp, positionId);
+      const impact = ratingImpact(team, entry.sp);
+      await game.select(entry.sp, positionId);
       const pos = POSITIONS.find((p) => p.id === positionId)!;
-      toast.success(`${displayName(selecting.sp.player)} joins your XI`, { description: `${pos.label} · ${selecting.sp.season.teamName} ${selecting.sp.season.season}` });
+      const change = impact.delta === null ? "" : impact.delta > 0 ? ` ▲${impact.delta}` : impact.delta < 0 ? ` ▼${-impact.delta}` : " ±0";
+      toast.success(`${displayName(entry.sp.player)} → ${pos.label}`, { description: `Team rating ${impact.after}${change}` });
       setSelecting(null);
+      // On a phone the pool can be long: bring the ROLL button back into view.
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Selection failed");
     } finally {
@@ -123,6 +128,9 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
   };
 
   const showPool = roll !== null && phase === "revealed";
+  // One open position: pick straight away. Several: ask where, and that tap is the pick.
+  const choose = (entry: PoolEntry) =>
+    entry.openEligible.length === 1 ? pick(entry, entry.openEligible[0].id) : setSelecting(entry);
 
   return (
     <>
@@ -155,7 +163,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
         }
       />
 
-      <dl className="surface mb-5 grid grid-cols-2 gap-4 p-4 sm:grid-cols-5">
+      <dl className="surface mb-4 grid grid-cols-3 gap-3 p-3 sm:mb-5 sm:grid-cols-5 sm:gap-4 sm:p-4">
         <Stat
           label="Team rating"
           value={
@@ -169,12 +177,16 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
             )
           }
           tone="gold"
-          hint={latestStep ? (latestStep.delta === null ? "After your first pick" : "Change from your last pick") : "Rated after your first pick"}
+          hint={
+            <span className="hidden sm:inline">
+              {latestStep ? (latestStep.delta === null ? "After your first pick" : "Change from your last pick") : "Rated after your first pick"}
+            </span>
+          }
         />
-        <Stat label="Positions filled" value={`${draft.selections.length}/${POSITIONS.length}`} />
+        <Stat label="Picks" value={`${draft.selections.length}/${POSITIONS.length}`} />
         <Stat label="Rolls used" value={`${draft.rolls.length}/${RULES.maxRolls}`} />
-        <Stat label="Opportunities left" value={rollsRemaining(draft)} />
-        <Stat label="Overseas" value={`${overseasCount(draft)}/${RULES.maxOverseas}`} />
+        <Stat label="Opportunities left" value={rollsRemaining(draft)} className="max-sm:hidden" />
+        <Stat label="Overseas" value={`${overseasCount(draft)}/${RULES.maxOverseas}`} className="max-sm:hidden" />
       </dl>
 
       {draft.status === "complete" && (
@@ -223,8 +235,10 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
                 <p className="text-sm text-muted-foreground" aria-live="polite">
                   <span className="tnum font-semibold text-victory">{available}</span> available ·{" "}
                   <span className="tnum font-semibold text-foreground">{unavailable}</span> unavailable ·{" "}
-                  <span className="tnum font-semibold text-foreground">{POSITIONS.length - filled.size}</span> open positions ·{" "}
-                  {entries.length} players appeared for {roll?.teamName} in {roll?.season}
+                  <span className="tnum font-semibold text-foreground">{POSITIONS.length - filled.size}</span> open positions
+                  <span className="max-sm:hidden">
+                    {" "}· {entries.length} players appeared for {roll?.teamName} in {roll?.season}
+                  </span>
                 </p>
               ) : (
                 <Skeleton className="h-4 w-80 max-w-full" />
@@ -268,7 +282,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
             poolError ? (
               <EmptyState title="Could not load players">{poolError}</EmptyState>
             ) : entries ? (
-              <PlayerPool entries={entries} filledPositionIds={filled} onSelect={setSelecting} team={team} />
+              <PlayerPool entries={entries} filledPositionIds={filled} onSelect={choose} team={team} />
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {Array.from({ length: 4 }, (_, i) => (
@@ -286,13 +300,30 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
           )}
         </div>
 
-        <aside className="space-y-5" aria-label="Draft progress">
+        <aside className="hidden space-y-5 lg:block" aria-label="Draft progress">
           <PositionsPanel draft={draft} entries={showPool ? entries : null} />
           <RollHistory draft={draft} />
         </aside>
       </div>
 
-      <SelectDialog entry={selecting} busy={busy} onCancel={() => setSelecting(null)} onConfirm={confirmSelect} team={team} />
+      <PositionPicker entry={selecting} team={team} busy={busy} onPick={pick} onCancel={() => setSelecting(null)} />
+
+      <MobileTeamBar>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-muted-foreground">
+            Your XI · <span className="tnum font-semibold text-foreground">{draft.selections.length}/{POSITIONS.length}</span>
+          </p>
+          <RatingChip draft={draft} />
+        </div>
+        <Button variant="outline" className="h-11 px-4" onClick={() => setTeamOpen(true)}>
+          <Users /> View XI
+        </Button>
+      </MobileTeamBar>
+      <TeamSheet
+        open={teamOpen}
+        onOpenChange={setTeamOpen}
+        teams={[{ key: "me", name: "You", title: "Your XI", draft, entries: showPool ? entries : null, extra: <RollHistory draft={draft} /> }]}
+      />
     </>
   );
 }

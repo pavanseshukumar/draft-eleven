@@ -105,16 +105,16 @@ export function RollStage({
           style={{ background: `radial-gradient(600px 220px at 15% 0%, ${franchise!.primary}, transparent 70%)` }}
         />
       )}
-      <div className="relative flex flex-col gap-6 p-5 sm:p-6 md:flex-row md:items-center md:justify-between">
+      <div className="relative flex flex-col gap-4 p-4 sm:gap-6 sm:p-6 md:flex-row md:items-center md:justify-between">
         <div className="min-w-0 flex-1">
-          <h2 id="roll-heading" className="eyebrow mb-3">
+          <h2 id="roll-heading" className="eyebrow mb-2 sm:mb-3">
             {phase === "idle" ? "Next pick" : phase === "revealed" ? (heading ?? "Your roll") : "Rolling…"}
           </h2>
 
           {!showRoll ? (
             <div>
               <p className="font-heading text-xl font-bold sm:text-2xl">Roll a franchise and a season</p>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
                 The roll picks only a team and a year. You choose the player — and the open position they fill.
               </p>
             </div>
@@ -167,13 +167,13 @@ export function RollStage({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-col items-stretch gap-2 md:items-end">
+        <div className={cn("flex shrink-0 flex-col items-stretch gap-2 md:items-end", !canRoll && phase === "revealed" && "max-md:hidden")}>
           <Button
             size="lg"
             onClick={onRoll}
             disabled={!canRoll || busy}
             aria-describedby="roll-help"
-            className="h-14 min-w-44 gap-2.5 px-8 font-heading text-base font-extrabold tracking-[0.2em] shadow-[0_8px_30px_-10px_color-mix(in_oklab,var(--gold)_60%,transparent)] transition-transform hover:-translate-y-0.5 disabled:shadow-none"
+            className="h-14 w-full min-w-44 gap-2.5 px-8 md:w-auto font-heading text-base font-extrabold tracking-[0.2em] shadow-[0_8px_30px_-10px_color-mix(in_oklab,var(--gold)_60%,transparent)] transition-transform hover:-translate-y-0.5 disabled:shadow-none"
           >
             {canRoll ? <Dices className="size-5" /> : <Lock className="size-4" />}
             ROLL
@@ -189,7 +189,7 @@ export function RollStage({
           </p>
         </div>
       </div>
-      {summary && phase === "revealed" && <div className="relative border-t border-border px-5 py-3 sm:px-6">{summary}</div>}
+      {summary && phase === "revealed" && <div className="relative border-t border-border px-4 py-2.5 sm:px-6 sm:py-3">{summary}</div>}
     </section>
   );
 }

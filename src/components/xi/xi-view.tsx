@@ -18,7 +18,7 @@ import { validateTeam } from "@/domain/team/validation";
 import { displayName, type SeasonPlayer } from "@/domain/types";
 import { num } from "@/lib/format";
 import { Ground } from "./ground";
-import { TeamSummary } from "./team-summary";
+import { TeamRatingCard, TeamSummary } from "./team-summary";
 
 export function XIView() {
   const game = useGame();
@@ -75,6 +75,9 @@ export function XIView() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-5">
+          <div className="lg:hidden">
+            <TeamRatingCard selections={selections} complete={complete} />
+          </div>
           <Ground selections={selections} onOpen={(s) => setDetail(s.player)} />
 
           {ordered.length > 0 && (

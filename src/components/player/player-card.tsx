@@ -34,6 +34,13 @@ export function PlayerCard({
   const rating = rateSeasonPlayer(sp);
   const eligible = matrix.filter((m) => m.eligible);
   const name = displayName(sp.player);
+  const target = entry.openEligible.length === 1 ? entry.openEligible[0].label : null;
+  const summary = [
+    s.bat.balls ? `${num(s.bat.runs)} runs · SR ${num(s.bat.sr, 1)}` : null,
+    s.bowl.balls ? `${s.bowl.wkts} wkts · econ ${num(s.bowl.econ, 2)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <motion.article
@@ -43,7 +50,7 @@ export function PlayerCard({
       transition={{ duration: 0.18 }}
       aria-label={`${name}${available ? "" : ", unavailable"}`}
       className={cn(
-        "group surface flex flex-col gap-3 p-4 transition-colors",
+        "group surface flex min-w-0 flex-col gap-2.5 p-3 transition-colors sm:gap-3 sm:p-4",
         available ? "hover:border-gold/35" : "opacity-60",
       )}
     >
@@ -51,13 +58,16 @@ export function PlayerCard({
         <PlayerAvatar name={name} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="truncate font-heading text-[0.95rem] font-bold">{name}</h3>
+            <h3 className="min-w-0 truncate font-heading text-[0.95rem] font-bold">{name}</h3>
             <OverseasBadge player={sp.player} />
           </div>
           <p className="truncate text-xs text-muted-foreground">
             {profile.primaryRole}
             {profile.secondaryRole ? ` · ${profile.secondaryRole}` : ""}
             {sp.player.bowlingStyle ? ` · ${sp.player.bowlingStyle}` : ""}
+          </p>
+          <p className="tnum truncate text-xs text-foreground/80 sm:hidden">
+            {s.matches} M{summary ? ` · ${summary}` : ""}
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
@@ -71,7 +81,7 @@ export function PlayerCard({
         </div>
       </header>
 
-      <dl className="grid grid-cols-5 gap-2 rounded-md bg-muted/60 px-3 py-2">
+      <dl className="hidden grid-cols-5 gap-2 rounded-md bg-muted/60 px-3 py-2 sm:grid">
         <MiniStat label="M" value={s.matches} />
         <MiniStat label="Runs" value={num(s.bat.runs)} />
         <MiniStat label="Avg" value={num(s.bat.avg, 1)} />
@@ -117,12 +127,11 @@ export function PlayerCard({
       )}
 
       <footer className="mt-auto flex items-center gap-2 pt-1">
-        <Button size="sm" onClick={onSelect} disabled={!available} className="flex-1 font-semibold">
-          {available ? "Select" : "Unavailable"}
+        <Button size="lg" onClick={onSelect} disabled={!available} className="h-11 min-w-0 flex-1 font-semibold sm:h-9">
+          {!available ? "Unavailable" : target ? <span className="truncate">Pick · {target}</span> : "Pick · choose position"}
         </Button>
-        <Button size="sm" variant="outline" onClick={onDetails} aria-label={`Details for ${name}`}>
+        <Button size="icon-lg" variant="outline" onClick={onDetails} aria-label={`Details for ${name}`} className="size-11 sm:size-9">
           <Info />
-          <span className="hidden sm:inline">Details</span>
         </Button>
         <Button
           size="sm"
@@ -130,6 +139,7 @@ export function PlayerCard({
           onClick={onToggleCompare}
           aria-pressed={comparing}
           aria-label={`${comparing ? "Remove" : "Add"} ${name} ${comparing ? "from" : "to"} comparison`}
+          className="hidden sm:inline-flex"
         >
           {comparing && <Check />}
           Compare

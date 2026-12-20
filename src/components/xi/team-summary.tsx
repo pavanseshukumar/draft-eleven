@@ -20,19 +20,9 @@ export function TeamSummary({ selections, complete }: { selections: DraftSelecti
   return (
     <div className="space-y-5">
       {strength && (
-        <section aria-labelledby="rating-h" className="surface p-4">
-          <h2 id="rating-h" className="eyebrow">{complete ? "Final team rating" : "Team rating so far"}</h2>
-          <p className="tnum mt-1 font-heading text-5xl font-extrabold text-gold">{strength.overall}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            0.45 × batting + 0.45 × bowling + 0.10 × balance, out of 99.
-            {!complete && " It changes until all eleven positions are filled."}
-          </p>
-          <div className="mt-4 space-y-1.5 border-t border-border pt-3">
-            <RatingBar label="Batting" value={strength.batting} />
-            <RatingBar label="Bowling" value={strength.bowling} tone="blue" />
-            <RatingBar label="Balance" value={strength.allRound} tone="green" />
-          </div>
-        </section>
+        <div className="max-lg:hidden">
+          <TeamRatingCard selections={selections} complete={complete} />
+        </div>
       )}
 
       <section aria-labelledby="balance-h" className="surface p-4">
@@ -71,5 +61,26 @@ export function TeamSummary({ selections, complete }: { selections: DraftSelecti
         </ul>
       </section>
     </div>
+  );
+}
+
+/** The headline number: the team rating with its batting, bowling and balance parts. */
+export function TeamRatingCard({ selections, complete }: { selections: DraftSelection[]; complete: boolean }) {
+  if (!selections.length) return null;
+  const strength = teamStrength(selections.map((s) => s.player));
+  return (
+    <section aria-label={complete ? "Final team rating" : "Team rating so far"} className="surface p-4">
+      <h2 className="eyebrow">{complete ? "Final team rating" : "Team rating so far"}</h2>
+      <p className="tnum mt-1 font-heading text-5xl font-extrabold text-gold">{strength.overall}</p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        0.45 × batting + 0.45 × bowling + 0.10 × balance, out of 99.
+        {!complete && " It changes until all eleven positions are filled."}
+      </p>
+      <div className="mt-4 space-y-1.5 border-t border-border pt-3">
+        <RatingBar label="Batting" value={strength.batting} />
+        <RatingBar label="Bowling" value={strength.bowling} tone="blue" />
+        <RatingBar label="Balance" value={strength.allRound} tone="green" />
+      </div>
+    </section>
   );
 }
