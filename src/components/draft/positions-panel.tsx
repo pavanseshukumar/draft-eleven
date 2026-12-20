@@ -1,18 +1,30 @@
 "use client";
 
 import { CheckCircle2, Circle } from "lucide-react";
+import { useId } from "react";
 import { POSITIONS, REQUIREMENT_LABELS } from "@/domain/config/game-config";
 import type { DraftSession, PoolEntry } from "@/domain/draft/draft";
 import { displayName } from "@/domain/types";
 import { cn } from "@/lib/utils";
 
-export function PositionsPanel({ draft, entries }: { draft: DraftSession; entries: PoolEntry[] | null }) {
+export function PositionsPanel({
+  draft,
+  entries,
+  title = "Playing XI",
+  className,
+}: {
+  draft: DraftSession;
+  entries: PoolEntry[] | null;
+  title?: React.ReactNode;
+  className?: string;
+}) {
+  const headingId = useId();
   const byPosition = new Map(draft.selections.map((s) => [s.positionId, s]));
   const filled = draft.selections.length;
   return (
-    <section aria-labelledby="positions-h" className="surface p-4">
+    <section aria-labelledby={headingId} className={cn("surface p-4", className)}>
       <div className="mb-3 flex items-baseline justify-between">
-        <h2 id="positions-h" className="font-heading text-sm font-bold">Playing XI</h2>
+        <h2 id={headingId} className="font-heading text-sm font-bold">{title}</h2>
         <span className="tnum text-xs text-muted-foreground">
           <span className="font-semibold text-foreground">{filled}</span> / {POSITIONS.length} filled
         </span>

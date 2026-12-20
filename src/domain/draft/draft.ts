@@ -47,6 +47,7 @@ export class DraftRuleError extends Error {
       | "unknown-position"
       | "not-eligible"
       | "duplicate-player"
+      | "player-taken"
       | "overseas-limit"
       | "skip-not-allowed",
     message: string,
@@ -115,8 +116,15 @@ export function applyRoll(
   return { ...d, rolls: [...d.rolls, roll], updatedAt: now };
 }
 
+/**
+ * Players that are off the board for this draft because someone else holds them
+ * (the opponent in a 1v1 duel). Keyed by player id (any season); value is shown to the user.
+ */
+export type BlockedPlayers = ReadonlyMap<string, string>;
+
 export type UnavailableReason =
   | "already-selected"
+  | "taken"
   | "positions-filled"
   | "no-eligible-position"
   | "overseas-limit";
@@ -132,7 +140,12 @@ export interface PoolEntry {
   unavailableText: string | null;
 }
 
-export function evaluatePool(d: DraftSession, pool: SeasonPlayer[], positions: PositionDef[] = POSITIONS): PoolEntry[] {
+export function evaluatePool(
+  d: DraftSession,
+  pool: SeasonPlayer[],
+  positions: PositionDef[] = POSITIONS,
+  blocked?: BlockedPlayers,
+): PoolEntry[] {
   const filled = filledPositionIds(d);
   const pickedPlayerIds = new Set(d.selections.map((s) => s.player.player.id));
   const overseasFull = overseasCount(d) >= RULES.maxOverseas;
@@ -149,6 +162,9 @@ export function evaluatePool(d: DraftSession, pool: SeasonPlayer[], positions: P
       const where = d.selections.find((s) => s.player.player.id === sp.player.id)!;
       reason = "already-selected";
       text = `Already in your XI (${positions.find((p) => p.id === where.positionId)?.label ?? where.positionId}).`;
+    } else if (blocked?.has(sp.player.id)) {
+      reason = "taken";
+      text = blocked.get(sp.player.id)!;
     } else if (eligible.length === 0) {
       reason = "no-eligible-position";
       text = "Not eligible for any position in the XI.";
@@ -169,6 +185,7 @@ export function selectPlayer(
   positionId: string,
   now: string,
   positions: PositionDef[] = POSITIONS,
+  blocked?: BlockedPlayers,
 ): DraftSession {
   if (d.status !== "in-progress") throw new DraftRuleError("draft-closed", "This draft is closed.");
   const roll = pendingRoll(d);
@@ -180,6 +197,7 @@ export function selectPlayer(
   if (filledPositionIds(d).has(positionId)) throw new DraftRuleError("position-filled", `${position.label} is already filled.`);
   if (d.selections.some((s) => s.player.player.id === sp.player.id))
     throw new DraftRuleError("duplicate-player", "That player is already in your XI.");
+  if (blocked?.has(sp.player.id)) throw new DraftRuleError("player-taken", blocked.get(sp.player.id)!);
   const elig = eligibilityMatrix(sp, positions).find((e) => e.position.id === positionId)!;
   if (!elig.eligible) throw new DraftRuleError("not-eligible", `Not eligible for ${position.label}: ${elig.reason}.`);
   if (isOverseas(sp) && overseasCount(d) >= RULES.maxOverseas)

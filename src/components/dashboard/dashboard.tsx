@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ArrowRight, Dices, Play, Trophy } from "lucide-react";
+import { ArrowRight, Dices, Play, Swords, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AchievementBadge } from "@/components/achievements/achievement-badge";
@@ -91,6 +91,9 @@ export function Dashboard({ datasetLine }: { datasetLine: string }) {
                 <Link href="/campaign"><Trophy /> Continue campaign</Link>
               </Button>
             )}
+            <Button asChild size="lg" variant="outline" className="h-12 px-6">
+              <Link href="/duel"><Swords /> Play 1v1</Link>
+            </Button>
           </div>
         </motion.div>
       </section>

@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, Dices, Home, Medal, Shield, Trophy } from "lucide-react";
+import { BarChart3, Dices, Home, Medal, Shield, Swords, Trophy } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 export const NAV = [
   { href: "/", label: "Dashboard", short: "Home", icon: Home },
   { href: "/draft", label: "Draft Room", short: "Draft", icon: Dices },
+  { href: "/duel", label: "1v1", short: "1v1", icon: Swords },
   { href: "/xi", label: "My XI", short: "XI", icon: Shield },
   { href: "/campaign", label: "Campaign", short: "Season", icon: Trophy },
   { href: "/stats", label: "Statistics", short: "Stats", icon: BarChart3 },
@@ -73,7 +74,7 @@ function MobileLinks({ pathname }: { pathname: string | null }) {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-navy/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
-      <ul className="grid grid-cols-6">
+      <ul className="grid grid-cols-7">
         {NAV.map((item) => {
           const active = isActive(pathname, item.href);
           const Icon = item.icon;

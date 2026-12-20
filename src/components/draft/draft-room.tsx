@@ -2,7 +2,7 @@
 
 import { CircleSlash, Dices, PartyPopper, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useGame } from "@/components/game/game-provider";
 import { PageSkeleton } from "@/components/shared/loading";
@@ -32,51 +32,26 @@ import {
   rollsRemaining,
   type PoolEntry,
 } from "@/domain/draft/draft";
-import { displayName, type Franchise, type SeasonPlayer, type TeamSeason } from "@/domain/types";
+import { displayName, type Franchise, type TeamSeason } from "@/domain/types";
 import { PlayerPool } from "./player-pool";
 import { PositionsPanel } from "./positions-panel";
 import { RollStage, useRollReveal } from "./roll-stage";
 import { RollHistory } from "./roll-history";
 import { SelectDialog } from "./select-dialog";
-
-const poolCache = new Map<string, SeasonPlayer[]>();
-
-async function fetchPool(franchiseId: string, season: number): Promise<SeasonPlayer[]> {
-  const key = `${franchiseId}:${season}`;
-  if (poolCache.has(key)) return poolCache.get(key)!;
-  const res = await fetch(`/api/pool?franchise=${encodeURIComponent(franchiseId)}&season=${season}`);
-  if (!res.ok) throw new Error("Could not load the player pool.");
-  const { players } = (await res.json()) as { players: SeasonPlayer[] };
-  poolCache.set(key, players);
-  return players;
-}
+import { useRollPool } from "./use-roll-pool";
 
 export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]; teamSeasons: TeamSeason[] }) {
   const game = useGame();
   const draft = game.draft;
   const roll = draft ? pendingRoll(draft) : null;
   const [animateIndex, setAnimateIndex] = useState<number | null>(null);
-  const [poolState, setPoolState] = useState<{ key: string; players?: SeasonPlayer[]; error?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [selecting, setSelecting] = useState<PoolEntry | null>(null);
 
   const seasons = useMemo(() => [...new Set(teamSeasons.map((t) => t.season))].sort(), [teamSeasons]);
   const phase = useRollReveal(roll, roll !== null && animateIndex === roll.index);
 
-  const rollKey = roll ? `${roll.franchiseId}:${roll.season}` : null;
-  useEffect(() => {
-    if (!rollKey) return;
-    let cancelled = false;
-    const [franchiseId, season] = rollKey.split(":");
-    fetchPool(franchiseId, Number(season))
-      .then((players) => !cancelled && setPoolState({ key: rollKey, players }))
-      .catch((e: Error) => !cancelled && setPoolState({ key: rollKey, error: e.message }));
-    return () => {
-      cancelled = true;
-    };
-  }, [rollKey]);
-  const pool = poolState?.key === rollKey ? (poolState.players ?? null) : null;
-  const poolError = poolState?.key === rollKey ? (poolState.error ?? null) : null;
+  const { pool, error: poolError } = useRollPool(roll);
 
   const entries = useMemo(() => (draft && pool && roll ? evaluatePool(draft, pool) : null), [draft, pool, roll]);
 

@@ -35,6 +35,11 @@ The data scripts need Python 3.10+ and only the standard library.
   - Draws a franchise, then a season, from team-seasons that have data. You cannot reroll while a roll is pending.
   - If no available player fits an open position, you may skip, and the reason is recorded. Voluntary skips and replacements are off.
   - There are at most 25 rolls. If they run out before the XI is complete, the draft is exhausted.
+- **1v1 snake draft (`/duel`):** two players share one device and pick in snake order (A, B, B, A, A, …).
+  - Each turn is one ROLL for the player on the clock, who fills one of their own eleven positions under the rules above.
+  - A player drafted by either side, in any season, is off the board for both.
+  - When both XIs are done, the higher team rating wins. Level ratings go to the higher total of player ratings, then a draw. A side that runs out of rolls forfeits.
+  - Duels are saved in the browser's localStorage. Logic lives in `src/domain/duel/`.
 - **Campaign:** 14 seeded fixtures in three difficulty tiers, with alternating home/away and seeded pitches. Each match is reproducible from its seed.
 
 ## Architecture

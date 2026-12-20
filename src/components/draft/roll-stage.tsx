@@ -16,22 +16,23 @@ export type RollPhase = "idle" | "rolling-team" | "rolling-season" | "revealed";
  * deliberate and skipped for reduced-motion users — not a slot machine.
  * The phase is derived from the roll and timers; nothing is re-rolled.
  */
-export function useRollReveal(roll: DraftRoll | null, animate: boolean): RollPhase {
+export function useRollReveal(roll: DraftRoll | null, animate: boolean, revealKey?: string): RollPhase {
   const reduce = useReducedMotion();
-  const [stage, setStage] = useState<{ index: number; phase: "rolling-season" | "revealed" } | null>(null);
-  const rollIndex = roll?.index ?? null;
+  const [stage, setStage] = useState<{ key: string; phase: "rolling-season" | "revealed" } | null>(null);
+  // Several drafts can share roll indexes (1v1 duels), so callers may pass their own key.
+  const key = roll ? (revealKey ?? String(roll.index)) : null;
   useEffect(() => {
-    if (rollIndex === null || !animate || reduce) return;
-    const t1 = setTimeout(() => setStage({ index: rollIndex, phase: "rolling-season" }), 1100);
-    const t2 = setTimeout(() => setStage({ index: rollIndex, phase: "revealed" }), 2000);
+    if (key === null || !animate || reduce) return;
+    const t1 = setTimeout(() => setStage({ key, phase: "rolling-season" }), 1100);
+    const t2 = setTimeout(() => setStage({ key, phase: "revealed" }), 2000);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, [rollIndex, animate, reduce]);
-  if (rollIndex === null) return "idle";
+  }, [key, animate, reduce]);
+  if (key === null) return "idle";
   if (!animate || reduce) return "revealed";
-  if (!stage || stage.index !== rollIndex) return "rolling-team";
+  if (!stage || stage.key !== key) return "rolling-team";
   return stage.phase;
 }
 
@@ -69,6 +70,7 @@ export function RollStage({
   onRoll,
   busy,
   summary,
+  heading,
 }: {
   roll: DraftRoll | null;
   phase: RollPhase;
@@ -80,6 +82,8 @@ export function RollStage({
   onRoll: () => void;
   busy: boolean;
   summary?: React.ReactNode;
+  /** Overrides the "Your roll" label, e.g. with the duelling player's name. */
+  heading?: string;
 }) {
   const franchise = useMemo(() => franchises.find((f) => f.id === roll?.franchiseId) ?? null, [franchises, roll]);
   const showRoll = phase !== "idle" && roll && franchise;
@@ -104,7 +108,7 @@ export function RollStage({
       <div className="relative flex flex-col gap-6 p-5 sm:p-6 md:flex-row md:items-center md:justify-between">
         <div className="min-w-0 flex-1">
           <h2 id="roll-heading" className="eyebrow mb-3">
-            {phase === "idle" ? "Next pick" : phase === "revealed" ? "Your roll" : "Rolling…"}
+            {phase === "idle" ? "Next pick" : phase === "revealed" ? (heading ?? "Your roll") : "Rolling…"}
           </h2>
 
           {!showRoll ? (

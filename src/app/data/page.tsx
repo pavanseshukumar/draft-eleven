@@ -7,9 +7,9 @@ import { getDataset } from "@/server/dataset";
 
 export const metadata: Metadata = { title: "Data & methodology" };
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <section className="surface p-5 sm:p-6">
+    <section id={id} className="surface scroll-mt-20 p-5 sm:p-6">
       <h2 className="mb-3 font-heading text-lg font-bold">{title}</h2>
       <div className="space-y-3 text-sm text-muted-foreground [&_strong]:text-foreground">{children}</div>
     </section>
@@ -104,7 +104,7 @@ export default function DataPage() {
           </p>
         </Section>
 
-        <Section title="Rating model">
+        <Section title="Rating model" id="rating">
           <p>Every index compares a player with the league average of the same season, so different eras are comparable.</p>
           <ul className="space-y-1 font-mono text-xs text-foreground">
             <li>batting = 50 + {RATING_MODEL.battingWeights.sr}·ln(SR index) + {RATING_MODEL.battingWeights.avg}·ln(average index)</li>
@@ -114,6 +114,11 @@ export default function DataPage() {
             Small samples are blended with the player&apos;s IPL career ({RATING_MODEL.srPriorBalls} balls for strike rate,{" "}
             {RATING_MODEL.avgPriorDismissals} dismissals for average, {RATING_MODEL.bowlPriorBalls} balls for bowling), and careers are
             blended towards a below-average prior, so limited evidence is never assumed to be excellent.
+          </p>
+          <p>
+            <strong>Team rating</strong> (which decides 1v1 matches) = 0.45 × batting (mean of the best seven batting ratings) + 0.45 ×
+            bowling (mean of the best five bowling ratings) + 0.10 × balance (40, plus 15 for each player rated 45+ with both bat
+            and ball, capped at 99). Level team ratings are separated by the total of individual player ratings.
           </p>
         </Section>
 
