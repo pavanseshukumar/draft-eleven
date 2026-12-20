@@ -42,29 +42,29 @@ export function Dashboard({ datasetLine }: { datasetLine: string }) {
 
   return (
     <div className="space-y-8">
-      <section className="relative overflow-hidden rounded-xl border border-border bg-[linear-gradient(135deg,var(--navy-raised)_0%,var(--navy)_60%)] px-6 py-12 sm:px-10 sm:py-16">
+      <section className="relative overflow-hidden rounded-xl border border-border bg-[linear-gradient(135deg,var(--navy-raised)_0%,var(--navy)_60%)] px-5 py-8 sm:px-10 sm:py-16">
         <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-24 size-[420px] rounded-full border border-gold/15" />
         <div aria-hidden="true" className="pointer-events-none absolute -top-10 -right-10 size-[260px] rounded-full border border-dashed border-gold/10" />
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} className="relative max-w-2xl">
           <p className="eyebrow mb-4 text-gold">Historical IPL strategy</p>
-          <h1 className="font-heading text-4xl leading-[1.05] font-extrabold sm:text-6xl">
+          <h1 className="font-heading text-[2.25rem] leading-[1.05] font-extrabold sm:text-6xl">
             Build your XI.
             <br />
             <span className="text-gold">Chase the top rating.</span>
           </h1>
-          <p className="mt-5 max-w-xl text-base text-muted-foreground">
+          <p className="mt-4 max-w-xl text-sm text-muted-foreground sm:mt-5 sm:text-base">
             Eleven players, eleven positions. Roll a real IPL franchise and season, draft a player who actually played for
             them, and fill every position. Your XI gets a final team rating from its batting, bowling and balance.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
+          <div className="mt-6 grid grid-cols-2 gap-2 sm:mt-8 sm:flex sm:flex-wrap sm:gap-3">
             {inProgress ? (
               <>
-                <Button asChild size="lg" className="h-12 px-6 font-semibold">
+                <Button asChild size="lg" className="col-span-2 h-12 px-6 font-semibold">
                   <Link href="/draft"><Play /> Continue draft · {draft!.selections.length}/{POSITIONS.length}</Link>
                 </Button>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
-                    <Button size="lg" variant="outline" className="h-12 px-6">Start new draft</Button>
+                    <Button size="lg" variant="outline" className="h-12 px-4 sm:px-6">Start new draft</Button>
                   </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
@@ -82,11 +82,11 @@ export function Dashboard({ datasetLine }: { datasetLine: string }) {
                 </AlertDialog>
               </>
             ) : (
-              <Button size="lg" className="h-12 px-6 font-semibold" onClick={startNew} disabled={!game.ready}>
+              <Button size="lg" className="col-span-2 h-12 px-6 font-semibold" onClick={startNew} disabled={!game.ready}>
                 <Dices /> Start new draft
               </Button>
             )}
-            <Button asChild size="lg" variant="outline" className="h-12 px-6">
+            <Button asChild size="lg" variant="outline" className="h-12 px-4 sm:px-6">
               <Link href="/duel"><Swords /> Play 1v1</Link>
             </Button>
           </div>

@@ -1,16 +1,17 @@
 "use client";
 
-import { ArrowRightLeft, CircleSlash, Flag } from "lucide-react";
+import { ArrowRightLeft, CircleSlash, Flag, Users } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { PlayerPool } from "@/components/draft/player-pool";
 import { PositionsPanel } from "@/components/draft/positions-panel";
 import { RollStage, useRollReveal } from "@/components/draft/roll-stage";
-import { SelectDialog } from "@/components/draft/select-dialog";
+import { PositionPicker } from "@/components/draft/position-picker";
+import { latestRating, TeamSheet } from "@/components/draft/team-sheet";
 import { useRollPool } from "@/components/draft/use-roll-pool";
 import { PageSkeleton } from "@/components/shared/loading";
 import { PageHeader } from "@/components/shared/page-header";
-import { EmptyState } from "@/components/shared/stat";
+import { EmptyState, RatingDelta } from "@/components/shared/stat";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,7 +38,9 @@ import {
   duelSkip,
   pickNumber,
   type DuelSession,
+  type SideIndex,
 } from "@/domain/duel/duel";
+import { ratingImpact } from "@/domain/rating/rating";
 import { randomSeed } from "@/domain/rng";
 import { displayName, type Franchise, type TeamSeason } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -56,6 +59,9 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
   const [animateKey, setAnimateKey] = useState<string | null>(null);
   const [selecting, setSelecting] = useState<PoolEntry | null>(null);
   const [busy, setBusy] = useState(false);
+  const [teamsOpen, setTeamsOpen] = useState(false);
+  /** Set when the turn passes to the other player, until they tap to take the device. */
+  const [handoff, setHandoff] = useState<SideIndex | null>(null);
 
   const duel = duels ? currentDuel(duels) : null;
   const side = duel ? activeSide(duel) : null;
@@ -136,8 +142,9 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
 
   const announceNext = (next: DuelSession) => {
     const n = activeSide(next);
+    window.scrollTo({ top: 0, behavior: "smooth" });
     if (n === null) toast.success("Both XIs are in. Here's the result.");
-    else if (n !== s) toast(`Pass the device to ${next.sides[n].name}`, { icon: <ArrowRightLeft className="size-4" /> });
+    else if (n !== s) setHandoff(n);
     else toast(`${me.name} picks again`, { description: "Snake order: back-to-back picks at the turn." });
   };
 
@@ -147,18 +154,23 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
       setAnimateKey(`${next.id}:${s}:${r.index}`);
     });
 
-  const confirmSelect = (positionId: string) => {
-    if (!selecting) return;
-    const pick = selecting;
-    run("Selection", () => duelSelect(duel, pick.sp, positionId, now()), (next) => {
+  const myTeam = me.draft.selections.map((x) => x.player);
+  const pick = (entry: PoolEntry, positionId: string) => {
+    const impact = ratingImpact(myTeam, entry.sp);
+    run("Selection", () => duelSelect(duel, entry.sp, positionId, now()), (next) => {
       const pos = POSITIONS.find((p) => p.id === positionId)!;
-      toast.success(`${displayName(pick.sp.player)} joins ${me.name}'s XI`, {
-        description: `${pos.label} · ${pick.sp.season.teamName} ${pick.sp.season.season}`,
+      const change = impact.delta === null ? "" : impact.delta > 0 ? ` ▲${impact.delta}` : impact.delta < 0 ? ` ▼${-impact.delta}` : " ±0";
+      toast.success(`${displayName(entry.sp.player)} → ${me.name}'s ${pos.label}`, {
+        description: `${me.name}'s team rating ${impact.after}${change}`,
       });
       setSelecting(null);
       announceNext(next);
     });
   };
+  // One open position: pick straight away. Several: ask where, and that tap is the pick.
+  const choose = (entry: PoolEntry) =>
+    entry.openEligible.length === 1 ? pick(entry, entry.openEligible[0].id) : setSelecting(entry);
+  const myRating = latestRating(d);
 
   const doSkip = () => entries && run("Skip", () => duelSkip(duel, entries, now()), announceNext);
 
@@ -167,8 +179,8 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
       {header(
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="outline" size="sm">
-              <Flag /> Abandon match
+            <Button variant="outline" size="sm" aria-label="Abandon match">
+              <Flag /> <span className="max-sm:hidden">Abandon match</span>
             </Button>
           </AlertDialogTrigger>
           <AlertDialogContent>
@@ -193,17 +205,40 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
         </AlertDialog>,
       )}
 
+      <div
+        className={cn(
+          "sticky top-14 z-30 -mx-4 mb-4 flex items-center gap-3 px-4 py-2.5 shadow-lg sm:top-16 sm:mx-0 sm:rounded-lg sm:px-5",
+          tone.solid,
+        )}
+        aria-live="polite"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-[0.7rem] font-bold tracking-[0.16em] uppercase opacity-75">
+            Pick {pickNumber(duel)} · {roll ? "choose a player" : "roll to start"}
+          </p>
+          <p className="truncate font-heading text-lg leading-tight font-extrabold sm:text-xl">{me.name}&apos;s turn</p>
+        </div>
+        <div className="tnum shrink-0 text-right">
+          <p className="text-[0.65rem] font-semibold uppercase opacity-75">Rating</p>
+          <p className="flex items-baseline justify-end gap-1 font-heading text-lg leading-tight font-extrabold">
+            {myRating ? myRating.rating : "—"}
+            {myRating && <RatingDelta delta={myRating.delta} className="text-current opacity-80" />}
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-10 shrink-0 border-current/30 bg-black/10 text-current hover:bg-black/20 hover:text-current"
+          onClick={() => setTeamsOpen(true)}
+        >
+          <Users /> Teams
+        </Button>
+      </div>
+
       <DuelScoreboard duel={duel} />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-5">
-          <p className={cn("flex items-center gap-2 px-1 text-sm", tone.text)} aria-live="polite">
-            <span className={cn("size-2 rounded-full", tone.dot)} aria-hidden="true" />
-            <span className="font-heading font-bold">
-              Pick {pickNumber(duel)} · {me.name} is on the clock
-            </span>
-          </p>
-
           <RollStage
             roll={roll}
             phase={phase}
@@ -250,7 +285,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
             (poolError ? (
               <EmptyState title="Could not load players">{poolError}</EmptyState>
             ) : entries ? (
-              <PlayerPool entries={entries} filledPositionIds={filled} onSelect={setSelecting} team={me.draft.selections.map((x) => x.player)} />
+              <PlayerPool entries={entries} filledPositionIds={filled} onSelect={choose} team={myTeam} />
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {Array.from({ length: 4 }, (_, i) => (
@@ -267,7 +302,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
           )}
         </div>
 
-        <aside className="space-y-5" aria-label="Both XIs">
+        <aside className="hidden space-y-5 lg:block" aria-label="Both XIs">
           {([s, s === 0 ? 1 : 0] as const).map((i) => (
             <PositionsPanel
               key={i}
@@ -280,13 +315,37 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
         </aside>
       </div>
 
-      <SelectDialog
-        entry={selecting}
-        busy={busy}
-        onCancel={() => setSelecting(null)}
-        onConfirm={confirmSelect}
-        team={me.draft.selections.map((x) => x.player)}
+      <PositionPicker entry={selecting} team={myTeam} busy={busy} onPick={pick} onCancel={() => setSelecting(null)} />
+
+      <TeamSheet
+        open={teamsOpen}
+        onOpenChange={setTeamsOpen}
+        initialKey={String(s)}
+        teams={([0, 1] as const).map((i) => ({
+          key: String(i),
+          name: duel.sides[i].name,
+          draft: duel.sides[i].draft,
+          entries: i === s && showPool ? entries : null,
+          tone: SIDE_TONE[i],
+        }))}
       />
+
+      {handoff !== null && handoff === s && (
+        <button
+          type="button"
+          onClick={() => setHandoff(null)}
+          className={cn("fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 p-8 text-center", SIDE_TONE[handoff].solid)}
+          autoFocus
+        >
+          <ArrowRightLeft className="size-10 opacity-80" aria-hidden="true" />
+          <span className="text-sm font-bold tracking-[0.2em] uppercase opacity-75">Pass the device</span>
+          <span className="font-heading text-4xl font-extrabold">{duel.sides[handoff].name}&apos;s turn</span>
+          <span className="tnum text-sm font-semibold opacity-80">
+            Pick {pickNumber(duel)} · {duel.sides[handoff].draft.selections.length}/{POSITIONS.length} picked
+          </span>
+          <span className="mt-6 rounded-full bg-black/15 px-6 py-3 text-base font-bold">Tap when ready</span>
+        </button>
+      )}
     </>
   );
 }

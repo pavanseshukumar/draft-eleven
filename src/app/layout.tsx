@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     "A historical IPL team-building strategy game. Roll a franchise and season, draft eleven players and see how your XI rates.",
 };
 
-export const viewport: Viewport = { themeColor: "#120F24" };
+export const viewport: Viewport = { themeColor: "#0B1712" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const kind = getDataset().dataset.meta.kind;
@@ -40,7 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </div>
             )}
             <header className="sticky top-0 z-40 border-b border-border bg-navy/85 backdrop-blur">
-              <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6">
+              <div className="mx-auto flex h-14 max-w-7xl sm:h-16 items-center justify-between gap-6 px-4 sm:px-6">
                 <Link href="/" aria-label="Draft XI home" className="rounded-md">
                   <Wordmark />
                 </Link>
@@ -48,7 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <StorageBadge />
               </div>
             </header>
-            <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-28 sm:px-6 lg:pb-16">
+            <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 pt-4 pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+1.5rem)] sm:px-6 sm:pt-6 lg:pb-16">
               {children}
             </main>
             <footer className="hidden border-t border-border py-6 text-xs text-muted-foreground lg:block">

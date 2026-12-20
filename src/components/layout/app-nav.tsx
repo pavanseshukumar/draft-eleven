@@ -81,7 +81,7 @@ function MobileLinks({ pathname }: { pathname: string | null }) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex flex-col items-center gap-1 py-2.5 text-[0.65rem] font-medium text-muted-foreground",
+                  "flex h-[var(--mobile-nav-h)] flex-col items-center justify-center gap-1 text-[0.7rem] font-medium text-muted-foreground",
                   active && "text-gold",
                 )}
               >

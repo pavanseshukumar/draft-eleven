@@ -49,7 +49,7 @@ export function PlayerPool({
   const [q, setQ] = useState("");
   const [role, setRole] = useState<RoleFilter>("all");
   const [sort, setSort] = useState<SortKey>("rating");
-  const [showUnavailable, setShowUnavailable] = useState(true);
+  const [showUnavailable, setShowUnavailable] = useState(false);
   const [compare, setCompare] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const [detail, setDetail] = useState<SeasonPlayer | null>(null);
@@ -84,7 +84,7 @@ export function PlayerPool({
   return (
     <section aria-labelledby="pool-h">
       <h2 id="pool-h" className="sr-only">Player pool</h2>
-      <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center">
+      <div className="mb-3 flex min-w-0 flex-col gap-2 sm:mb-4 sm:gap-3 xl:flex-row xl:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
@@ -95,7 +95,7 @@ export function PlayerPool({
             className="h-9 pl-9"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="-mx-4 flex min-w-0 items-center gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
           <ToggleGroup
             type="single"
             value={role}
@@ -103,6 +103,7 @@ export function PlayerPool({
             aria-label="Filter by role"
             variant="outline"
             size="sm"
+            className="shrink-0"
           >
             <ToggleGroupItem value="all">All</ToggleGroupItem>
             <ToggleGroupItem value="bat">Batters</ToggleGroupItem>
@@ -111,7 +112,7 @@ export function PlayerPool({
             <ToggleGroupItem value="bowl">Bowlers</ToggleGroupItem>
           </ToggleGroup>
           <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
-            <SelectTrigger size="sm" className="w-40" aria-label="Sort players">
+            <SelectTrigger size="sm" className="w-36 shrink-0" aria-label="Sort players">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -122,19 +123,22 @@ export function PlayerPool({
           </Select>
           <Button
             size="sm"
-            variant={showUnavailable ? "outline" : "secondary"}
-            aria-pressed={!showUnavailable}
+            variant="outline"
+            className="shrink-0"
+            aria-pressed={showUnavailable}
             onClick={() => setShowUnavailable((v) => !v)}
           >
-            Eligible only
+            {showUnavailable ? "Hide unavailable" : `Show unavailable (${entries.filter((e) => !e.available).length})`}
           </Button>
         </div>
       </div>
 
       {visible.length === 0 ? (
-        <p className="surface px-4 py-10 text-center text-sm text-muted-foreground">No players match these filters.</p>
+        <p className="surface px-4 py-10 text-center text-sm text-muted-foreground">
+          {entries.some((e) => e.available) ? "No players match these filters." : "No one in this roll fits your open positions."}
+        </p>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid gap-2 sm:gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {visible.map((e) => (
             <PlayerCard
               key={e.sp.key}

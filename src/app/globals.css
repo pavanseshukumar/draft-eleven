@@ -5,9 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Draft XI brand system — dark-first "Twilight & Orange".
- *   Indigo night #120F24 · Sunset orange #FF8A3D · Lavender white #F6F2FF
- *   Dusk violet #2A2550 · Victory green #3FD08F · Error red #FF5470
+ * Draft XI brand system — dark-first "Pitch & Lime".
+ *   Pitch green #0B1712 · Lime #C4E46A · Chalk white #F1F5EE
+ *   Outfield #1F3329 · Victory teal-green #45D6A4 · Error coral #FF6B5E · Sky #7CC6F0
  */
 @theme inline {
   --color-background: var(--background);
@@ -68,24 +68,24 @@
 :root,
 .dark {
   /* Brand palette. Names are roles: "gold" is the accent, "navy" the base, "ivory" the text. */
-  --navy: #120f24;
-  --navy-raised: #1a1633;
-  --gold: #ff8a3d;
-  --gold-soft: #ffb98a;
-  --ivory: #f6f2ff;
-  --slate: #2a2550;
-  --victory: #3fd08f;
-  --error: #ff5470;
-  --cool: #5ec8e5;
-  --cool-soft: #a5e2f2;
-  --pitch: #17143a;
-  --wicket: #c3a8ff;
+  --navy: #0b1712;
+  --navy-raised: #112119;
+  --gold: #c4e46a;
+  --gold-soft: #dcf0a3;
+  --ivory: #f1f5ee;
+  --slate: #1f3329;
+  --victory: #45d6a4;
+  --error: #ff6b5e;
+  --cool: #7cc6f0;
+  --cool-soft: #b4def7;
+  --pitch: #0e2419;
+  --wicket: #b9c98e;
 
-  --surface-pop: #1f1a3d;
-  --surface-muted: #211c40;
-  --surface-accent: #262048;
-  --text-muted: #a9a3c4;
-  --on-gold: #1a0f05;
+  --surface-pop: #15281e;
+  --surface-muted: #172a20;
+  --surface-accent: #1b3026;
+  --text-muted: #a0b3a7;
+  --on-gold: #0b1712;
 
   /* shadcn roles, derived from the palette above */
   --background: var(--navy);
@@ -112,6 +112,7 @@
   --chart-4: var(--error);
   --chart-5: var(--text-muted);
   --radius: 0.5rem;
+  --mobile-nav-h: 3.75rem;
   color-scheme: dark;
 }
 
