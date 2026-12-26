@@ -59,7 +59,8 @@ export const RULES = {
   minBowlingOptions: 5,
   /** Total rolls available in one draft (each roll is one draft opportunity). */
   maxRolls: 25,
-  allowReroll: false,
+  /** Pending rolls each team may swap for a new one per draft. A reroll does not use up a draft opportunity. */
+  maxRerolls: 2,
   /** A roll with no eligible player may be skipped (it still consumes the opportunity). */
   allowSkipWhenNoEligible: true,
   /** Whether a roll with eligible players may be skipped voluntarily. */

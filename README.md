@@ -30,11 +30,12 @@ The data scripts need Python 3.10+ and only the standard library.
   - Eligibility comes from each player's historical role in the rolled season: batting positions, balls bowled per match, stumpings and bowling type. Small samples fall back to career figures.
 - **Team:** exactly 11 players, at most 4 overseas, at least 1 wicketkeeper, at least 5 bowling options. A player can be picked only once, across all seasons.
 - **ROLL:**
-  - Draws a franchise, then a season, from team-seasons that have data. You cannot reroll while a roll is pending.
+  - Draws a franchise, then a season, from team-seasons that have data. A new roll is not available until the pending one is resolved.
+  - Each team gets 2 rerolls per draft (`maxRerolls`). A reroll swaps the pending franchise and season for a new one. It does not use up a roll, and it never brings back a team-season you rerolled away.
   - If no available player fits an open position, you may skip, and the reason is recorded. Voluntary skips and replacements are off.
   - There are at most 25 rolls. If they run out before the XI is complete, the draft is exhausted.
 - **1v1 snake draft (`/duel`):** two players share one device and pick in snake order (A, B, B, A, A, …).
-  - Each turn is one ROLL for the player on the clock, who fills one of their own eleven positions under the rules above.
+  - Each turn is one ROLL for the player on the clock, who fills one of their own eleven positions under the rules above. Each player has their own 2 rerolls, and a reroll keeps the turn.
   - A player drafted by either side, in any season, is off the board for both.
   - When both XIs are done, the higher team rating wins. Level ratings go to the higher total of player ratings, then a draw. A side that runs out of rolls forfeits.
   - Duels are saved in the browser's localStorage. Logic lives in `src/domain/duel/`.
@@ -54,7 +55,7 @@ scripts/data/      Python import pipeline
 supabase/          migrations + reference-data seed
 ```
 
-**Rating model:** batting and bowling indices are relative to each season's league averages, which keeps eras comparable. Small samples are shrunk toward career figures and then toward a below-average prior. The formulas are on the `/data` page.
+**Rating model:** batting and bowling indices are relative to each season's league averages, which keeps eras comparable. Small samples are shrunk toward career figures and then toward a below-average prior. The formulas are on the `/data` page. The model scores a league-average player 50; `src/domain/rating/display.ts` stretches ratings for the screen only (an average side shows about 70, an outstanding draft about 90), and 1v1 results use the underlying scores.
 
 ## Supabase (optional)
 
@@ -67,6 +68,7 @@ The database enforces the core rules itself:
 - no duplicate player or position in a draft
 - a selection's player must have played for the rolled team-season
 - at most 4 overseas players
+- at most 25 rolls and 2 rerolls per draft
 - selections cannot be changed or deleted
 
 Row-level security limits game data to its owner.

@@ -2,6 +2,7 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import { RatingBar } from "@/components/shared/stat";
 import { POSITIONS, RULES } from "@/domain/config/game-config";
 import type { DraftSelection } from "@/domain/draft/draft";
+import { displayRating } from "@/domain/rating/display";
 import { teamStrength } from "@/domain/rating/rating";
 import { validateTeam } from "@/domain/team/validation";
 import { cn } from "@/lib/utils";
@@ -71,14 +72,14 @@ export function TeamRatingCard({ selections, complete }: { selections: DraftSele
   return (
     <section aria-label={complete ? "Final team rating" : "Team rating so far"} className="surface p-4">
       <h2 className="eyebrow">{complete ? "Final team rating" : "Team rating so far"}</h2>
-      <p className="tnum mt-1 font-heading text-5xl font-extrabold text-gold">{strength.overall}</p>
+      <p className="tnum mt-1 font-heading text-5xl font-extrabold text-gold">{displayRating(strength.overall)}</p>
       <p className="mt-1 text-xs text-muted-foreground">
-        0.45 × batting + 0.45 × bowling + 0.10 × balance, out of 99.
+        45% batting, 45% bowling and 10% balance, out of 99.
         {!complete && " It changes until all eleven positions are filled."}
       </p>
       <div className="mt-4 space-y-1.5 border-t border-border pt-3">
-        <RatingBar label="Batting" value={strength.batting} />
-        <RatingBar label="Bowling" value={strength.bowling} tone="blue" />
+        <RatingBar label="Batting" value={displayRating(strength.batting)} />
+        <RatingBar label="Bowling" value={displayRating(strength.bowling)} tone="blue" />
         <RatingBar label="Balance" value={strength.allRound} tone="green" />
       </div>
     </section>

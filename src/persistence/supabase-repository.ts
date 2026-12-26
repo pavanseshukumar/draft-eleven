@@ -9,7 +9,7 @@ interface RollRow {
   season: number;
   team_name: string;
   rolled_at: string;
-  resolution: "pending" | "selected" | "skipped";
+  resolution: "pending" | "selected" | "skipped" | "rerolled";
   skip_reason: string | null;
   position_id: string | null;
   player_key: string | null;
@@ -98,7 +98,9 @@ export class SupabaseRepository implements GameRepository {
               ? null
               : r.resolution === "skipped"
                 ? { type: "skipped" as const, reason: r.skip_reason ?? "", at: r.resolved_at ?? r.rolled_at }
-                : { type: "selected" as const, positionId: r.position_id!, playerKey: r.player_key!, at: r.resolved_at ?? r.rolled_at },
+                : r.resolution === "rerolled"
+                  ? { type: "rerolled" as const, at: r.resolved_at ?? r.rolled_at }
+                  : { type: "selected" as const, positionId: r.position_id!, playerKey: r.player_key!, at: r.resolved_at ?? r.rolled_at },
         })),
       selections: [...d.draft_selections]
         .sort((a, b) => a.roll_index - b.roll_index)

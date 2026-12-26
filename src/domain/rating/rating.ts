@@ -1,5 +1,6 @@
 import { roleProfile } from "../eligibility/eligibility";
 import type { SeasonContext, SeasonPlayer } from "../types";
+import { displayRating } from "./display";
 
 /**
  * Transparent rating model.
@@ -161,9 +162,13 @@ export function teamStrength(players: SeasonPlayer[]): TeamStrength {
   return { batting, bowling, allRound, overall: Math.round(batting * 0.45 + bowling * 0.45 + allRound * 0.1) };
 }
 
-/** Team rating, or null for an empty team (a rating of nobody means nothing). */
+/**
+ * Team rating as shown on screen, or null for an empty team (a rating of nobody means
+ * nothing). Changes are measured between shown ratings, so they always add up on screen.
+ * Use `teamStrength` to compare teams.
+ */
 export function teamRating(players: SeasonPlayer[]): number | null {
-  return players.length ? teamStrength(players).overall : null;
+  return players.length ? displayRating(teamStrength(players).overall) : null;
 }
 
 export interface RatingStep {

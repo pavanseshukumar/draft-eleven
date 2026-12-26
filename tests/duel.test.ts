@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { POSITIONS } from "@/domain/config/game-config";
-import { DraftRuleError, type DraftSession } from "@/domain/draft/draft";
+import { DraftRuleError, rerollsRemaining, type DraftSession } from "@/domain/draft/draft";
 import {
   activeSide,
   createDuel,
   duelCanSkip,
   duelEvaluate,
+  duelReroll,
   duelResult,
   duelRoll,
   duelSelect,
@@ -61,8 +62,24 @@ describe("1v1 snake draft", () => {
     duel = duelRoll(duel, franchises, teamSeasons, NOW);
     expect(duel.sides[0].draft.rolls).toHaveLength(1);
     expect(duel.sides[1].draft.rolls).toHaveLength(0);
-    // Rolling again before resolving is refused (no rerolls).
+    // Rolling again before resolving is refused; only a reroll can replace it.
     expect(() => duelRoll(duel, franchises, teamSeasons, NOW)).toThrow(DraftRuleError);
+  });
+
+  it("gives each side its own two rerolls, and a reroll keeps the turn", () => {
+    let duel = duelRoll(createDuel("d", 7, ["Asha", "Ben"], NOW), franchises, teamSeasons, NOW);
+    duel = duelReroll(duelReroll(duel, franchises, teamSeasons, NOW), franchises, teamSeasons, NOW);
+    expect(activeSide(duel)).toBe(0);
+    expect(duel.turns).toHaveLength(0);
+    expect(duel.sides.map((s) => rerollsRemaining(s.draft))).toEqual([0, 2]);
+    expect(() => duelReroll(duel, franchises, teamSeasons, NOW)).toThrow(/No rerolls left/);
+    // The turn is logged against the roll that was actually used.
+    const roll = pendingRollFor(duel)!;
+    const entries = duelEvaluate(duel, idx.playerPool(roll.franchiseId, roll.season)!);
+    const pick = entries.find((e) => e.available)!;
+    duel = duelSelect(duel, pick.sp, pick.openEligible[0].id, NOW);
+    expect(duel.turns).toEqual([{ slot: 0, side: 0, rollIndex: 2 }]);
+    expect(activeSide(duel)).toBe(1);
   });
 
   it("takes a drafted player off the board for the opponent, in every season", () => {

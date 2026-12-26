@@ -27,9 +27,11 @@ export function RollHistory({ draft, limit = 8 }: { draft: DraftSession; limit?:
                     ? "Awaiting selection"
                     : r.resolution.type === "skipped"
                       ? `Skipped — ${r.resolution.reason}`
-                      : sel
-                        ? `${displayName(sel.player.player)} → ${POSITIONS.find((p) => p.id === sel.positionId)?.label}`
-                        : "Selected"}
+                      : r.resolution.type === "rerolled"
+                        ? "Rerolled"
+                        : sel
+                          ? `${displayName(sel.player.player)} → ${POSITIONS.find((p) => p.id === sel.positionId)?.label}`
+                          : "Selected"}
                 </div>
               </div>
               {stepByRoll.has(r.index) && (

@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 import { POSITIONS, RULES } from "@/domain/config/game-config";
 import {
   applyRoll,
+  canReroll,
   canRoll,
   createDraft,
   DraftRuleError,
   evaluatePool,
   pendingRoll,
+  rerollRoll,
+  rerollsRemaining,
+  rollsRemaining,
+  rollsUsed,
   selectPlayer,
   skipRoll,
   type DraftSession,
@@ -72,6 +77,55 @@ function skipRollForce(d: DraftSession): DraftSession {
   const r = pendingRoll(d)!;
   return { ...d, rolls: d.rolls.map((x) => (x.index === r.index ? { ...x, resolution: { type: "skipped", reason: "test", at: NOW } } : x)) };
 }
+
+const reroll = (d: DraftSession) => rerollRoll(d, franchises, teamSeasons, NOW);
+
+describe("rerolls", () => {
+  it("swaps the pending roll without using up a draft opportunity", () => {
+    const before = roll(createDraft("t", 3, NOW));
+    const after = reroll(before);
+    expect(after.rolls).toHaveLength(2);
+    expect(after.rolls[0].resolution).toEqual({ type: "rerolled", at: NOW });
+    expect(pendingRoll(after)!.index).toBe(1);
+    expect(rollsUsed(after)).toBe(rollsUsed(before));
+    expect(rollsRemaining(after)).toBe(rollsRemaining(before));
+    expect(rerollsRemaining(after)).toBe(RULES.maxRerolls - 1);
+  });
+
+  it("allows two per draft, then refuses, even on a later roll", () => {
+    let d = reroll(reroll(roll(createDraft("t", 3, NOW))));
+    expect(rerollsRemaining(d)).toBe(0);
+    expect(canReroll(d).ok).toBe(false);
+    expect(() => reroll(d)).toThrow(/No rerolls left/);
+    d = roll(skipRollForce(d));
+    expect(() => reroll(d)).toThrow(/No rerolls left/);
+  });
+
+  it("needs a pending roll", () => {
+    expect(() => reroll(createDraft("t", 3, NOW))).toThrow(DraftRuleError);
+  });
+
+  it("never brings back a team-season that was rerolled away", () => {
+    // Two team-seasons only: the reroll must land on the other one.
+    const two = teamSeasons.filter((t) => t.franchiseId === "mi").slice(0, 2);
+    for (let seed = 1; seed <= 40; seed++) {
+      const d = applyRoll(createDraft("t", seed, NOW), franchises, two, NOW);
+      const next = rerollRoll(d, franchises, two, NOW);
+      expect(pendingRoll(next)!.season).not.toBe(d.rolls[0].season);
+    }
+  });
+
+  it("works on the last draft opportunity, and the draft then ends after 25 counted rolls", () => {
+    let d = createDraft("t", 5, NOW);
+    for (let i = 0; i < RULES.maxRolls - 1; i++) d = skipRollForce(roll(d));
+    d = reroll(reroll(roll(d)));
+    expect(d.status).toBe("in-progress");
+    expect(rollsRemaining(d)).toBe(0);
+    expect(d.rolls).toHaveLength(RULES.maxRolls + RULES.maxRerolls);
+    d = skipRoll(d, [], NOW);
+    expect(d.status).toBe("exhausted");
+  });
+});
 
 describe("player selection rules", () => {
   it("rejects a player from a different team or season than the roll", () => {

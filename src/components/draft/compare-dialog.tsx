@@ -2,6 +2,7 @@
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { PoolEntry } from "@/domain/draft/draft";
+import { displayRating } from "@/domain/rating/display";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { displayName } from "@/domain/types";
 import { highScore, num } from "@/lib/format";
@@ -10,9 +11,9 @@ import { cn } from "@/lib/utils";
 type Row = { label: string; get: (e: PoolEntry) => number | null; fmt?: (v: number | null, e: PoolEntry) => string; better: "high" | "low" };
 
 const ROWS: Row[] = [
-  { label: "Overall rating", get: (e) => rateSeasonPlayer(e.sp).overall, better: "high" },
-  { label: "Batting rating", get: (e) => rateSeasonPlayer(e.sp).batting, better: "high" },
-  { label: "Bowling rating", get: (e) => rateSeasonPlayer(e.sp).bowling, better: "high" },
+  { label: "Overall rating", get: (e) => displayRating(rateSeasonPlayer(e.sp).overall), better: "high" },
+  { label: "Batting rating", get: (e) => displayRating(rateSeasonPlayer(e.sp).batting), better: "high" },
+  { label: "Bowling rating", get: (e) => displayRating(rateSeasonPlayer(e.sp).bowling), better: "high" },
   { label: "Matches", get: (e) => e.sp.season.matches, better: "high" },
   { label: "Runs", get: (e) => e.sp.season.bat.runs, better: "high" },
   { label: "Batting average", get: (e) => e.sp.season.bat.avg, fmt: (v) => num(v, 2), better: "high" },

@@ -4,6 +4,7 @@ import { Check, X } from "lucide-react";
 import { RatingBar } from "@/components/shared/stat";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { eligibilityMatrix, roleProfile } from "@/domain/eligibility/eligibility";
+import { displayRating } from "@/domain/rating/display";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { displayName, type SeasonPlayer } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -65,9 +66,9 @@ function Detail({ sp, filled }: { sp: SeasonPlayer; filled: Set<string> }) {
         <section aria-labelledby="ratings-h">
           <h3 id="ratings-h" className="eyebrow mb-2">Season rating (era-adjusted)</h3>
           <div className="space-y-1.5">
-            <RatingBar label="Bat" value={rating.batting} />
-            <RatingBar label="Bowl" value={rating.bowling} tone="blue" />
-            <RatingBar label="Overall" value={rating.overall} tone="green" />
+            <RatingBar label="Bat" value={displayRating(rating.batting)} />
+            <RatingBar label="Bowl" value={displayRating(rating.bowling)} tone="blue" />
+            <RatingBar label="Overall" value={displayRating(rating.overall)} tone="green" />
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             Strike rate {(rating.bat.srIdx * 100).toFixed(0)}% and average {(rating.bat.avgIdx * 100).toFixed(0)}% of the{" "}

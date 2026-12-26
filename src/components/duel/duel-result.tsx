@@ -7,11 +7,18 @@ import { OverseasBadge } from "@/components/player/player-bits";
 import { RatingBar } from "@/components/shared/stat";
 import { Button } from "@/components/ui/button";
 import { POSITIONS } from "@/domain/config/game-config";
-import { duelResult, type DuelResult, type DuelSession, type SideIndex } from "@/domain/duel/duel";
+import { duelResult, type DuelResult, type DuelSession, type DuelSideScore, type SideIndex } from "@/domain/duel/duel";
+import { displayRating, scaleRating } from "@/domain/rating/display";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { displayName } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { SIDE_TONE } from "./side-tone";
+
+/**
+ * Average player rating on the display scale. Averaging first and scaling second keeps
+ * it in the same order as the rating totals that actually break a tie.
+ */
+const tieBreakScore = (score: DuelSideScore) => scaleRating(score.ratingSum / POSITIONS.length).toFixed(2);
 
 function headline(duel: DuelSession, r: DuelResult): { title: string; detail: string } {
   const o = r.outcome;
@@ -20,15 +27,17 @@ function headline(duel: DuelSession, r: DuelResult): { title: string; detail: st
   if (o.kind === "draw")
     return { title: "It's a draw", detail: "Identical team ratings and identical player-rating totals. Nothing between you." };
   const loser = (1 - o.winner) as SideIndex;
+  const [won, lost] = [r.scores[o.winner], r.scores[loser]];
   if (o.by === "forfeit") return { title: `${name(o.winner)} wins`, detail: `${name(loser)} ran out of rolls before completing an XI.` };
   if (o.by === "tiebreak")
     return {
       title: `${name(o.winner)} wins on the tie-break`,
-      detail: `Team ratings were level at ${r.scores[o.winner].strength.overall}, so the sum of player ratings decides it: ${r.scores[o.winner].ratingSum}–${r.scores[loser].ratingSum}.`,
+      detail: `Team ratings were level at ${displayRating(won.strength.overall)}, so the average player rating decides it: ${tieBreakScore(won)}–${tieBreakScore(lost)}.`,
     };
+  const [high, low] = [displayRating(won.strength.overall), displayRating(lost.strength.overall)];
   return {
     title: `${name(o.winner)} wins`,
-    detail: `Team rating ${r.scores[o.winner].strength.overall}–${r.scores[loser].strength.overall}, a margin of ${o.margin} ${o.margin === 1 ? "point" : "points"}.`,
+    detail: `Team rating ${high}–${low}, a margin of ${high - low} ${high - low === 1 ? "point" : "points"}.`,
   };
 }
 
@@ -61,7 +70,7 @@ export function DuelResultView({ duel, onRematch, onNew }: { duel: DuelSession; 
         </div>
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {([0, 1] as const).map((s) => (
           <SideXI key={s} duel={duel} side={s} result={result} won={winner === s} />
         ))}
@@ -71,7 +80,8 @@ export function DuelResultView({ duel, onRematch, onNew }: { duel: DuelSession; 
 
       <p className="px-1 text-xs text-muted-foreground">
         Team rating = 45% batting (best seven) + 45% bowling (best five) + 10% balance, built from each player&apos;s real
-        season statistics relative to that season&apos;s league average.{" "}
+        season statistics relative to that season&apos;s league average. An average IPL side is about 70. If team ratings are
+        level, the tie-break score (the average player rating) decides.{" "}
         <Link href="/data#rating" className="underline underline-offset-2 hover:text-foreground">
           How ratings work
         </Link>
@@ -90,20 +100,20 @@ function SideXI({ duel, side, result, won }: { duel: DuelSession; side: SideInde
       (POSITIONS.find((p) => p.id === a.positionId)?.battingOrder ?? 99) - (POSITIONS.find((p) => p.id === b.positionId)?.battingOrder ?? 99),
   );
   return (
-    <section className={cn("surface p-5", won && tone.ring)} aria-label={`${name}'s XI`}>
+    <section className={cn("surface p-4 sm:p-5", won && tone.ring)} aria-label={`${name}'s XI`}>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className={cn("truncate font-heading text-lg font-bold", tone.text)}>{name}</h3>
           <p className="text-xs text-muted-foreground">{score.complete ? "Complete XI" : `Incomplete: ${draft.selections.length}/${POSITIONS.length}`}</p>
         </div>
-        <div className="text-right">
-          <p className="eyebrow">Team rating</p>
-          <p className={cn("tnum font-heading text-4xl font-extrabold", won ? tone.text : "text-foreground")}>{score.strength.overall}</p>
+        <div className="shrink-0 text-right">
+          <p className="eyebrow whitespace-nowrap">Team rating</p>
+          <p className={cn("tnum font-heading text-4xl font-extrabold", won ? tone.text : "text-foreground")}>{displayRating(score.strength.overall)}</p>
         </div>
       </div>
       <div className="mb-4 space-y-1.5">
-        <RatingBar label="Batting" value={score.strength.batting} tone={tone.bar} />
-        <RatingBar label="Bowling" value={score.strength.bowling} tone={tone.bar} />
+        <RatingBar label="Batting" value={displayRating(score.strength.batting)} tone={tone.bar} />
+        <RatingBar label="Bowling" value={displayRating(score.strength.bowling)} tone={tone.bar} />
         <RatingBar label="Balance" value={score.strength.allRound} tone={tone.bar} />
       </div>
       <ol className="divide-y divide-border/60">
@@ -114,32 +124,35 @@ function SideXI({ duel, side, result, won }: { duel: DuelSession; side: SideInde
               <span className="tnum w-4 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
               <span className="w-11 shrink-0 text-[0.65rem] font-semibold tracking-wider text-muted-foreground">{pos.short}</span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">
-                  {displayName(sel.player.player)} <OverseasBadge player={sel.player.player} />
-                </p>
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate font-semibold">{displayName(sel.player.player)}</p>
+                  <OverseasBadge player={sel.player.player} compact />
+                </div>
                 <p className="truncate text-xs text-muted-foreground">
                   {sel.player.season.teamName} {sel.player.season.season}
                 </p>
               </div>
               <span className="tnum shrink-0 font-heading font-bold" title="Player rating">
-                {rateSeasonPlayer(sel.player).overall}
+                {displayRating(rateSeasonPlayer(sel.player).overall)}
               </span>
             </li>
           );
         })}
       </ol>
-      <p className="mt-3 text-right text-xs text-muted-foreground">
-        Player ratings total <span className="tnum font-semibold text-foreground">{score.ratingSum}</span>
-      </p>
+      {score.complete && (
+        <p className="mt-3 text-right text-xs text-muted-foreground">
+          Tie-break score <span className="tnum font-semibold text-foreground">{tieBreakScore(score)}</span>
+        </p>
+      )}
     </section>
   );
 }
 
 function PickLog({ duel }: { duel: DuelSession }) {
   return (
-    <details className="surface p-5">
+    <details className="surface p-4 sm:p-5">
       <summary className="cursor-pointer font-heading text-sm font-bold">Draft log · {duel.turns.length} turns</summary>
-      <ol className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+      <ol className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2.5 text-sm md:grid-cols-2 md:gap-y-1.5">
         {duel.turns.map((t, i) => {
           const draft = duel.sides[t.side].draft;
           const roll = draft.rolls[t.rollIndex];
@@ -147,21 +160,16 @@ function PickLog({ duel }: { duel: DuelSession }) {
           return (
             <li key={i} className="flex items-baseline gap-2">
               <span className="tnum w-6 shrink-0 text-xs text-muted-foreground">{i + 1}.</span>
-              <span className={cn("w-24 shrink-0 truncate text-xs font-semibold", SIDE_TONE[t.side].text)}>{duel.sides[t.side].name}</span>
-              <span className="min-w-0 truncate">
-                {sel ? (
-                  <>
-                    {displayName(sel.player.player)}{" "}
-                    <span className="text-xs text-muted-foreground">
-                      {POSITIONS.find((p) => p.id === sel.positionId)?.short} · {roll.teamName} {roll.season}
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-muted-foreground">
-                    Skipped · {roll.teamName} {roll.season}
-                  </span>
-                )}
+              <span className={cn("w-20 shrink-0 truncate text-xs font-semibold sm:w-24", SIDE_TONE[t.side].text)}>
+                {duel.sides[t.side].name}
               </span>
+              <div className="min-w-0 flex-1">
+                <p className={cn("truncate", !sel && "text-muted-foreground")}>{sel ? displayName(sel.player.player) : "Skipped"}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {sel && `${POSITIONS.find((p) => p.id === sel.positionId)?.short} · `}
+                  {roll.teamName} {roll.season}
+                </p>
+              </div>
             </li>
           );
         })}

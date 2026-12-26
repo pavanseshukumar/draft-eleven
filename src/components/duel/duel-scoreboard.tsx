@@ -1,7 +1,7 @@
 "use client";
 
 import { POSITIONS, RULES } from "@/domain/config/game-config";
-import { overseasCount, rollsRemaining } from "@/domain/draft/draft";
+import { overseasCount, rerollsRemaining, rollsRemaining } from "@/domain/draft/draft";
 import { activeSide, pickNumber, upcomingTurns, type DuelSession, type SideIndex } from "@/domain/duel/duel";
 import { RatingDelta } from "@/components/shared/stat";
 import { ratingProgression } from "@/domain/rating/rating";
@@ -83,6 +83,10 @@ function SideCard({ duel, side, active }: { duel: DuelSession; side: SideIndex; 
         <div>
           <dt className="text-muted-foreground">Rolls left</dt>
           <dd className="tnum font-semibold">{rollsRemaining(draft)}</dd>
+        </div>
+        <div className="max-sm:hidden">
+          <dt className="text-muted-foreground">Rerolls left</dt>
+          <dd className="tnum font-semibold">{rerollsRemaining(draft)}</dd>
         </div>
         <div className="max-sm:hidden">
           <dt className="text-muted-foreground">Skips</dt>

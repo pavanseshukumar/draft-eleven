@@ -131,6 +131,33 @@ describe("Supabase migrations (PGlite)", () => {
     }
   });
 
+  it("allows two rerolls per draft, 25 counted rolls, and no more", async () => {
+    const id = "00000000-0000-0000-0000-0000000000d2";
+    await db.exec(`insert into draft_sessions values ('${id}', '${USER}', 2, 'in-progress', now(), now());`);
+    // The same upsert shape the repository sends: every roll of the draft in one statement.
+    const save = (resolutions: string[]) =>
+      db.query(
+        `insert into draft_rolls (draft_id, roll_index, team_id, season, team_name, rolled_at, resolution, skip_reason)
+         select $1, o - 1, 'mi', 2020, 'x', now(), r, case when r = 'skipped' then 't' end
+           from unnest($2::text[]) with ordinality as t(r, o) order by o
+         on conflict (draft_id, roll_index) do update set resolution = excluded.resolution, skip_reason = excluded.skip_reason`,
+        [id, resolutions],
+      );
+    await save(["pending"]);
+    await save(["rerolled", "pending"]);
+    await save(["rerolled", "rerolled", "pending"]);
+    await expect(save(["rerolled", "rerolled", "rerolled", "pending"])).rejects.toThrow(/two rerolls/);
+    const skipped = (n: number) => Array.from({ length: n }, () => "skipped");
+    await save(["rerolled", "rerolled", ...skipped(24), "pending"]);
+
+    const noRerolls = "00000000-0000-0000-0000-0000000000d3";
+    await db.exec(`insert into draft_sessions values ('${noRerolls}', '${USER}', 3, 'in-progress', now(), now());`);
+    const add = (i: number) =>
+      db.query("insert into draft_rolls (draft_id, roll_index, team_id, season, team_name, rolled_at, resolution, skip_reason) values ($1,$2,'mi',2020,'x',now(),'skipped','t')", [noRerolls, i]);
+    for (let i = 0; i < 25; i++) await add(i);
+    await expect(add(25)).rejects.toThrow(/25 rolls/);
+  });
+
   it("forbids replacing or removing a selection", async () => {
     await expect(db.query("delete from draft_selections where draft_id=$1 and position_id='top-order'", [DRAFT])).rejects.toThrow(/cannot be replaced/);
   });
