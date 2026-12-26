@@ -29,11 +29,13 @@ import {
   filledPositionIds,
   overseasCount,
   pendingRoll,
+  rerollsRemaining,
   rollsRemaining,
+  rollsUsed,
   type PoolEntry,
 } from "@/domain/draft/draft";
 import { displayName, type Franchise, type TeamSeason } from "@/domain/types";
-import { ratingImpact, ratingProgression, teamStrength } from "@/domain/rating/rating";
+import { ratingImpact, ratingProgression, teamRating } from "@/domain/rating/rating";
 import { PlayerPool } from "./player-pool";
 import { PositionsPanel } from "./positions-panel";
 import { RollStage, useRollReveal } from "./roll-stage";
@@ -84,10 +86,10 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
   const team = draft.selections.map((s) => s.player);
   const latestStep = ratingProgression(team).at(-1);
 
-  const doRoll = async () => {
+  const doRoll = async (action: typeof game.roll) => {
     setBusy(true);
     try {
-      const next = await game.roll(franchises, teamSeasons);
+      const next = await action(franchises, teamSeasons);
       setAnimateIndex(pendingRoll(next)!.index);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Roll failed");
@@ -184,8 +186,8 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
           }
         />
         <Stat label="Picks" value={`${draft.selections.length}/${POSITIONS.length}`} />
-        <Stat label="Rolls used" value={`${draft.rolls.length}/${RULES.maxRolls}`} />
-        <Stat label="Opportunities left" value={rollsRemaining(draft)} className="max-sm:hidden" />
+        <Stat label="Rolls used" value={`${rollsUsed(draft)}/${RULES.maxRolls}`} />
+        <Stat label="Rerolls left" value={`${rerollsRemaining(draft)}/${RULES.maxRerolls}`} className="max-sm:hidden" />
         <Stat label="Overseas" value={`${overseasCount(draft)}/${RULES.maxOverseas}`} className="max-sm:hidden" />
       </dl>
 
@@ -196,7 +198,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
             <div>
               <p className="font-heading font-bold">
                 Your XI is complete · Final team rating{" "}
-                <span className="tnum text-gold">{teamStrength(draft.selections.map((s) => s.player)).overall}</span>
+                <span className="tnum text-gold">{teamRating(draft.selections.map((s) => s.player))}</span>
               </p>
               <p className="text-sm text-muted-foreground">All eleven positions are filled. Review the batting, bowling and balance breakdown.</p>
             </div>
@@ -218,7 +220,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
         </div>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-5">
           <RollStage
             roll={roll}
@@ -228,7 +230,9 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
             canRoll={rollCheck.ok}
             rollBlockedReason={rollCheck.reason}
             rollsRemaining={rollsRemaining(draft)}
-            onRoll={doRoll}
+            rerollsRemaining={rerollsRemaining(draft)}
+            onRoll={() => doRoll(game.roll)}
+            onReroll={() => doRoll(game.reroll)}
             busy={busy}
             summary={
               entries ? (
@@ -254,6 +258,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
                   <p className="font-semibold">No eligible players for your open positions</p>
                   <p className="text-sm text-muted-foreground">
                     You can skip this roll. It still counts as one of your {RULES.maxRolls} draft opportunities.
+                    {rerollsRemaining(draft) > 0 && " A reroll does not."}
                   </p>
                 </div>
               </div>
@@ -282,9 +287,9 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
             poolError ? (
               <EmptyState title="Could not load players">{poolError}</EmptyState>
             ) : entries ? (
-              <PlayerPool entries={entries} filledPositionIds={filled} onSelect={choose} team={team} />
+              <PlayerPool key={roll.index} entries={entries} filledPositionIds={filled} onSelect={choose} team={team} />
             ) : (
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {Array.from({ length: 4 }, (_, i) => (
                   <Skeleton key={i} className="h-60" />
                 ))}

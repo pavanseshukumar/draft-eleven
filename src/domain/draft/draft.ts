@@ -5,7 +5,8 @@ import type { Franchise, SeasonPlayer, TeamSeason } from "../types";
 
 export type RollResolution =
   | { type: "selected"; positionId: string; playerKey: string; at: string }
-  | { type: "skipped"; reason: string; at: string };
+  | { type: "skipped"; reason: string; at: string }
+  | { type: "rerolled"; at: string };
 
 export interface DraftRoll {
   index: number;
@@ -42,6 +43,7 @@ export class DraftRuleError extends Error {
       | "draft-closed"
       | "no-pending-roll"
       | "rolls-exhausted"
+      | "no-rerolls-left"
       | "wrong-team-season"
       | "position-filled"
       | "unknown-position"
@@ -61,8 +63,11 @@ export function createDraft(id: string, seed: number, now: string): DraftSession
 }
 
 export const pendingRoll = (d: DraftSession) => d.rolls.find((r) => r.resolution === null) ?? null;
-export const rollsUsed = (d: DraftSession) => d.rolls.length;
-export const rollsRemaining = (d: DraftSession) => Math.max(0, RULES.maxRolls - d.rolls.length);
+export const rerollsUsed = (d: DraftSession) => d.rolls.filter((r) => r.resolution?.type === "rerolled").length;
+export const rerollsRemaining = (d: DraftSession) => Math.max(0, RULES.maxRerolls - rerollsUsed(d));
+/** Draft opportunities used. A roll that was rerolled away is replaced, so it does not count. */
+export const rollsUsed = (d: DraftSession) => d.rolls.length - rerollsUsed(d);
+export const rollsRemaining = (d: DraftSession) => Math.max(0, RULES.maxRolls - rollsUsed(d));
 export const filledPositionIds = (d: DraftSession) => new Set(d.selections.map((s) => s.positionId));
 export const openPositions = (d: DraftSession, positions: PositionDef[] = POSITIONS) => {
   const filled = filledPositionIds(d);
@@ -114,6 +119,39 @@ export function applyRoll(
   const r = generateRoll(rng, franchises, teamSeasons);
   const roll: DraftRoll = { index: d.rolls.length, ...r, rolledAt: now, resolution: null };
   return { ...d, rolls: [...d.rolls, roll], updatedAt: now };
+}
+
+export function canReroll(d: DraftSession): { ok: boolean; reason?: string } {
+  if (d.status !== "in-progress") return { ok: false, reason: "This draft is closed." };
+  if (!pendingRoll(d)) return { ok: false, reason: "There is no roll to reroll." };
+  if (rerollsRemaining(d) === 0) return { ok: false, reason: "No rerolls left." };
+  return { ok: true };
+}
+
+/**
+ * Swap the pending roll for a new one. The old roll stays in the history, and the
+ * new one never repeats a team-season this draft has already rerolled away.
+ */
+export function rerollRoll(
+  d: DraftSession,
+  franchises: Franchise[],
+  teamSeasons: TeamSeason[],
+  now: string,
+): DraftSession {
+  const check = canReroll(d);
+  if (!check.ok) {
+    const code = d.status !== "in-progress" ? "draft-closed" : !pendingRoll(d) ? "no-pending-roll" : "no-rerolls-left";
+    throw new DraftRuleError(code, check.reason!);
+  }
+  const roll = pendingRoll(d)!;
+  const rolls = d.rolls.map((r) =>
+    r.index === roll.index ? { ...r, resolution: { type: "rerolled" as const, at: now } } : r,
+  );
+  const discarded = rolls.filter((r) => r.resolution?.type === "rerolled");
+  const options = teamSeasons.filter(
+    (t) => !discarded.some((r) => r.franchiseId === t.franchiseId && r.season === t.season),
+  );
+  return applyRoll({ ...d, rolls }, franchises, options, now);
 }
 
 /**
@@ -212,7 +250,7 @@ export function selectPlayer(
 }
 
 function exhaustedOr(d: DraftSession, rolls: DraftRoll[], selections: DraftSelection[], positions: PositionDef[]): DraftStatus {
-  return rolls.length >= RULES.maxRolls && selections.length < positions.length ? "exhausted" : d.status;
+  return rollsRemaining({ ...d, rolls }) === 0 && selections.length < positions.length ? "exhausted" : d.status;
 }
 
 export function canSkip(d: DraftSession, entries: PoolEntry[]): { ok: boolean; reason: string } {

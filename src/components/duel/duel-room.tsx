@@ -26,13 +26,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { POSITIONS, RULES } from "@/domain/config/game-config";
-import { canRoll, filledPositionIds, pendingRoll, rollsRemaining, type PoolEntry } from "@/domain/draft/draft";
+import { canRoll, filledPositionIds, pendingRoll, rerollsRemaining, rollsRemaining, type PoolEntry } from "@/domain/draft/draft";
 import {
   abandonDuel,
   activeSide,
   createDuel,
   duelCanSkip,
   duelEvaluate,
+  duelReroll,
   duelRoll,
   duelSelect,
   duelSkip,
@@ -148,8 +149,8 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
     else toast(`${me.name} picks again`, { description: "Snake order: back-to-back picks at the turn." });
   };
 
-  const doRoll = () =>
-    run("Roll", () => duelRoll(duel, franchises, teamSeasons, now()), (next) => {
+  const doRoll = (action: typeof duelRoll) =>
+    run("Roll", () => action(duel, franchises, teamSeasons, now()), (next) => {
       const r = pendingRoll(next.sides[s].draft)!;
       setAnimateKey(`${next.id}:${s}:${r.index}`);
     });
@@ -237,7 +238,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
 
       <DuelScoreboard duel={duel} />
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-5">
           <RollStage
             roll={roll}
@@ -247,7 +248,9 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
             canRoll={rollCheck.ok}
             rollBlockedReason={rollCheck.reason}
             rollsRemaining={rollsRemaining(d)}
-            onRoll={doRoll}
+            rerollsRemaining={rerollsRemaining(d)}
+            onRoll={() => doRoll(duelRoll)}
+            onReroll={() => doRoll(duelReroll)}
             busy={busy}
             heading={`${me.name}'s roll`}
             summary={
@@ -271,6 +274,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
                   <p className="font-semibold">Nobody here fits {me.name}&apos;s open positions</p>
                   <p className="text-sm text-muted-foreground">
                     Skipping uses one of {me.name}&apos;s {RULES.maxRolls} rolls ({rollsRemaining(d)} left) and passes the turn.
+                    {rerollsRemaining(d) > 0 && " A reroll does neither."}
                   </p>
                 </div>
               </div>
@@ -285,9 +289,9 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
             (poolError ? (
               <EmptyState title="Could not load players">{poolError}</EmptyState>
             ) : entries ? (
-              <PlayerPool entries={entries} filledPositionIds={filled} onSelect={choose} team={myTeam} />
+              <PlayerPool key={revealKey} entries={entries} filledPositionIds={filled} onSelect={choose} team={myTeam} />
             ) : (
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {Array.from({ length: 4 }, (_, i) => (
                   <Skeleton key={i} className="h-60" />
                 ))}

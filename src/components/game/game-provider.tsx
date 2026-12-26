@@ -5,6 +5,7 @@ import {
   abandonDraft,
   applyRoll,
   createDraft,
+  rerollRoll,
   selectPlayer,
   skipRoll,
   type DraftSession,
@@ -24,6 +25,7 @@ interface GameContextValue {
   draft: DraftSession | null;
   startDraft(): Promise<DraftSession>;
   roll(franchises: Franchise[], teamSeasons: TeamSeason[]): Promise<DraftSession>;
+  reroll(franchises: Franchise[], teamSeasons: TeamSeason[]): Promise<DraftSession>;
   select(sp: SeasonPlayer, positionId: string): Promise<DraftSession>;
   skip(entries: PoolEntry[]): Promise<DraftSession>;
   abandonCurrentDraft(): Promise<void>;
@@ -88,6 +90,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         return commitDraft(createDraft(newId(), randomSeed(), now()));
       },
       roll: (franchises, teamSeasons) => commitDraft(applyRoll(requireDraft(), franchises, teamSeasons, now())),
+      reroll: (franchises, teamSeasons) => commitDraft(rerollRoll(requireDraft(), franchises, teamSeasons, now())),
       select: (sp, positionId) => commitDraft(selectPlayer(requireDraft(), sp, positionId, now())),
       skip: (entries) => commitDraft(skipRoll(requireDraft(), entries, now())),
       async abandonCurrentDraft() {

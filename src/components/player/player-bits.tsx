@@ -27,14 +27,16 @@ export function PlayerAvatar({ name, className }: { name: string; className?: st
   );
 }
 
-export function OverseasBadge({ player }: { player: Player }) {
+/** `compact` hides the label on phones (the icon and its accessible name stay). */
+export function OverseasBadge({ player, compact = false }: { player: Player; compact?: boolean }) {
+  const label = compact ? "max-sm:sr-only" : undefined;
   if (player.overseas === "overseas") {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
           <Badge variant="outline" className="gap-1 border-cool/40 text-cool-soft">
             <Globe2 className="size-3" aria-hidden="true" />
-            Overseas
+            <span className={label}>Overseas</span>
           </Badge>
         </TooltipTrigger>
         <TooltipContent>
@@ -49,7 +51,7 @@ export function OverseasBadge({ player }: { player: Player }) {
         <TooltipTrigger asChild>
           <Badge variant="outline" className="gap-1 text-muted-foreground">
             <ShieldQuestion className="size-3" aria-hidden="true" />
-            Uncapped
+            <span className={label}>Uncapped</span>
           </Badge>
         </TooltipTrigger>
         <TooltipContent className="max-w-64">

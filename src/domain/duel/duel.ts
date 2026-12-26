@@ -2,8 +2,8 @@
  * 1v1 snake draft. Two players share one device and take turns; each turn is one
  * ROLL (franchise + season) resolved by the player on the clock. Turn order snakes:
  * A, B, B, A, A, B, … Each side fills its own eleven positions under the normal
- * draft rules, and a player drafted by either side (any season) is off the board
- * for both. When both sides are done, the higher team rating wins.
+ * draft rules, including its own rerolls, and a player drafted by either side (any
+ * season) is off the board for both. When both sides are done, the higher team rating wins.
  */
 import { POSITIONS } from "../config/game-config";
 import {
@@ -12,6 +12,7 @@ import {
   createDraft,
   evaluatePool,
   pendingRoll,
+  rerollRoll,
   selectPlayer,
   skipRoll,
   type BlockedPlayers,
@@ -130,6 +131,12 @@ function advance(duel: DuelSession, resolved: DuelTurn): DuelSession {
 export function duelRoll(duel: DuelSession, franchises: Franchise[], teamSeasons: TeamSeason[], now: string): DuelSession {
   const side = requireActive(duel);
   return withSide(duel, side, applyRoll(duel.sides[side].draft, franchises, teamSeasons, now), now);
+}
+
+/** Swap the pending roll using one of this side's rerolls. The same side stays on the clock. */
+export function duelReroll(duel: DuelSession, franchises: Franchise[], teamSeasons: TeamSeason[], now: string): DuelSession {
+  const side = requireActive(duel);
+  return withSide(duel, side, rerollRoll(duel.sides[side].draft, franchises, teamSeasons, now), now);
 }
 
 /** Pool entries for the side on the clock, with the opponent's players marked as taken. */

@@ -138,7 +138,7 @@ export function PlayerPool({
           {entries.some((e) => e.available) ? "No players match these filters." : "No one in this roll fits your open positions."}
         </p>
       ) : (
-        <div className="grid gap-2 sm:gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {visible.map((e) => (
             <PlayerCard
               key={e.sp.key}

@@ -5,6 +5,7 @@ import { Check, Info, Lock } from "lucide-react";
 import { MiniStat, RatingDelta } from "@/components/shared/stat";
 import { Button } from "@/components/ui/button";
 import type { PoolEntry } from "@/domain/draft/draft";
+import { displayRating } from "@/domain/rating/display";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { displayName } from "@/domain/types";
 import { highScore, num } from "@/lib/format";
@@ -71,7 +72,7 @@ export function PlayerCard({
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-          <span className="tnum font-heading text-lg leading-none font-extrabold text-gold">{rating.overall}</span>
+          <span className="tnum font-heading text-lg leading-none font-extrabold text-gold">{displayRating(rating.overall)}</span>
           <span className="text-[0.6rem] tracking-wider text-muted-foreground uppercase">Rating</span>
           {available && impact !== undefined && impact !== null && (
             <span className="mt-1 flex items-center gap-1 text-[0.6rem] tracking-wider text-muted-foreground uppercase">

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/shared/page-header";
 import { ELIGIBILITY, POSITIONS, REQUIREMENT_LABELS, RULES } from "@/domain/config/game-config";
+import { displayRating } from "@/domain/rating/display";
 import { RATING_MODEL } from "@/domain/rating/rating";
 import { getDataset } from "@/server/dataset";
 
@@ -99,7 +100,8 @@ export default function DataPage() {
           </p>
           <p>
             Team rules: exactly {RULES.squadSize} players, at most {RULES.maxOverseas} overseas, at least {RULES.minWicketkeepers}{" "}
-            wicketkeeper and {RULES.minBowlingOptions} genuine bowling options. {RULES.maxRolls} rolls per draft, no re-rolls.
+            wicketkeeper and {RULES.minBowlingOptions} genuine bowling options. {RULES.maxRolls} rolls and {RULES.maxRerolls} rerolls per
+            draft.
           </p>
         </Section>
 
@@ -115,9 +117,17 @@ export default function DataPage() {
             blended towards a below-average prior, so limited evidence is never assumed to be excellent.
           </p>
           <p>
+            <strong>Display scale.</strong> The formulas score a league-average player 50. Player, batting, bowling and team ratings are
+            then stretched for the screen: 50 is shown as {displayRating(50)}, 60 as {displayRating(60)}, 70 as {displayRating(70)} and 84
+            as {displayRating(84)}. An average IPL side is shown at about 70. This changes only the numbers you see. 1v1 results use the
+            underlying scores.
+          </p>
+          <p>
             <strong>Team rating</strong> (your final score, and what decides 1v1 matches) = 0.45 × batting (mean of the best seven batting ratings) + 0.45 ×
-            bowling (mean of the best five bowling ratings) + 0.10 × balance (40, plus 15 for each player rated 45+ with both bat
-            and ball, capped at 99). Level team ratings are separated by the total of individual player ratings.
+            bowling (mean of the best five bowling ratings) + 0.10 × balance (40, plus 15 for each player shown at {displayRating(45)}+ with both bat
+            and ball, capped at 99). It is worked out from the underlying
+            scores and then put on the display scale, so it can differ by a few points from the same sum done with the numbers shown.
+            Level team ratings are separated by the average player rating, which is scaled the same way.
           </p>
         </Section>
 

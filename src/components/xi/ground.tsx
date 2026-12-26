@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { Plus } from "lucide-react";
 import { POSITIONS, REQUIREMENT_LABELS, type PositionDef } from "@/domain/config/game-config";
 import type { DraftSelection } from "@/domain/draft/draft";
+import { displayRating } from "@/domain/rating/display";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { displayName } from "@/domain/types";
 import { num } from "@/lib/format";
@@ -45,7 +46,7 @@ function Slot({ position, selection, onOpen, index }: { position: PositionDef; s
     >
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-[0.62rem] font-semibold tracking-wider text-gold uppercase">{position.label}</span>
-        <span className="tnum font-heading text-sm font-extrabold text-gold-soft">{r.overall}</span>
+        <span className="tnum font-heading text-sm font-extrabold text-gold-soft">{displayRating(r.overall)}</span>
       </div>
       <div className="mt-1 truncate font-heading text-sm font-bold">{displayName(sp.player)}</div>
       <div className="truncate text-[0.7rem] text-muted-foreground">

@@ -20,7 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { POSITIONS } from "@/domain/config/game-config";
-import { teamStrength } from "@/domain/rating/rating";
+import { teamRating } from "@/domain/rating/rating";
 
 export function Dashboard({ datasetLine }: { datasetLine: string }) {
   const game = useGame();
@@ -36,7 +36,7 @@ export function Dashboard({ datasetLine }: { datasetLine: string }) {
 
   const completed = (state?.drafts ?? [])
     .filter((d) => d.status === "complete")
-    .map((d) => ({ draft: d, rating: teamStrength(d.selections.map((s) => s.player)).overall }));
+    .map((d) => ({ draft: d, rating: teamRating(d.selections.map((s) => s.player)) ?? 0 }));
   const best = completed.reduce((m, c) => Math.max(m, c.rating), 0);
   const recent = [...completed].reverse();
 

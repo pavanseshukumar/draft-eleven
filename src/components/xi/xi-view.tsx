@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { POSITIONS } from "@/domain/config/game-config";
 import type { DraftSelection } from "@/domain/draft/draft";
 import { roleProfile } from "@/domain/eligibility/eligibility";
+import { displayRating } from "@/domain/rating/display";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { validateTeam } from "@/domain/team/validation";
 import { displayName, type SeasonPlayer } from "@/domain/types";
@@ -118,7 +119,7 @@ export function XIView() {
                           <td className="px-2 text-right">{num(sp.season.bat.sr, 1)}</td>
                           <td className="px-2 text-right">{sp.season.bowl.balls ? sp.season.bowl.wkts : "—"}</td>
                           <td className="px-2 text-right">{num(sp.season.bowl.econ, 2)}</td>
-                          <td className="px-4 text-right font-semibold text-gold">{rateSeasonPlayer(sp).overall}</td>
+                          <td className="px-4 text-right font-semibold text-gold">{displayRating(rateSeasonPlayer(sp).overall)}</td>
                         </tr>
                       );
                     })}

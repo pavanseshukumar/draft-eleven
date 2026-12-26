@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Dices, Lock } from "lucide-react";
+import { Dices, Lock, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { FranchiseBadge } from "@/components/brand/franchise-badge";
 import { Button } from "@/components/ui/button";
@@ -67,7 +67,9 @@ export function RollStage({
   canRoll,
   rollBlockedReason,
   rollsRemaining,
+  rerollsRemaining,
   onRoll,
+  onReroll,
   busy,
   summary,
   heading,
@@ -79,7 +81,9 @@ export function RollStage({
   canRoll: boolean;
   rollBlockedReason?: string;
   rollsRemaining: number;
+  rerollsRemaining: number;
   onRoll: () => void;
+  onReroll: () => void;
   busy: boolean;
   summary?: React.ReactNode;
   /** Overrides the "Your roll" label, e.g. with the duelling player's name. */
@@ -87,6 +91,9 @@ export function RollStage({
 }) {
   const franchise = useMemo(() => franchises.find((f) => f.id === roll?.franchiseId) ?? null, [franchises, roll]);
   const showRoll = phase !== "idle" && roll && franchise;
+  const canReroll = phase === "revealed" && rerollsRemaining > 0;
+  /** A roll is waiting for a pick. Phones drop the locked ROLL button to keep the player list close. */
+  const picking = !canRoll && phase === "revealed";
 
   return (
     <section
@@ -167,22 +174,43 @@ export function RollStage({
           )}
         </div>
 
-        <div className={cn("flex shrink-0 flex-col items-stretch gap-2 md:items-end", !canRoll && phase === "revealed" && "max-md:hidden")}>
+        <div className={cn("flex shrink-0 flex-col items-stretch gap-2 md:items-end", picking && !canReroll && "max-md:hidden")}>
           <Button
             size="lg"
             onClick={onRoll}
             disabled={!canRoll || busy}
             aria-describedby="roll-help"
-            className="h-14 w-full min-w-44 gap-2.5 px-8 md:w-auto font-heading text-base font-extrabold tracking-[0.2em] shadow-[0_8px_30px_-10px_color-mix(in_oklab,var(--gold)_60%,transparent)] transition-transform hover:-translate-y-0.5 disabled:shadow-none"
+            className={cn(
+              "h-14 w-full min-w-44 gap-2.5 px-8 md:w-auto font-heading text-base font-extrabold tracking-[0.2em] shadow-[0_8px_30px_-10px_color-mix(in_oklab,var(--gold)_60%,transparent)] transition-transform hover:-translate-y-0.5 disabled:shadow-none",
+              picking && "max-md:hidden",
+            )}
           >
             {canRoll ? <Dices className="size-5" /> : <Lock className="size-4" />}
             ROLL
           </Button>
-          <p id="roll-help" className="text-center text-xs text-muted-foreground md:text-right">
+          {phase === "revealed" && (
+            <Button
+              variant="outline"
+              onClick={onReroll}
+              disabled={!canReroll || busy}
+              className="h-11 min-w-44 gap-2 font-semibold"
+            >
+              <RefreshCw className="size-4" />
+              Reroll
+              <span className="tnum font-normal text-muted-foreground">
+                {rerollsRemaining} left
+              </span>
+            </Button>
+          )}
+          <p id="roll-help" className={cn("text-center text-xs text-muted-foreground md:text-right", picking && "max-md:hidden")}>
             {canRoll ? (
               <>
-                <span className="tnum font-semibold text-foreground">{rollsRemaining}</span> draft opportunities left · no re-rolls
+                <span className="tnum font-semibold text-foreground">{rollsRemaining}</span> draft opportunities ·{" "}
+                <span className="tnum font-semibold text-foreground">{rerollsRemaining}</span>{" "}
+                {rerollsRemaining === 1 ? "reroll" : "rerolls"} left
               </>
+            ) : canReroll ? (
+              "Draft a player, or reroll the team and season."
             ) : (
               rollBlockedReason
             )}

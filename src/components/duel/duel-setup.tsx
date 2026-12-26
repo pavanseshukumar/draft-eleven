@@ -90,6 +90,10 @@ export function DuelSetup({
           <li>
             Max {RULES.maxOverseas} overseas each. You can skip only when nobody fits, and each of you has {RULES.maxRolls} rolls.
           </li>
+          <li>
+            Don&apos;t like a roll? Each of you has {RULES.maxRerolls} rerolls per draft. A reroll keeps your turn and doesn&apos;t use
+            up a roll.
+          </li>
           <li>When both XIs are complete, the higher team rating wins.</li>
         </ul>
       </aside>
