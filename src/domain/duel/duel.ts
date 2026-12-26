@@ -1,11 +1,11 @@
 /**
- * 1v1 snake draft. Two players share one device and take turns; each turn is one
- * ROLL (franchise + season) resolved by the player on the clock. Turn order snakes:
- * A, B, B, A, A, B, … Each side fills its own eleven positions under the normal
- * draft rules, including its own rerolls, and a player drafted by either side (any
- * season) is off the board for both. When both sides are done, the higher team rating wins.
+ * Versus snake draft. Two to six teams ("sides") share one device and take turns; each
+ * turn is one ROLL (franchise + season) resolved by the side on the clock. Turn order
+ * snakes: A, B, C, C, B, A, A, … Each side fills its own eleven positions under the normal
+ * draft rules, including its own rerolls, and a player drafted by any side (any season) is
+ * off the board for everyone. When every side is done, the highest team rating wins.
  */
-import { POSITIONS } from "../config/game-config";
+import { POSITIONS, VERSUS } from "../config/game-config";
 import {
   applyRoll,
   canSkip,
@@ -23,7 +23,8 @@ import { rateSeasonPlayer, teamStrength, type TeamStrength } from "../rating/rat
 import { hashSeed } from "../rng";
 import type { Franchise, SeasonPlayer, TeamSeason } from "../types";
 
-export type SideIndex = 0 | 1;
+/** Index into `DuelSession.sides`, in first-round pick order. */
+export type SideIndex = number;
 
 export interface DuelSide {
   name: string;
@@ -45,7 +46,9 @@ export interface DuelSession {
   createdAt: string;
   updatedAt: string;
   status: DuelStatus;
-  sides: [DuelSide, DuelSide];
+  sides: DuelSide[];
+  /** Ratings stay off the screen until the result. Missing on matches saved before this option. */
+  hideRatings?: boolean;
   /** Current position in the snake order. Always points at a side that can still draft. */
   slot: number;
   turns: DuelTurn[];
@@ -55,34 +58,52 @@ export class DuelRuleError extends Error {}
 
 export const MAX_NAME_LENGTH = 24;
 
-/** Snake order: slot 0 → A, 1 → B, 2 → B, 3 → A, 4 → A, … */
-export function sideForSlot(slot: number): SideIndex {
-  const round = Math.floor(slot / 2);
-  const pos = (slot % 2) as SideIndex;
-  return round % 2 === 0 ? pos : ((1 - pos) as SideIndex);
+/** Snake order. For three sides: slot 0 → A, 1 → B, 2 → C, 3 → C, 4 → B, 5 → A, 6 → A, … */
+export function sideForSlot(slot: number, sides: number): SideIndex {
+  const round = Math.floor(slot / sides);
+  const pos = slot % sides;
+  return round % 2 === 0 ? pos : sides - 1 - pos;
 }
 
 const sideOpen = (duel: DuelSession, side: SideIndex) => duel.sides[side].draft.status === "in-progress";
+const anySideOpen = (duel: DuelSession) => duel.sides.some((_, i) => sideOpen(duel, i));
 
 export function cleanName(raw: string, fallback: string): string {
   const name = raw.replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH);
   return name || fallback;
 }
 
-export function createDuel(id: string, seed: number, names: [string, string], now: string): DuelSession {
-  const a = cleanName(names[0], "Player 1");
-  let b = cleanName(names[1], "Player 2");
-  if (b.toLowerCase() === a.toLowerCase()) b = `${b} (2)`;
+/** Tidied names in pick order. Blanks become "Player n" and repeats get a number. */
+function uniqueNames(raw: string[]): string[] {
+  const used = new Set<string>();
+  return raw.map((r, i) => {
+    const base = cleanName(r, `Player ${i + 1}`);
+    let name = base;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} (${n})`;
+    used.add(name.toLowerCase());
+    return name;
+  });
+}
+
+export interface DuelOptions {
+  hideRatings?: boolean;
+}
+
+/** One name per team, in first-round pick order. */
+export function createDuel(id: string, seed: number, names: string[], now: string, options: DuelOptions = {}): DuelSession {
+  if (names.length < VERSUS.minTeams || names.length > VERSUS.maxTeams)
+    throw new DuelRuleError(`A versus draft needs ${VERSUS.minTeams} to ${VERSUS.maxTeams} teams.`);
   return {
     id,
     seed,
     createdAt: now,
     updatedAt: now,
     status: "in-progress",
-    sides: [
-      { name: a, draft: createDraft(`${id}:a`, hashSeed(seed, "duel-side", 0), now) },
-      { name: b, draft: createDraft(`${id}:b`, hashSeed(seed, "duel-side", 1), now) },
-    ],
+    sides: uniqueNames(names).map((name, i) => ({
+      name,
+      draft: createDraft(`${id}:${"abcdef"[i]}`, hashSeed(seed, "duel-side", i), now),
+    })),
+    hideRatings: options.hideRatings ?? false,
     slot: 0,
     turns: [],
   };
@@ -91,19 +112,20 @@ export function createDuel(id: string, seed: number, names: [string, string], no
 /** The side on the clock, or null when the duel is over. */
 export function activeSide(duel: DuelSession): SideIndex | null {
   if (duel.status !== "in-progress") return null;
-  return sideForSlot(duel.slot);
+  return sideForSlot(duel.slot, duel.sides.length);
 }
 
-export const otherSide = (side: SideIndex): SideIndex => (side === 0 ? 1 : 0);
-
-/** Players held by the opponent of `side`, keyed by player id (any season). */
+/** Players held by every side except `side`, keyed by player id (any season). */
 export function blockedFor(duel: DuelSession, side: SideIndex): BlockedPlayers {
-  const opp = duel.sides[otherSide(side)];
   return new Map(
-    opp.draft.selections.map((s) => {
-      const pos = POSITIONS.find((p) => p.id === s.positionId)?.label ?? s.positionId;
-      return [s.player.player.id, `Drafted by ${opp.name} (${pos}, ${s.player.season.teamName} ${s.player.season.season}).`];
-    }),
+    duel.sides
+      .filter((_, i) => i !== side)
+      .flatMap((holder) =>
+        holder.draft.selections.map((s): [string, string] => {
+          const pos = POSITIONS.find((p) => p.id === s.positionId)?.label ?? s.positionId;
+          return [s.player.player.id, `Drafted by ${holder.name} (${pos}, ${s.player.season.teamName} ${s.player.season.season}).`];
+        }),
+      ),
   );
 }
 
@@ -114,17 +136,16 @@ function requireActive(duel: DuelSession): SideIndex {
 }
 
 function withSide(duel: DuelSession, side: SideIndex, draft: DraftSession, now: string): DuelSession {
-  const sides = [...duel.sides] as [DuelSide, DuelSide];
-  sides[side] = { ...sides[side], draft };
+  const sides = duel.sides.map((s, i) => (i === side ? { ...s, draft } : s));
   return { ...duel, sides, updatedAt: now };
 }
 
-/** Move to the next snake slot whose side can still draft; finish when neither can. */
+/** Move to the next snake slot whose side can still draft; finish when none can. */
 function advance(duel: DuelSession, resolved: DuelTurn): DuelSession {
   const turns = [...duel.turns, resolved];
-  if (!sideOpen(duel, 0) && !sideOpen(duel, 1)) return { ...duel, turns, status: "finished" };
+  if (!anySideOpen(duel)) return { ...duel, turns, status: "finished" };
   let slot = duel.slot + 1;
-  while (!sideOpen(duel, sideForSlot(slot))) slot++;
+  while (!sideOpen(duel, sideForSlot(slot, duel.sides.length))) slot++;
   return { ...duel, turns, slot };
 }
 
@@ -139,7 +160,7 @@ export function duelReroll(duel: DuelSession, franchises: Franchise[], teamSeaso
   return withSide(duel, side, rerollRoll(duel.sides[side].draft, franchises, teamSeasons, now), now);
 }
 
-/** Pool entries for the side on the clock, with the opponent's players marked as taken. */
+/** Pool entries for the side on the clock, with players held by other sides marked as taken. */
 export function duelEvaluate(duel: DuelSession, pool: SeasonPlayer[]): PoolEntry[] {
   const side = requireActive(duel);
   return evaluatePool(duel.sides[side].draft, pool, POSITIONS, blockedFor(duel, side));
@@ -173,13 +194,11 @@ export function abandonDuel(duel: DuelSession, now: string): DuelSession {
 
 /** The next `n` turns in snake order, skipping sides that have finished drafting. */
 export function upcomingTurns(duel: DuelSession, n: number): SideIndex[] {
-  if (duel.status !== "in-progress") return [];
+  if (duel.status !== "in-progress" || !anySideOpen(duel)) return [];
   const out: SideIndex[] = [];
-  for (let slot = duel.slot; out.length < n && slot < duel.slot + 200; slot++) {
-    const side = sideForSlot(slot);
+  for (let slot = duel.slot; out.length < n; slot++) {
+    const side = sideForSlot(slot, duel.sides.length);
     if (sideOpen(duel, side)) out.push(side);
-    // Once one side is done, only the other remains; stop if neither can draft.
-    if (!sideOpen(duel, 0) && !sideOpen(duel, 1)) break;
   }
   return out;
 }
@@ -192,12 +211,22 @@ export interface DuelSideScore {
 }
 
 export type DuelOutcome =
-  | { kind: "win"; winner: SideIndex; by: "rating" | "tiebreak" | "forfeit"; margin: number }
-  | { kind: "draw" }
+  | { kind: "win"; winner: SideIndex; by: "rating" | "tiebreak" | "forfeit" }
+  /** Two or more sides level at the top on team rating and on the tie-break. */
+  | { kind: "draw"; sides: SideIndex[] }
   | { kind: "no-result" };
 
+export interface DuelStanding {
+  side: SideIndex;
+  /** 1 is the winner; level sides share a rank. Null when the XI was never completed. */
+  rank: number | null;
+}
+
 export interface DuelResult {
-  scores: [DuelSideScore, DuelSideScore];
+  /** Indexed by side. */
+  scores: DuelSideScore[];
+  /** Every side, best first. */
+  standings: DuelStanding[];
   outcome: DuelOutcome;
 }
 
@@ -211,24 +240,31 @@ function scoreSide(side: DuelSide): DuelSideScore {
 }
 
 /**
- * Higher team rating wins. Equal ratings fall back to the sum of player ratings,
- * then a draw. A side that ran out of rolls before completing its XI forfeits;
- * if both did, there is no result.
+ * Highest team rating wins. Equal ratings fall back to the sum of player ratings, then a
+ * draw. A side that ran out of rolls before completing its XI forfeits and ranks below
+ * every complete one; if nobody completed an XI, there is no result.
  */
 export function duelResult(duel: DuelSession): DuelResult {
-  const scores: [DuelSideScore, DuelSideScore] = [scoreSide(duel.sides[0]), scoreSide(duel.sides[1])];
-  const [a, b] = scores;
+  const scores = duel.sides.map(scoreSide);
+  const compare = (a: SideIndex, b: SideIndex) =>
+    scores[b].strength.overall - scores[a].strength.overall || scores[b].ratingSum - scores[a].ratingSum;
+  const all = scores.map((_, i) => i);
+  const complete = all.filter((i) => scores[i].complete).sort(compare);
+  const standings: DuelStanding[] = [
+    ...complete.map((side) => ({ side, rank: 1 + complete.filter((other) => compare(other, side) < 0).length })),
+    ...all.filter((i) => !scores[i].complete).map((side) => ({ side, rank: null })),
+  ];
+
+  const top = standings.filter((s) => s.rank === 1).map((s) => s.side);
   let outcome: DuelOutcome;
-  if (!a.complete && !b.complete) outcome = { kind: "no-result" };
-  else if (a.complete !== b.complete) outcome = { kind: "win", winner: a.complete ? 0 : 1, by: "forfeit", margin: 0 };
-  else if (a.strength.overall !== b.strength.overall) {
-    const winner: SideIndex = a.strength.overall > b.strength.overall ? 0 : 1;
-    outcome = { kind: "win", winner, by: "rating", margin: Math.abs(a.strength.overall - b.strength.overall) };
-  } else if (a.ratingSum !== b.ratingSum) {
-    const winner: SideIndex = a.ratingSum > b.ratingSum ? 0 : 1;
-    outcome = { kind: "win", winner, by: "tiebreak", margin: Math.abs(a.ratingSum - b.ratingSum) };
-  } else outcome = { kind: "draw" };
-  return { scores, outcome };
+  if (complete.length === 0) outcome = { kind: "no-result" };
+  else if (top.length > 1) outcome = { kind: "draw", sides: top };
+  else if (complete.length === 1) outcome = { kind: "win", winner: top[0], by: "forfeit" };
+  else {
+    const level = scores[complete[0]].strength.overall === scores[complete[1]].strength.overall;
+    outcome = { kind: "win", winner: top[0], by: level ? "tiebreak" : "rating" };
+  }
+  return { scores, standings, outcome };
 }
 
 export const pickNumber = (duel: DuelSession) => duel.turns.length + 1;

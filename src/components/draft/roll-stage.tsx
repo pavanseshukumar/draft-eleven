@@ -19,7 +19,7 @@ export type RollPhase = "idle" | "rolling-team" | "rolling-season" | "revealed";
 export function useRollReveal(roll: DraftRoll | null, animate: boolean, revealKey?: string): RollPhase {
   const reduce = useReducedMotion();
   const [stage, setStage] = useState<{ key: string; phase: "rolling-season" | "revealed" } | null>(null);
-  // Several drafts can share roll indexes (1v1 duels), so callers may pass their own key.
+  // Several drafts can share roll indexes (versus drafts), so callers may pass their own key.
   const key = roll ? (revealKey ?? String(roll.index)) : null;
   useEffect(() => {
     if (key === null || !animate || reduce) return;
@@ -181,7 +181,7 @@ export function RollStage({
             disabled={!canRoll || busy}
             aria-describedby="roll-help"
             className={cn(
-              "h-14 w-full min-w-44 gap-2.5 px-8 md:w-auto font-heading text-base font-extrabold tracking-[0.2em] shadow-[0_8px_30px_-10px_color-mix(in_oklab,var(--gold)_60%,transparent)] transition-transform hover:-translate-y-0.5 disabled:shadow-none",
+              "h-14 w-full min-w-44 gap-2.5 px-8 md:w-auto font-heading text-base font-extrabold tracking-[0.2em] shadow-[0_8px_30px_-10px_color-mix(in_oklab,var(--primary)_60%,transparent)] transition-transform hover:-translate-y-0.5 disabled:shadow-none",
               picking && "max-md:hidden",
             )}
           >

@@ -45,13 +45,16 @@ export function RatingBar({
   value,
   max = 99,
   tone = "gold",
+  fill,
 }: {
   label: string;
   value: number | null;
   max?: number;
   tone?: "gold" | "blue" | "green" | "red";
+  /** Background class for the bar, instead of a tone (used for team accents). */
+  fill?: string;
 }) {
-  const color = { gold: "bg-gold", blue: "bg-cool", green: "bg-victory", red: "bg-error" }[tone];
+  const color = fill ?? { gold: "bg-gold", blue: "bg-cool", green: "bg-victory", red: "bg-error" }[tone];
   return (
     <div className="flex items-center gap-2 text-xs">
       <span className="w-12 shrink-0 text-muted-foreground">{label}</span>

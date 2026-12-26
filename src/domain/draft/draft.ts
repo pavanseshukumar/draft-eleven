@@ -156,7 +156,7 @@ export function rerollRoll(
 
 /**
  * Players that are off the board for this draft because someone else holds them
- * (the opponent in a 1v1 duel). Keyed by player id (any season); value is shown to the user.
+ * (another team in a versus draft). Keyed by player id (any season); value is shown to the user.
  */
 export type BlockedPlayers = ReadonlyMap<string, string>;
 

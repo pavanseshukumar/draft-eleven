@@ -17,12 +17,14 @@ export function PositionPicker({
   busy,
   onPick,
   onCancel,
+  hideRatings = false,
 }: {
   entry: PoolEntry | null;
   team: SeasonPlayer[];
   busy: boolean;
   onPick: (entry: PoolEntry, positionId: string) => void;
   onCancel: () => void;
+  hideRatings?: boolean;
 }) {
   const impact = entry ? ratingImpact(team, entry.sp) : null;
   const reasonFor = (id: string) => entry?.matrix.find((m) => m.position.id === id)?.reason;
@@ -38,9 +40,10 @@ export function PositionPicker({
               <SheetTitle className="font-heading text-lg">Where does {displayName(entry.sp.player)} play?</SheetTitle>
               <SheetDescription className="flex flex-wrap items-baseline gap-x-1.5">
                 <span>
-                  {entry.sp.season.teamName} {entry.sp.season.season} ·
+                  {entry.sp.season.teamName} {entry.sp.season.season}
+                  {!hideRatings && " ·"}
                 </span>
-                {impact.before === null ? (
+                {hideRatings ? null : impact.before === null ? (
                   <span>
                     Team rating starts at <span className="tnum font-semibold text-gold">{impact.after}</span>
                   </span>

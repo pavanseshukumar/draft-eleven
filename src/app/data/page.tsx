@@ -119,15 +119,21 @@ export default function DataPage() {
           <p>
             <strong>Display scale.</strong> The formulas score a league-average player 50. Player, batting, bowling and team ratings are
             then stretched for the screen: 50 is shown as {displayRating(50)}, 60 as {displayRating(60)}, 70 as {displayRating(70)} and 84
-            as {displayRating(84)}. An average IPL side is shown at about 70. This changes only the numbers you see. 1v1 results use the
+            as {displayRating(84)}. An average IPL side is shown at about 70. This changes only the numbers you see. Versus results use the
             underlying scores.
           </p>
           <p>
-            <strong>Team rating</strong> (your final score, and what decides 1v1 matches) = 0.45 × batting (mean of the best seven batting ratings) + 0.45 ×
+            <strong>Team rating</strong> (your final score, and what decides versus matches) = 0.45 × batting (mean of the best seven batting ratings) + 0.45 ×
             bowling (mean of the best five bowling ratings) + 0.10 × balance (40, plus 15 for each player shown at {displayRating(45)}+ with both bat
             and ball, capped at 99). It is worked out from the underlying
             scores and then put on the display scale, so it can differ by a few points from the same sum done with the numbers shown.
             Level team ratings are separated by the average player rating, which is scaled the same way.
+          </p>
+          <p>
+            <strong>While you draft,</strong> every open position counts as a weak stand-in shown at{" "}
+            {displayRating(RATING_MODEL.openPositionScore)} for both batting and bowling. ▲ or ▼ is how much the team rating moves
+            when your pick replaces one. ▼ means the pick is weaker than the stand-in where it counts. A complete XI has no
+            stand-ins, so they never affect the final rating.
           </p>
         </Section>
 

@@ -24,22 +24,24 @@ export function PlayerDetailSheet({
   open,
   onOpenChange,
   filledPositionIds,
+  hideRatings = false,
 }: {
   sp: SeasonPlayer | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   filledPositionIds?: Set<string>;
+  hideRatings?: boolean;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-        {sp && <Detail sp={sp} filled={filledPositionIds ?? new Set()} />}
+        {sp && <Detail sp={sp} filled={filledPositionIds ?? new Set()} hideRatings={hideRatings} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function Detail({ sp, filled }: { sp: SeasonPlayer; filled: Set<string> }) {
+function Detail({ sp, filled, hideRatings }: { sp: SeasonPlayer; filled: Set<string>; hideRatings: boolean }) {
   const p = sp.player;
   const name = displayName(p);
   const profile = roleProfile(sp);
@@ -63,21 +65,23 @@ function Detail({ sp, filled }: { sp: SeasonPlayer; filled: Set<string> }) {
       </SheetHeader>
 
       <div className="space-y-6 px-4 pb-8">
-        <section aria-labelledby="ratings-h">
-          <h3 id="ratings-h" className="eyebrow mb-2">Season rating (era-adjusted)</h3>
-          <div className="space-y-1.5">
-            <RatingBar label="Bat" value={displayRating(rating.batting)} />
-            <RatingBar label="Bowl" value={displayRating(rating.bowling)} tone="blue" />
-            <RatingBar label="Overall" value={displayRating(rating.overall)} tone="green" />
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Strike rate {(rating.bat.srIdx * 100).toFixed(0)}% and average {(rating.bat.avgIdx * 100).toFixed(0)}% of the{" "}
-            {sp.season.season} league norm
-            {rating.bowling !== null &&
-              `; concedes ${(rating.bowl.runIdx * 100).toFixed(0)}% of league economy, takes wickets at ${(rating.bowl.wktIdx * 100).toFixed(0)}% of league rate`}
-            . Small samples are blended with IPL career figures.
-          </p>
-        </section>
+        {!hideRatings && (
+          <section aria-labelledby="ratings-h">
+            <h3 id="ratings-h" className="eyebrow mb-2">Season rating (era-adjusted)</h3>
+            <div className="space-y-1.5">
+              <RatingBar label="Bat" value={displayRating(rating.batting)} />
+              <RatingBar label="Bowl" value={displayRating(rating.bowling)} tone="blue" />
+              <RatingBar label="Overall" value={displayRating(rating.overall)} tone="green" />
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Strike rate {(rating.bat.srIdx * 100).toFixed(0)}% and average {(rating.bat.avgIdx * 100).toFixed(0)}% of the{" "}
+              {sp.season.season} league norm
+              {rating.bowling !== null &&
+                `; concedes ${(rating.bowl.runIdx * 100).toFixed(0)}% of league economy, takes wickets at ${(rating.bowl.wktIdx * 100).toFixed(0)}% of league rate`}
+              . Small samples are blended with IPL career figures.
+            </p>
+          </section>
+        )}
 
         <section aria-labelledby="bat-h">
           <h3 id="bat-h" className="eyebrow mb-2">Batting</h3>
