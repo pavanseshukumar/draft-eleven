@@ -16,7 +16,7 @@ No credentials are needed. Without Supabase variables, progress is saved in the 
 | Script | What it does |
 | --- | --- |
 | `npm run dev` / `build` / `start` | Next.js 16 (App Router, Turbopack, Cache Components) |
-| `npm test` | Vitest: eligibility, draft rules, 1v1 duels, persistence, SQL migrations (PGlite) |
+| `npm test` | Vitest: eligibility, draft rules, ratings, versus drafts, persistence, SQL migrations (PGlite) |
 | `npm run lint` / `typecheck` | ESLint / `tsc --noEmit` |
 | `npm run data:fetch` | Download Cricsheet IPL + international archives, the people register and Wikidata names/styles into `data/raw/` |
 | `npm run data:build` | Rebuild `data/processed/ipl_dataset.json`, `validation_report.md` and Supabase seed CSVs |
@@ -34,18 +34,19 @@ The data scripts need Python 3.10+ and only the standard library.
   - Each team gets 2 rerolls per draft (`maxRerolls`). A reroll swaps the pending franchise and season for a new one. It does not use up a roll, and it never brings back a team-season you rerolled away.
   - If no available player fits an open position, you may skip, and the reason is recorded. Voluntary skips and replacements are off.
   - There are at most 25 rolls. If they run out before the XI is complete, the draft is exhausted.
-- **1v1 snake draft (`/duel`):** two players share one device and pick in snake order (A, B, B, A, A, …).
-  - Each turn is one ROLL for the player on the clock, who fills one of their own eleven positions under the rules above. Each player has their own 2 rerolls, and a reroll keeps the turn.
-  - A player drafted by either side, in any season, is off the board for both.
-  - When both XIs are done, the higher team rating wins. Level ratings go to the higher total of player ratings, then a draw. A side that runs out of rolls forfeits.
+- **Versus snake draft (`/duel`):** 2 to 6 teams share one device and pick in snake order (for three teams: A, B, C, C, B, A, A, …).
+  - Each turn is one ROLL for the team on the clock, which fills one of its own eleven positions under the rules above. Each team has its own 2 rerolls, and a reroll keeps the turn.
+  - A player drafted by any team, in any season, is off the board for everyone.
+  - Ratings can be hidden for the whole draft. They are revealed with the final standings.
+  - When every XI is done, the highest team rating wins. Level ratings go to the higher total of player ratings, then a draw. A team that runs out of rolls forfeits and ranks below every complete XI.
   - Duels are saved in the browser's localStorage. Logic lives in `src/domain/duel/`.
-- **Team rating:** 0.45 × batting (mean of the best seven batting ratings) + 0.45 × bowling (mean of the best five bowling ratings) + 0.10 × balance. It is shown on `/xi` and in the draft room once the XI is complete.
+- **Team rating:** 0.45 × batting (mean of the best seven batting ratings) + 0.45 × bowling (mean of the best five bowling ratings) + 0.10 × balance. While drafting, each open position counts as a weak stand-in (`openPositionScore`), so a good pick never lowers the rating; a complete XI has none. It is shown on `/xi` and in the draft room once the XI is complete.
 
 ## Architecture
 
 ```
 src/domain/        pure TypeScript game logic (no React): config, eligibility, draft, team validation,
-                   rating model, 1v1 duel
+                   rating model, versus draft (duel)
 src/data/          dataset indexing (pure)
 src/server/        server-only dataset loading
 src/persistence/   GameRepository: local (localStorage) and Supabase implementations
@@ -55,7 +56,7 @@ scripts/data/      Python import pipeline
 supabase/          migrations + reference-data seed
 ```
 
-**Rating model:** batting and bowling indices are relative to each season's league averages, which keeps eras comparable. Small samples are shrunk toward career figures and then toward a below-average prior. The formulas are on the `/data` page. The model scores a league-average player 50; `src/domain/rating/display.ts` stretches ratings for the screen only (an average side shows about 70, an outstanding draft about 90), and 1v1 results use the underlying scores.
+**Rating model:** batting and bowling indices are relative to each season's league averages, which keeps eras comparable. Small samples are shrunk toward career figures and then toward a below-average prior. The formulas are on the `/data` page. The model scores a league-average player 50; `src/domain/rating/display.ts` stretches ratings for the screen only (an average side shows about 70, an outstanding draft about 90), and versus results use the underlying scores.
 
 ## Supabase (optional)
 

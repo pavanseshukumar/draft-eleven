@@ -75,7 +75,7 @@ export function TeamRatingCard({ selections, complete }: { selections: DraftSele
       <p className="tnum mt-1 font-heading text-5xl font-extrabold text-gold">{displayRating(strength.overall)}</p>
       <p className="mt-1 text-xs text-muted-foreground">
         45% batting, 45% bowling and 10% balance, out of 99.
-        {!complete && " It changes until all eleven positions are filled."}
+        {!complete && " Open positions count as a weak stand-in, so it climbs as you fill them."}
       </p>
       <div className="mt-4 space-y-1.5 border-t border-border pt-3">
         <RatingBar label="Batting" value={displayRating(strength.batting)} />

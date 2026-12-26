@@ -20,6 +20,7 @@ export function PlayerCard({
   onSelect,
   onDetails,
   impact,
+  hideRatings = false,
 }: {
   entry: PoolEntry;
   filledPositionIds: Set<string>;
@@ -29,6 +30,7 @@ export function PlayerCard({
   onDetails: () => void;
   /** Projected change in team rating if this player is picked. */
   impact?: number | null;
+  hideRatings?: boolean;
 }) {
   const { sp, profile, matrix, available, unavailableText } = entry;
   const s = sp.season;
@@ -71,15 +73,17 @@ export function PlayerCard({
             {s.matches} M{summary ? ` · ${summary}` : ""}
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-          <span className="tnum font-heading text-lg leading-none font-extrabold text-gold">{displayRating(rating.overall)}</span>
-          <span className="text-[0.6rem] tracking-wider text-muted-foreground uppercase">Rating</span>
-          {available && impact !== undefined && impact !== null && (
-            <span className="mt-1 flex items-center gap-1 text-[0.6rem] tracking-wider text-muted-foreground uppercase">
-              Team <RatingDelta delta={impact} />
-            </span>
-          )}
-        </div>
+        {!hideRatings && (
+          <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+            <span className="tnum font-heading text-lg leading-none font-extrabold text-gold">{displayRating(rating.overall)}</span>
+            <span className="text-[0.6rem] tracking-wider text-muted-foreground uppercase">Rating</span>
+            {available && impact !== undefined && impact !== null && (
+              <span className="mt-1 flex items-center gap-1 text-[0.6rem] tracking-wider text-muted-foreground uppercase">
+                Team <RatingDelta delta={impact} />
+              </span>
+            )}
+          </div>
+        )}
       </header>
 
       <dl className="hidden grid-cols-5 gap-2 rounded-md bg-muted/60 px-3 py-2 sm:grid">

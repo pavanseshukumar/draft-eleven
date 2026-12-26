@@ -39,16 +39,19 @@ export function PlayerPool({
   filledPositionIds,
   onSelect,
   team,
+  hideRatings = false,
 }: {
   entries: PoolEntry[];
   /** Players already in the XI, used to show how each pick would move the team rating. */
   team: SeasonPlayer[];
   filledPositionIds: Set<string>;
   onSelect: (e: PoolEntry) => void;
+  /** Also drops the rating sort, which would give the order away. */
+  hideRatings?: boolean;
 }) {
   const [q, setQ] = useState("");
   const [role, setRole] = useState<RoleFilter>("all");
-  const [sort, setSort] = useState<SortKey>("rating");
+  const [sort, setSort] = useState<SortKey>(hideRatings ? "matches" : "rating");
   const [showUnavailable, setShowUnavailable] = useState(false);
   const [compare, setCompare] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -116,7 +119,7 @@ export function PlayerPool({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {Object.entries(SORTS).map(([k, s]) => (
+              {Object.entries(SORTS).filter(([k]) => !(hideRatings && k === "rating")).map(([k, s]) => (
                 <SelectItem key={k} value={k}>Sort: {s.label}</SelectItem>
               ))}
             </SelectContent>
@@ -149,6 +152,7 @@ export function PlayerPool({
               onSelect={() => onSelect(e)}
               onDetails={() => setDetail(e.sp)}
               impact={impacts.get(e.sp.key)}
+              hideRatings={hideRatings}
             />
           ))}
         </div>
@@ -169,8 +173,14 @@ export function PlayerPool({
         </div>
       )}
 
-      <CompareDialog entries={comparing} open={compareOpen} onOpenChange={setCompareOpen} />
-      <PlayerDetailSheet sp={detail} open={!!detail} onOpenChange={(o) => !o && setDetail(null)} filledPositionIds={filledPositionIds} />
+      <CompareDialog entries={comparing} open={compareOpen} onOpenChange={setCompareOpen} hideRatings={hideRatings} />
+      <PlayerDetailSheet
+        sp={detail}
+        open={!!detail}
+        onOpenChange={(o) => !o && setDetail(null)}
+        filledPositionIds={filledPositionIds}
+        hideRatings={hideRatings}
+      />
     </section>
   );
 }

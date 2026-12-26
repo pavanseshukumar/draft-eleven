@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 1v1 duels are pass-and-play on one device, so they are kept in this browser's
+ * Versus drafts are pass-and-play on one device, so they are kept in this browser's
  * localStorage whatever backend the single-player game uses.
  * Exposed as an external store for useSyncExternalStore.
  */

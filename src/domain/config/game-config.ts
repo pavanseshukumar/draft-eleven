@@ -71,6 +71,9 @@ export const RULES = {
   rollStrategy: "franchise-then-season" as "franchise-then-season" | "team-season-uniform",
 } as const;
 
+/** How many teams can share one device in a versus draft. */
+export const VERSUS = { minTeams: 2, maxTeams: 6 } as const;
+
 /**
  * Eligibility thresholds. Shares are fractions of batting innings by order of
  * arrival at the crease (derived from ball-by-ball data).

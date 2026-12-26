@@ -14,11 +14,13 @@ export function PositionsPanel({
   entries,
   title = "Playing XI",
   className,
+  hideRatings = false,
 }: {
   draft: DraftSession;
   entries: PoolEntry[] | null;
   title?: React.ReactNode;
   className?: string;
+  hideRatings?: boolean;
 }) {
   const headingId = useId();
   const byPosition = new Map(draft.selections.map((s) => [s.positionId, s]));
@@ -34,7 +36,7 @@ export function PositionsPanel({
           <span>
             <span className="font-semibold text-foreground">{filled}</span> / {POSITIONS.length} filled
           </span>
-          {latest && (
+          {latest && !hideRatings && (
             <span className="flex items-baseline gap-1">
               · Rating <span className="font-heading text-sm font-bold text-gold">{latest.rating}</span>
               <RatingDelta delta={latest.delta} />
@@ -75,7 +77,7 @@ export function PositionsPanel({
                   <div className="truncate text-[0.7rem] text-muted-foreground">{REQUIREMENT_LABELS[pos.requirement]}</div>
                 )}
               </div>
-              {sel && <RatingDelta delta={stepByPosition.get(pos.id)?.delta ?? null} className="shrink-0" />}
+              {sel && !hideRatings && <RatingDelta delta={stepByPosition.get(pos.id)?.delta ?? null} className="shrink-0" />}
               {!sel && entries && (
                 <span
                   className={cn("tnum shrink-0 text-xs", candidates ? "font-semibold text-gold" : "text-muted-foreground/70")}

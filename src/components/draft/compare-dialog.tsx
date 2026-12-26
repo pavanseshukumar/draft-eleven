@@ -10,10 +10,13 @@ import { cn } from "@/lib/utils";
 
 type Row = { label: string; get: (e: PoolEntry) => number | null; fmt?: (v: number | null, e: PoolEntry) => string; better: "high" | "low" };
 
-const ROWS: Row[] = [
+const RATING_ROWS: Row[] = [
   { label: "Overall rating", get: (e) => displayRating(rateSeasonPlayer(e.sp).overall), better: "high" },
   { label: "Batting rating", get: (e) => displayRating(rateSeasonPlayer(e.sp).batting), better: "high" },
   { label: "Bowling rating", get: (e) => displayRating(rateSeasonPlayer(e.sp).bowling), better: "high" },
+];
+
+const STAT_ROWS: Row[] = [
   { label: "Matches", get: (e) => e.sp.season.matches, better: "high" },
   { label: "Runs", get: (e) => e.sp.season.bat.runs, better: "high" },
   { label: "Batting average", get: (e) => e.sp.season.bat.avg, fmt: (v) => num(v, 2), better: "high" },
@@ -26,7 +29,18 @@ const ROWS: Row[] = [
   { label: "Catches", get: (e) => e.sp.season.fld.ct, better: "high" },
 ];
 
-export function CompareDialog({ entries, open, onOpenChange }: { entries: PoolEntry[]; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function CompareDialog({
+  entries,
+  open,
+  onOpenChange,
+  hideRatings = false,
+}: {
+  entries: PoolEntry[];
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  hideRatings?: boolean;
+}) {
+  const rows = hideRatings ? STAT_ROWS : [...RATING_ROWS, ...STAT_ROWS];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
@@ -48,7 +62,7 @@ export function CompareDialog({ entries, open, onOpenChange }: { entries: PoolEn
               </tr>
             </thead>
             <tbody>
-              {ROWS.map((row) => {
+              {rows.map((row) => {
                 const vals = entries.map(row.get);
                 const valid = vals.filter((v): v is number => v !== null);
                 const best = valid.length > 1 ? (row.better === "high" ? Math.max(...valid) : Math.min(...valid)) : null;

@@ -24,17 +24,19 @@ export interface TeamView {
 
 export const latestRating = (d: DraftSession) => ratingProgression(d.selections.map((s) => s.player)).at(-1) ?? null;
 
-/** A bottom sheet with one or more XIs. With two teams, a switch at the top flips between them. */
+/** A bottom sheet with one or more XIs. With several teams, a switch at the top flips between them. */
 export function TeamSheet({
   open,
   onOpenChange,
   teams,
   initialKey,
+  hideRatings = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   teams: TeamView[];
   initialKey?: string;
+  hideRatings?: boolean;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -43,23 +45,27 @@ export function TeamSheet({
         className="mx-auto max-h-[88dvh] w-full max-w-lg gap-0 overflow-y-auto rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))]"
       >
         {/* Re-mounted on every open so the switch starts on the team that is picking. */}
-        {open && <TeamSheetBody teams={teams} initialKey={initialKey} />}
+        {open && <TeamSheetBody teams={teams} initialKey={initialKey} hideRatings={hideRatings} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function TeamSheetBody({ teams, initialKey }: { teams: TeamView[]; initialKey?: string }) {
+function TeamSheetBody({ teams, initialKey, hideRatings }: { teams: TeamView[]; initialKey?: string; hideRatings: boolean }) {
   const [key, setKey] = useState(initialKey ?? teams[0].key);
   const team = teams.find((t) => t.key === key) ?? teams[0];
   return (
     <>
       <SheetHeader className="pr-12">
         <SheetTitle className="font-heading text-lg">{teams.length > 1 ? "Teams" : (team.title ?? `${team.name}'s XI`)}</SheetTitle>
-        <SheetDescription>Every pick so far, and how it moved the team rating.</SheetDescription>
+        <SheetDescription>
+          {hideRatings
+            ? "Every pick so far. Ratings are revealed when the draft ends."
+            : "Every pick so far, and how it moved the team rating."}
+        </SheetDescription>
       </SheetHeader>
       {teams.length > 1 && (
-        <div role="tablist" aria-label="Choose a team" className="mx-4 mb-3 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+        <div role="tablist" aria-label="Choose a team" className={cn("mx-4 mb-3 grid gap-1 rounded-lg bg-muted p-1", teams.length === 2 || teams.length === 4 ? "grid-cols-2" : "grid-cols-3")}>
           {teams.map((t) => {
             const r = latestRating(t.draft);
             const active = t.key === team.key;
@@ -70,7 +76,7 @@ function TeamSheetBody({ teams, initialKey }: { teams: TeamView[]; initialKey?: 
                 aria-selected={active}
                 onClick={() => setKey(t.key)}
                 className={cn(
-                  "flex min-h-12 flex-col items-start justify-center rounded-md px-3 py-1.5 text-left transition-colors",
+                  "flex min-h-12 min-w-0 flex-col items-start justify-center rounded-md px-3 py-1.5 text-left transition-colors",
                   active ? "bg-card shadow-sm ring-1 ring-border" : "text-muted-foreground",
                 )}
               >
@@ -79,7 +85,13 @@ function TeamSheetBody({ teams, initialKey }: { teams: TeamView[]; initialKey?: 
                   <span className="truncate">{t.name}</span>
                 </span>
                 <span className="tnum text-xs">
-                  {t.draft.selections.length}/{POSITIONS.length} · Rating {r ? r.rating : "—"}
+                  {t.draft.selections.length}/{POSITIONS.length}
+                  {!hideRatings && (
+                    <>
+                      {" "}· <span className={cn(teams.length > 2 && "sr-only")}>Rating </span>
+                      {r ? r.rating : "—"}
+                    </>
+                  )}
                 </span>
               </button>
             );
@@ -90,6 +102,7 @@ function TeamSheetBody({ teams, initialKey }: { teams: TeamView[]; initialKey?: 
         <PositionsPanel
           draft={team.draft}
           entries={team.entries}
+          hideRatings={hideRatings}
           className={cn(team.tone?.ring)}
           title={<span className={team.tone?.text}>{team.title ?? `${team.name}'s XI`}</span>}
         />

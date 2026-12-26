@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { POSITIONS, RULES } from "@/domain/config/game-config";
+import { POSITIONS, RULES, VERSUS } from "@/domain/config/game-config";
 import { canRoll, filledPositionIds, pendingRoll, rerollsRemaining, rollsRemaining, type PoolEntry } from "@/domain/draft/draft";
 import {
   abandonDuel,
@@ -49,19 +49,25 @@ import { currentDuel, getDuels, getServerDuels, saveDuel, subscribeDuels } from 
 import { newId } from "@/persistence/repository";
 import { DuelResultView } from "./duel-result";
 import { DuelScoreboard } from "./duel-scoreboard";
-import { DuelSetup } from "./duel-setup";
-import { SIDE_TONE } from "./side-tone";
+import { DuelSetup, type DuelSetupValues } from "./duel-setup";
+import { sideTone } from "./side-tone";
 
 const now = () => new Date().toISOString();
 
+/** The same teams and options again, to prefill the setup form or start a rematch. */
+const setupOf = (duel: DuelSession): DuelSetupValues => ({
+  names: duel.sides.map((s) => s.name),
+  hideRatings: duel.hideRatings ?? false,
+});
+
 export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[]; teamSeasons: TeamSeason[] }) {
   const duels = useSyncExternalStore(subscribeDuels, getDuels, getServerDuels);
-  const [setup, setSetup] = useState<{ names: [string, string] } | null>(null);
+  const [setup, setSetup] = useState<DuelSetupValues | null>(null);
   const [animateKey, setAnimateKey] = useState<string | null>(null);
   const [selecting, setSelecting] = useState<PoolEntry | null>(null);
   const [busy, setBusy] = useState(false);
   const [teamsOpen, setTeamsOpen] = useState(false);
-  /** Set when the turn passes to the other player, until they tap to take the device. */
+  /** Set when the turn passes to another player, until they tap to take the device. */
   const [handoff, setHandoff] = useState<SideIndex | null>(null);
 
   const duel = duels ? currentDuel(duels) : null;
@@ -76,17 +82,17 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
 
   if (!duels) return <PageSkeleton />;
 
-  const start = (names: [string, string]) => {
+  const start = ({ names, hideRatings }: DuelSetupValues) => {
     if (duel?.status === "in-progress") saveDuel(abandonDuel(duel, now()));
-    saveDuel(createDuel(newId(), randomSeed(), names, now()));
+    saveDuel(createDuel(newId(), randomSeed(), names, now(), { hideRatings }));
     setSetup(null);
   };
 
   const header = (actions?: React.ReactNode) => (
     <PageHeader
-      eyebrow="1v1 Snake Draft"
+      eyebrow="Versus Snake Draft"
       title="Head to head"
-      description="Two players, one device. Take turns rolling and drafting in snake order; the stronger XI wins."
+      description={`${VERSUS.minTeams} to ${VERSUS.maxTeams} teams, one device. Take turns rolling and drafting in snake order; the strongest XI wins.`}
       actions={actions}
     />
   );
@@ -96,7 +102,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
       <>
         {header()}
         <DuelSetup
-          initialNames={setup?.names}
+          initial={setup ?? undefined}
           onStart={start}
           onCancel={duel ? () => setSetup(null) : undefined}
         />
@@ -110,8 +116,11 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
         {header()}
         <DuelResultView
           duel={duel}
-          onRematch={() => start([duel.sides[1].name, duel.sides[0].name])}
-          onNew={() => setSetup({ names: [duel.sides[0].name, duel.sides[1].name] })}
+          onRematch={() => {
+            const { names, hideRatings } = setupOf(duel);
+            start({ names: [...names.slice(1), names[0]], hideRatings });
+          }}
+          onNew={() => setSetup(setupOf(duel))}
         />
       </>
     );
@@ -121,7 +130,8 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
   const s = side!;
   const d = draft!;
   const me = duel.sides[s];
-  const tone = SIDE_TONE[s];
+  const tone = sideTone(s);
+  const hideRatings = duel.hideRatings ?? false;
   const rollCheck = canRoll(d);
   const filled = filledPositionIds(d);
   const available = entries?.filter((e) => e.available).length ?? 0;
@@ -144,7 +154,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
   const announceNext = (next: DuelSession) => {
     const n = activeSide(next);
     window.scrollTo({ top: 0, behavior: "smooth" });
-    if (n === null) toast.success("Both XIs are in. Here's the result.");
+    if (n === null) toast.success("Every XI is in. Here's the result.");
     else if (n !== s) setHandoff(n);
     else toast(`${me.name} picks again`, { description: "Snake order: back-to-back picks at the turn." });
   };
@@ -162,7 +172,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
       const pos = POSITIONS.find((p) => p.id === positionId)!;
       const change = impact.delta === null ? "" : impact.delta > 0 ? ` ▲${impact.delta}` : impact.delta < 0 ? ` ▼${-impact.delta}` : " ±0";
       toast.success(`${displayName(entry.sp.player)} → ${me.name}'s ${pos.label}`, {
-        description: `${me.name}'s team rating ${impact.after}${change}`,
+        description: hideRatings ? undefined : `${me.name}'s team rating ${impact.after}${change}`,
       });
       setSelecting(null);
       announceNext(next);
@@ -188,7 +198,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
             <AlertDialogHeader>
               <AlertDialogTitle>Abandon this match?</AlertDialogTitle>
               <AlertDialogDescription>
-                Both drafts end here and no result is recorded. You can then start a new 1v1.
+                Every team&apos;s draft ends here and no result is recorded. You can then start a new match.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -196,7 +206,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
               <AlertDialogAction
                 onClick={() => {
                   saveDuel(abandonDuel(duel, now()));
-                  setSetup({ names: [duel.sides[0].name, duel.sides[1].name] });
+                  setSetup(setupOf(duel));
                 }}
               >
                 Abandon match
@@ -219,13 +229,15 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
           </p>
           <p className="truncate font-heading text-lg leading-tight font-extrabold sm:text-xl">{me.name}&apos;s turn</p>
         </div>
-        <div className="tnum shrink-0 text-right">
-          <p className="text-[0.65rem] font-semibold uppercase opacity-75">Rating</p>
-          <p className="flex items-baseline justify-end gap-1 font-heading text-lg leading-tight font-extrabold">
-            {myRating ? myRating.rating : "—"}
-            {myRating && <RatingDelta delta={myRating.delta} className="text-current opacity-80" />}
-          </p>
-        </div>
+        {!hideRatings && (
+          <div className="tnum shrink-0 text-right">
+            <p className="text-[0.65rem] font-semibold uppercase opacity-75">Rating</p>
+            <p className="flex items-baseline justify-end gap-1 font-heading text-lg leading-tight font-extrabold">
+              {myRating ? myRating.rating : "—"}
+              {myRating && <RatingDelta delta={myRating.delta} className="text-current opacity-80" />}
+            </p>
+          </div>
+        )}
         <Button
           size="sm"
           variant="outline"
@@ -239,7 +251,8 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
       <DuelScoreboard duel={duel} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0 space-y-5">
+        {/* ROLL, Pick and every other primary button here take the colour of the team on the clock. */}
+        <div className="min-w-0 space-y-5" style={{ "--primary": tone.color } as React.CSSProperties}>
           <RollStage
             roll={roll}
             phase={phase}
@@ -289,7 +302,14 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
             (poolError ? (
               <EmptyState title="Could not load players">{poolError}</EmptyState>
             ) : entries ? (
-              <PlayerPool key={revealKey} entries={entries} filledPositionIds={filled} onSelect={choose} team={myTeam} />
+              <PlayerPool
+                key={revealKey}
+                entries={entries}
+                filledPositionIds={filled}
+                onSelect={choose}
+                team={myTeam}
+                hideRatings={hideRatings}
+              />
             ) : (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {Array.from({ length: 4 }, (_, i) => (
@@ -300,37 +320,40 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
 
           {!roll && (
             <p className="px-1 text-sm text-muted-foreground">
-              {me.name}, press <span className="font-semibold text-gold">ROLL</span> to reveal your franchise and season. Players
-              your opponent has drafted are off the board.
+              {me.name}, press <span className={cn("font-semibold", tone.text)}>ROLL</span> to reveal your franchise and season. Players
+              another team has drafted are off the board.
             </p>
           )}
         </div>
 
-        <aside className="hidden space-y-5 lg:block" aria-label="Both XIs">
-          {([s, s === 0 ? 1 : 0] as const).map((i) => (
+        {/* Two XIs fit beside the pool. With more teams, the others are one tap away under Teams. */}
+        <aside className="hidden space-y-5 lg:block" aria-label={duel.sides.length === 2 ? "Both XIs" : `${me.name}'s XI`}>
+          {(duel.sides.length === 2 ? [s, 1 - s] : [s]).map((i) => (
             <PositionsPanel
               key={i}
               draft={duel.sides[i].draft}
               entries={i === s && showPool ? entries : null}
-              className={i === s ? SIDE_TONE[i].ring : "opacity-80"}
-              title={<span className={SIDE_TONE[i].text}>{duel.sides[i].name}&apos;s XI</span>}
+              hideRatings={hideRatings}
+              className={i === s ? sideTone(i).ring : "opacity-80"}
+              title={<span className={sideTone(i).text}>{duel.sides[i].name}&apos;s XI</span>}
             />
           ))}
         </aside>
       </div>
 
-      <PositionPicker entry={selecting} team={myTeam} busy={busy} onPick={pick} onCancel={() => setSelecting(null)} />
+      <PositionPicker entry={selecting} team={myTeam} busy={busy} onPick={pick} onCancel={() => setSelecting(null)} hideRatings={hideRatings} />
 
       <TeamSheet
         open={teamsOpen}
         onOpenChange={setTeamsOpen}
         initialKey={String(s)}
-        teams={([0, 1] as const).map((i) => ({
+        hideRatings={hideRatings}
+        teams={duel.sides.map((t, i) => ({
           key: String(i),
-          name: duel.sides[i].name,
-          draft: duel.sides[i].draft,
+          name: t.name,
+          draft: t.draft,
           entries: i === s && showPool ? entries : null,
-          tone: SIDE_TONE[i],
+          tone: sideTone(i),
         }))}
       />
 
@@ -338,7 +361,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
         <button
           type="button"
           onClick={() => setHandoff(null)}
-          className={cn("fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 p-8 text-center", SIDE_TONE[handoff].solid)}
+          className={cn("fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 p-8 text-center", sideTone(handoff).solid)}
           autoFocus
         >
           <ArrowRightLeft className="size-10 opacity-80" aria-hidden="true" />

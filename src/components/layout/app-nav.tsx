@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 export const NAV = [
   { href: "/", label: "Dashboard", short: "Home", icon: Home },
   { href: "/draft", label: "Draft Room", short: "Draft", icon: Dices },
-  { href: "/duel", label: "1v1", short: "1v1", icon: Swords },
+  { href: "/duel", label: "Versus", short: "Versus", icon: Swords },
   { href: "/xi", label: "My XI", short: "XI", icon: Shield },
 ] as const;
 

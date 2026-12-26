@@ -57,6 +57,10 @@
   --color-cool-soft: var(--cool-soft);
   --color-pitch: var(--pitch);
   --color-wicket: var(--wicket);
+  --color-team-3: var(--team-3);
+  --color-team-4: var(--team-4);
+  --color-team-5: var(--team-5);
+  --color-team-6: var(--team-6);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -80,6 +84,11 @@
   --cool-soft: #b4def7;
   --pitch: #0e2419;
   --wicket: #b9c98e;
+  /* Versus accents for teams 3 to 6. Teams 1 and 2 use gold and cool. */
+  --team-3: #ffb454;
+  --team-4: #b79cff;
+  --team-5: #ff9ac6;
+  --team-6: #d9e2dc;
 
   --surface-pop: #15281e;
   --surface-muted: #172a20;

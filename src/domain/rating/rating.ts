@@ -1,3 +1,4 @@
+import { RULES } from "../config/game-config";
 import { roleProfile } from "../eligibility/eligibility";
 import type { SeasonContext, SeasonPlayer } from "../types";
 import { displayRating } from "./display";
@@ -30,6 +31,8 @@ export const RATING_MODEL = {
   battingWeights: { sr: 60, avg: 22 },
   bowlingWeights: { econ: 70, wkt: 25 },
   keeperBonus: 3,
+  /** Batting and bowling score of the stand-in that holds each open position of an unfinished XI. */
+  openPositionScore: 30,
 } as const;
 
 export interface BattingIndex {
@@ -146,17 +149,22 @@ export interface TeamStrength {
   overall: number;
 }
 
-/** Team strength summary: top-seven batting, top-five bowling and balance. */
+/**
+ * Team strength summary: top-seven batting, top-five bowling and balance.
+ *
+ * Open positions count as a weak stand-in. Without that, an unfinished XI would be averaged
+ * over the few players it has, and a great batter would lower the bowling average (and a
+ * great bowler the batting average) just by joining. A complete XI has no stand-ins.
+ */
 export function teamStrength(players: SeasonPlayer[]): TeamStrength {
   const ratings = players.map(rateSeasonPlayer);
-  const bat = ratings.map((r) => r.batting).sort((a, b) => b - a).slice(0, 7);
-  const bowl = ratings
-    .map((r) => r.bowling ?? 0)
-    .sort((a, b) => b - a)
-    .slice(0, 5);
-  const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
-  const batting = Math.round(avg(bat));
-  const bowling = Math.round(avg(bowl));
+  const standIns = Array<number>(Math.max(0, RULES.squadSize - players.length)).fill(RATING_MODEL.openPositionScore);
+  const meanOfBest = (scores: number[], n: number) => {
+    const best = [...scores, ...standIns].sort((a, b) => b - a).slice(0, n);
+    return Math.round(best.reduce((s, x) => s + x, 0) / best.length);
+  };
+  const batting = meanOfBest(ratings.map((r) => r.batting), 7);
+  const bowling = meanOfBest(ratings.map((r) => r.bowling ?? 0), 5);
   const dual = ratings.filter((r) => r.batting >= 45 && (r.bowling ?? 0) >= 45).length;
   const allRound = Math.round(clamp(40 + dual * 15, 0, 99));
   return { batting, bowling, allRound, overall: Math.round(batting * 0.45 + bowling * 0.45 + allRound * 0.1) };

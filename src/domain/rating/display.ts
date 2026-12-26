@@ -5,7 +5,7 @@
  * into the 50s and 60s. These anchors stretch that range for the screen: an
  * average IPL side reads about 70 and an outstanding draft about 90.
  *
- * Presentation only. Sorting and 1v1 results use the underlying scores. The scale never reverses an order, and it rises by at least
+ * Presentation only. Sorting and versus results use the underlying scores. The scale never reverses an order, and it rises by at least
  * one point per point up to 79 (the strongest XI the dataset allows under the overseas
  * limit), so two different team ratings never look the same.
  *
