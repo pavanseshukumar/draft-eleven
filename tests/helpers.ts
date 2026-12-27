@@ -1,16 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { indexDataset, type DatasetIndex } from "@/data/dataset-index";
+import type { Format } from "@/domain/config/formats";
 import type { Dataset, SeasonPlayer } from "@/domain/types";
 
 const cache = new Map<string, DatasetIndex>();
 
-export function loadIndex(kind: "historical" | "demo"): DatasetIndex {
+/** "historical" is the IPL dataset. */
+export function loadIndex(kind: "historical" | "demo" | Exclude<Format, "ipl">): DatasetIndex {
   if (!cache.has(kind)) {
     const file =
-      kind === "historical"
-        ? path.join(__dirname, "..", "data", "processed", "ipl_dataset.json")
-        : path.join(__dirname, "..", "data", "demo", "demo_dataset.json");
+      kind === "demo"
+        ? path.join(__dirname, "..", "data", "demo", "demo_dataset.json")
+        : path.join(__dirname, "..", "data", "processed", `${kind === "historical" ? "ipl" : kind}_dataset.json`);
     cache.set(kind, indexDataset(JSON.parse(fs.readFileSync(file, "utf-8")) as Dataset));
   }
   return cache.get(kind)!;

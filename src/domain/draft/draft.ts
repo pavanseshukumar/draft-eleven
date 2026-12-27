@@ -1,7 +1,8 @@
+import { formatOf, type Format } from "../config/formats";
 import { POSITIONS, RULES, type PositionDef } from "../config/game-config";
 import { eligibilityMatrix, roleProfile, type PositionEligibility, type RoleProfile } from "../eligibility/eligibility";
 import { createRng, weightedIndex, type Rng } from "../rng";
-import type { Franchise, SeasonPlayer, TeamSeason } from "../types";
+import { rollLabel, type Franchise, type SeasonPlayer, type TeamSeason } from "../types";
 
 export type RollResolution =
   | { type: "selected"; positionId: string; playerKey: string; at: string }
@@ -28,6 +29,10 @@ export type DraftStatus = "in-progress" | "complete" | "exhausted" | "abandoned"
 
 export interface DraftSession {
   id: string;
+  /** Missing on drafts saved before formats existed (all IPL). */
+  format?: Format;
+  /** The name given to this team, if any. */
+  name?: string;
   seed: number;
   createdAt: string;
   updatedAt: string;
@@ -51,6 +56,7 @@ export class DraftRuleError extends Error {
       | "duplicate-player"
       | "player-taken"
       | "overseas-limit"
+      | "team-limit"
       | "skip-not-allowed",
     message: string,
   ) {
@@ -58,8 +64,23 @@ export class DraftRuleError extends Error {
   }
 }
 
-export function createDraft(id: string, seed: number, now: string): DraftSession {
-  return { id, seed, createdAt: now, updatedAt: now, status: "in-progress", rolls: [], selections: [] };
+export interface DraftOptions {
+  format?: Format;
+  name?: string;
+}
+
+export function createDraft(id: string, seed: number, now: string, { format = "ipl", name }: DraftOptions = {}): DraftSession {
+  return {
+    id,
+    format,
+    ...(name ? { name } : {}),
+    seed,
+    createdAt: now,
+    updatedAt: now,
+    status: "in-progress",
+    rolls: [],
+    selections: [],
+  };
 }
 
 export const pendingRoll = (d: DraftSession) => d.rolls.find((r) => r.resolution === null) ?? null;
@@ -76,6 +97,17 @@ export const openPositions = (d: DraftSession, positions: PositionDef[] = POSITI
 export const isOverseas = (sp: SeasonPlayer) => sp.player.overseas === "overseas";
 export const overseasCount = (d: DraftSession) => d.selections.filter((s) => isOverseas(s.player)).length;
 
+/** True when no more overseas players fit. Always false in formats without the rule. */
+const overseasFull = (d: DraftSession) => {
+  const max = formatOf(d).maxOverseas;
+  return max !== null && overseasCount(d) >= max;
+};
+/** True when the XI already has the most players it may take from this team. */
+const teamFull = (d: DraftSession, franchiseId: string) => {
+  const max = formatOf(d).maxPerTeam;
+  return max !== null && d.selections.filter((s) => s.player.season.franchiseId === franchiseId).length >= max;
+};
+
 export function canRoll(d: DraftSession): { ok: boolean; reason?: string } {
   if (d.status !== "in-progress") return { ok: false, reason: "This draft is closed." };
   if (pendingRoll(d)) return { ok: false, reason: "Resolve the current roll first." };
@@ -84,7 +116,7 @@ export function canRoll(d: DraftSession): { ok: boolean; reason?: string } {
   return { ok: true };
 }
 
-/** Pick a franchise and a season. Never picks a position. */
+/** Pick a franchise and a season (a country has only one). Never picks a position. */
 export function generateRoll(
   rng: Rng,
   franchises: Franchise[],
@@ -116,7 +148,9 @@ export function applyRoll(
   }
   // Roll n of a draft is reproducible from the draft seed.
   const rng = createRng((d.seed + Math.imul(d.rolls.length + 1, 0x9e3779b1)) >>> 0);
-  const r = generateRoll(rng, franchises, teamSeasons);
+  // A country that has given all the players it may is not rolled again.
+  const open = teamSeasons.filter((t) => !teamFull(d, t.franchiseId));
+  const r = generateRoll(rng, franchises, open);
   const roll: DraftRoll = { index: d.rolls.length, ...r, rolledAt: now, resolution: null };
   return { ...d, rolls: [...d.rolls, roll], updatedAt: now };
 }
@@ -165,7 +199,8 @@ export type UnavailableReason =
   | "taken"
   | "positions-filled"
   | "no-eligible-position"
-  | "overseas-limit";
+  | "overseas-limit"
+  | "team-limit";
 
 export interface PoolEntry {
   sp: SeasonPlayer;
@@ -186,7 +221,7 @@ export function evaluatePool(
 ): PoolEntry[] {
   const filled = filledPositionIds(d);
   const pickedPlayerIds = new Set(d.selections.map((s) => s.player.player.id));
-  const overseasFull = overseasCount(d) >= RULES.maxOverseas;
+  const noOverseas = overseasFull(d);
 
   return pool.map((sp) => {
     const profile = roleProfile(sp);
@@ -209,9 +244,12 @@ export function evaluatePool(
     } else if (openEligible.length === 0) {
       reason = "positions-filled";
       text = `Only eligible for ${eligible.map((m) => m.position.label).join(", ")} — already filled.`;
-    } else if (isOverseas(sp) && overseasFull) {
+    } else if (isOverseas(sp) && noOverseas) {
       reason = "overseas-limit";
-      text = `Overseas limit of ${RULES.maxOverseas} reached.`;
+      text = `Overseas limit of ${formatOf(d).maxOverseas} reached.`;
+    } else if (teamFull(d, sp.season.franchiseId)) {
+      reason = "team-limit";
+      text = `Limit of ${formatOf(d).maxPerTeam} players from ${sp.season.teamName} reached.`;
     }
     return { sp, profile, matrix, openEligible, available: reason === null, unavailableReason: reason, unavailableText: text };
   });
@@ -227,9 +265,9 @@ export function selectPlayer(
 ): DraftSession {
   if (d.status !== "in-progress") throw new DraftRuleError("draft-closed", "This draft is closed.");
   const roll = pendingRoll(d);
-  if (!roll) throw new DraftRuleError("no-pending-roll", "Roll a team and season first.");
+  if (!roll) throw new DraftRuleError("no-pending-roll", "Roll first.");
   if (sp.season.franchiseId !== roll.franchiseId || sp.season.season !== roll.season)
-    throw new DraftRuleError("wrong-team-season", `Players must come from ${roll.teamName} ${roll.season}.`);
+    throw new DraftRuleError("wrong-team-season", `Players must come from ${rollLabel(roll)}.`);
   const position = positions.find((p) => p.id === positionId);
   if (!position) throw new DraftRuleError("unknown-position", `Unknown position ${positionId}.`);
   if (filledPositionIds(d).has(positionId)) throw new DraftRuleError("position-filled", `${position.label} is already filled.`);
@@ -238,8 +276,10 @@ export function selectPlayer(
   if (blocked?.has(sp.player.id)) throw new DraftRuleError("player-taken", blocked.get(sp.player.id)!);
   const elig = eligibilityMatrix(sp, positions).find((e) => e.position.id === positionId)!;
   if (!elig.eligible) throw new DraftRuleError("not-eligible", `Not eligible for ${position.label}: ${elig.reason}.`);
-  if (isOverseas(sp) && overseasCount(d) >= RULES.maxOverseas)
-    throw new DraftRuleError("overseas-limit", `Overseas limit of ${RULES.maxOverseas} reached.`);
+  if (isOverseas(sp) && overseasFull(d))
+    throw new DraftRuleError("overseas-limit", `Overseas limit of ${formatOf(d).maxOverseas} reached.`);
+  if (teamFull(d, sp.season.franchiseId))
+    throw new DraftRuleError("team-limit", `Limit of ${formatOf(d).maxPerTeam} players from ${sp.season.teamName} reached.`);
 
   const selections = [...d.selections, { positionId, rollIndex: roll.index, selectedAt: now, player: sp }];
   const rolls = d.rolls.map((r) =>

@@ -1,5 +1,6 @@
 import { CheckCircle2, XCircle } from "lucide-react";
 import { RatingBar } from "@/components/shared/stat";
+import { formatOf, type FormatConfig } from "@/domain/config/formats";
 import { POSITIONS, RULES } from "@/domain/config/game-config";
 import type { DraftSelection } from "@/domain/draft/draft";
 import { displayRating } from "@/domain/rating/display";
@@ -7,16 +8,24 @@ import { teamStrength } from "@/domain/rating/rating";
 import { validateTeam } from "@/domain/team/validation";
 import { cn } from "@/lib/utils";
 
-export function TeamSummary({ selections, complete }: { selections: DraftSelection[]; complete: boolean }) {
-  const v = validateTeam(selections);
+export function TeamSummary({
+  selections,
+  complete,
+  format = formatOf(selections[0]?.player),
+}: {
+  selections: DraftSelection[];
+  complete: boolean;
+  format?: FormatConfig;
+}) {
+  const v = validateTeam(selections, POSITIONS, format.id);
   const strength = selections.length ? teamStrength(selections.map((s) => s.player)) : null;
   const cells = [
     { label: "Filled", value: `${selections.length}/${POSITIONS.length}` },
     { label: "Remaining", value: POSITIONS.length - selections.length },
-    { label: "Overseas", value: `${v.overseas}/${RULES.maxOverseas}` },
+    ...(format.maxOverseas !== null ? [{ label: "Overseas", value: `${v.overseas}/${format.maxOverseas}` }] : []),
     { label: "Bowling options", value: `${v.bowlingOptions}/${RULES.minBowlingOptions}+` },
     { label: "Wicketkeeper", value: v.wicketkeepers ? "Yes" : "No" },
-    { label: "Uncapped", value: v.uncapped },
+    ...(format.maxOverseas !== null ? [{ label: "Uncapped", value: v.uncapped }] : []),
   ];
   return (
     <div className="space-y-5">

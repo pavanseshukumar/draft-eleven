@@ -6,7 +6,7 @@ import { RatingDelta } from "@/components/shared/stat";
 import { POSITIONS, REQUIREMENT_LABELS } from "@/domain/config/game-config";
 import type { DraftSession, PoolEntry } from "@/domain/draft/draft";
 import { ratingProgression } from "@/domain/rating/rating";
-import { displayName } from "@/domain/types";
+import { CAREER_SEASON, displayName, periodLabel } from "@/domain/types";
 import { cn } from "@/lib/utils";
 
 export function PositionsPanel({
@@ -70,7 +70,9 @@ export function PositionsPanel({
                   <div className="truncate text-sm font-semibold">
                     {displayName(sel.player.player)}{" "}
                     <span className="text-xs font-normal text-muted-foreground">
-                      {sel.player.season.teamName.split(" ").map((w) => w[0]).join("")} {sel.player.season.season}
+                      {sel.player.season.season === CAREER_SEASON
+                        ? sel.player.season.teamName
+                        : `${sel.player.season.teamName.split(" ").map((w) => w[0]).join("")} ${periodLabel(sel.player.season)}`}
                     </span>
                   </div>
                 ) : (

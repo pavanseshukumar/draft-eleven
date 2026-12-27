@@ -2,7 +2,7 @@ import { POSITIONS } from "@/domain/config/game-config";
 import { RatingDelta } from "@/components/shared/stat";
 import type { DraftSession } from "@/domain/draft/draft";
 import { ratingProgression } from "@/domain/rating/rating";
-import { displayName } from "@/domain/types";
+import { CAREER_SEASON, displayName } from "@/domain/types";
 
 export function RollHistory({ draft, limit = 8 }: { draft: DraftSession; limit?: number }) {
   const rolls = [...draft.rolls].reverse().slice(0, limit);
@@ -20,7 +20,7 @@ export function RollHistory({ draft, limit = 8 }: { draft: DraftSession; limit?:
               <span className="tnum w-5 shrink-0 text-right text-muted-foreground">{r.index + 1}</span>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">
-                  {r.teamName} <span className="tnum text-gold">{r.season}</span>
+                  {r.teamName} {r.season !== CAREER_SEASON && <span className="tnum text-gold">{r.season}</span>}
                 </div>
                 <div className="truncate text-muted-foreground">
                   {r.resolution === null

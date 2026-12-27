@@ -5,12 +5,15 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { FormatPicker } from "@/components/draft/format-picker";
+import { FORMATS, type Format } from "@/domain/config/formats";
 import { POSITIONS, RULES, VERSUS } from "@/domain/config/game-config";
 import { MAX_NAME_LENGTH, sideForSlot } from "@/domain/duel/duel";
 import { cn } from "@/lib/utils";
 import { sideTone } from "./side-tone";
 
 export interface DuelSetupValues {
+  format: Format;
   /** One per team, in first-round pick order. */
   names: string[];
   hideRatings: boolean;
@@ -20,14 +23,18 @@ const TEAM_COUNTS = Array.from({ length: VERSUS.maxTeams - VERSUS.minTeams + 1 }
 const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth"];
 
 export function DuelSetup({
+  formats,
   initial,
   onStart,
   onCancel,
 }: {
+  formats: Format[];
   initial?: DuelSetupValues;
   onStart: (values: DuelSetupValues) => void;
   onCancel?: () => void;
 }) {
+  const [format, setFormat] = useState<Format>(initial && formats.includes(initial.format) ? initial.format : formats[0]);
+  const { hasSeasons, maxOverseas, maxPerTeam, label: formatLabel } = FORMATS[format];
   const [count, setCount] = useState(initial?.names.length ?? VERSUS.minTeams);
   // Always holds the maximum, so names survive switching the number of teams down and up again.
   const [names, setNames] = useState(() => Array.from({ length: VERSUS.maxTeams }, (_, i) => initial?.names[i] ?? ""));
@@ -40,13 +47,15 @@ export function DuelSetup({
         className="surface space-y-6 p-5 sm:p-6"
         onSubmit={(e) => {
           e.preventDefault();
-          onStart({ names: names.slice(0, count), hideRatings });
+          onStart({ format, names: names.slice(0, count), hideRatings });
         }}
       >
         <div>
           <h2 className="font-heading text-lg font-bold">Who&apos;s playing?</h2>
           <p className="mt-1 text-sm text-muted-foreground">Everyone shares one device. Pass it on when the turn changes.</p>
         </div>
+
+        <FormatPicker value={format} options={formats} onChange={setFormat} />
 
         <div className="space-y-2">
           <p id="team-count" className="text-sm font-medium">Number of teams</p>
@@ -70,7 +79,7 @@ export function DuelSetup({
           </ToggleGroup>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2" role="group" aria-label="Team names">
           {names.slice(0, count).map((name, i) => (
             <label key={i} className="block space-y-1.5">
               <span className="flex items-center gap-2 text-sm font-medium">
@@ -80,7 +89,7 @@ export function DuelSetup({
               <Input
                 value={name}
                 maxLength={MAX_NAME_LENGTH}
-                placeholder={`Player ${i + 1}`}
+                placeholder={`Team name (Player ${i + 1})`}
                 autoComplete="off"
                 onChange={(e) => setNames(names.map((n, j) => (j === i ? e.target.value : n)))}
               />
@@ -136,11 +145,16 @@ export function DuelSetup({
           </ol>
         </div>
         <ul className="list-disc space-y-1.5 pl-4 text-muted-foreground">
-          <li>On your turn, ROLL a franchise and a season, then draft one player who played for them that year.</li>
-          <li>Each team fills its own {POSITIONS.length} positions. Players must be eligible for the position they fill.</li>
-          <li>Once a player is drafted (in any season), they&apos;re off the board for everyone.</li>
           <li>
-            Max {RULES.maxOverseas} overseas each. You can skip only when nobody fits, and each team has {RULES.maxRolls} rolls.
+            {hasSeasons
+              ? "On your turn, ROLL a franchise and a season, then draft one player who played for them that year."
+              : `On your turn, ROLL a country, then draft one of its ${formatLabel} players.`}
+          </li>
+          <li>Each team fills its own {POSITIONS.length} positions. Players must be eligible for the position they fill.</li>
+          <li>Once a player is drafted{hasSeasons && " (in any season)"}, they&apos;re off the board for everyone.</li>
+          <li>
+            {maxOverseas !== null && `Max ${maxOverseas} overseas each.`}
+            {maxPerTeam !== null && `Max ${maxPerTeam} players from one country each.`} You can skip only when nobody fits, and each team has {RULES.maxRolls} rolls.
           </li>
           <li>
             Don&apos;t like a roll? Each team has {RULES.maxRerolls} rerolls per draft. A reroll keeps your turn and doesn&apos;t use

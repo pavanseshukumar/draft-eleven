@@ -5,7 +5,7 @@ import { RatingDelta } from "@/components/shared/stat";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { PoolEntry } from "@/domain/draft/draft";
 import { ratingImpact } from "@/domain/rating/rating";
-import { displayName, type SeasonPlayer } from "@/domain/types";
+import { displayName, recordLabel, type SeasonPlayer } from "@/domain/types";
 
 /**
  * Shown only when a player fits more than one open position. Tapping a
@@ -40,7 +40,7 @@ export function PositionPicker({
               <SheetTitle className="font-heading text-lg">Where does {displayName(entry.sp.player)} play?</SheetTitle>
               <SheetDescription className="flex flex-wrap items-baseline gap-x-1.5">
                 <span>
-                  {entry.sp.season.teamName} {entry.sp.season.season}
+                  {recordLabel(entry.sp.season)}
                   {!hideRatings && " ·"}
                 </span>
                 {hideRatings ? null : impact.before === null ? (

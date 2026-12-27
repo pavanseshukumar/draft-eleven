@@ -1,3 +1,4 @@
+import { FORMATS, formatOf, type Format } from "../config/formats";
 import { POSITIONS, RULES, type PositionDef } from "../config/game-config";
 import { checkRequirement, roleProfile } from "../eligibility/eligibility";
 import type { DraftSelection } from "../draft/draft";
@@ -18,7 +19,15 @@ export interface TeamValidation {
   wicketkeepers: number;
 }
 
-export function validateTeam(selections: DraftSelection[], positions: PositionDef[] = POSITIONS): TeamValidation {
+export function validateTeam(
+  selections: DraftSelection[],
+  positions: PositionDef[] = POSITIONS,
+  format: Format = formatOf(selections[0]?.player).id,
+): TeamValidation {
+  const { maxOverseas, maxPerTeam } = FORMATS[format];
+  const perTeam = new Map<string, number>();
+  for (const { player } of selections) perTeam.set(player.season.teamName, (perTeam.get(player.season.teamName) ?? 0) + 1);
+  const [topTeam, topCount] = [...perTeam].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
   const overseas = selections.filter((s) => s.player.player.overseas === "overseas").length;
   const uncapped = selections.filter((s) => s.player.player.overseas === "uncapped").length;
   const bowlingOptions = selections.filter((s) => roleProfile(s.player).isBowlingOption).length;
@@ -55,12 +64,26 @@ export function validateTeam(selections: DraftSelection[], positions: PositionDe
       ok: ineligible.length === 0,
       detail: ineligible.length ? `${ineligible.length} ineligible assignment(s)` : "All assignments valid",
     },
-    {
-      id: "overseas",
-      label: `Maximum ${RULES.maxOverseas} overseas players`,
-      ok: overseas <= RULES.maxOverseas,
-      detail: `${overseas} overseas${uncapped ? ` · ${uncapped} uncapped (nationality unverified)` : ""}`,
-    },
+    ...(maxOverseas === null
+      ? []
+      : [
+          {
+            id: "overseas",
+            label: `Maximum ${maxOverseas} overseas players`,
+            ok: overseas <= maxOverseas,
+            detail: `${overseas} overseas${uncapped ? ` · ${uncapped} uncapped (nationality unverified)` : ""}`,
+          },
+        ]),
+    ...(maxPerTeam === null
+      ? []
+      : [
+          {
+            id: "per-team",
+            label: `Maximum ${maxPerTeam} players from one country`,
+            ok: topCount <= maxPerTeam,
+            detail: topCount ? `Most from one country: ${topCount} (${topTeam})` : "Nobody picked yet",
+          },
+        ]),
     {
       id: "keeper",
       label: `At least ${RULES.minWicketkeepers} wicketkeeper`,

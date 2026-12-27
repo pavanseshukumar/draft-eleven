@@ -14,9 +14,9 @@ const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], displa
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Draft XI — Build your XI from IPL history", template: "%s · Draft XI" },
+  title: { default: "Draft XI — Build your XI from cricket history", template: "%s · Draft XI" },
   description:
-    "A historical IPL team-building strategy game. Roll a franchise and season, draft eleven players and see how your XI rates.",
+    "A cricket team-building strategy game for the IPL, ODIs, Tests and T20 internationals. Roll a team, draft eleven players and see how your XI rates.",
 };
 
 export const viewport: Viewport = { themeColor: "#0B1712" };
@@ -53,7 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </main>
             <footer className="hidden border-t border-border py-6 text-xs text-muted-foreground lg:block">
               <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-6">
-                <p>Player and team ratings are derived from historical IPL statistics.</p>
+                <p>Player and team ratings are derived from historical match statistics.</p>
                 <Link href="/data" className="shrink-0 underline-offset-4 hover:text-foreground hover:underline">
                   Data sources & methodology
                 </Link>

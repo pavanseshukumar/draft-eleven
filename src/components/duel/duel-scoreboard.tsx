@@ -1,6 +1,7 @@
 "use client";
 
-import { POSITIONS, RULES } from "@/domain/config/game-config";
+import { formatOf } from "@/domain/config/formats";
+import { POSITIONS } from "@/domain/config/game-config";
 import { overseasCount, rerollsRemaining, rollsRemaining } from "@/domain/draft/draft";
 import { activeSide, pickNumber, upcomingTurns, type DuelSession, type SideIndex } from "@/domain/duel/duel";
 import { RatingDelta } from "@/components/shared/stat";
@@ -56,6 +57,7 @@ export function DuelScoreboard({ duel }: { duel: DuelSession }) {
 function SideCard({ duel, side, active }: { duel: DuelSession; side: SideIndex; active: boolean }) {
   const { name, draft } = duel.sides[side];
   const tone = sideTone(side);
+  const { maxOverseas } = formatOf(duel);
   /** With three or more teams the cards are narrow, so they keep to the essentials. */
   const compact = duel.sides.length > 2;
   const latest = ratingProgression(draft.selections.map((s) => s.player)).at(-1);
@@ -106,12 +108,14 @@ function SideCard({ duel, side, active }: { duel: DuelSession; side: SideIndex; 
               </dd>
             </div>
           )}
-          <div className="max-sm:hidden">
-            <dt className="text-muted-foreground">Overseas</dt>
-            <dd className="tnum font-semibold">
-              {overseasCount(draft)}/{RULES.maxOverseas}
-            </dd>
-          </div>
+          {maxOverseas !== null && (
+            <div className="max-sm:hidden">
+              <dt className="text-muted-foreground">Overseas</dt>
+              <dd className="tnum font-semibold">
+                {overseasCount(draft)}/{maxOverseas}
+              </dd>
+            </div>
+          )}
           <div>
             <dt className="text-muted-foreground">Rolls left</dt>
             <dd className="tnum font-semibold">{rollsRemaining(draft)}</dd>

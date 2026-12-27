@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FORMAT_IDS, formatOf, type Format } from "@/domain/config/formats";
 import { POSITIONS, RULES, VERSUS } from "@/domain/config/game-config";
 import { canRoll, filledPositionIds, pendingRoll, rerollsRemaining, rollsRemaining, type PoolEntry } from "@/domain/draft/draft";
 import {
@@ -43,7 +44,7 @@ import {
 } from "@/domain/duel/duel";
 import { ratingImpact } from "@/domain/rating/rating";
 import { randomSeed } from "@/domain/rng";
-import { displayName, type Franchise, type TeamSeason } from "@/domain/types";
+import { displayName, type RollOptions } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { currentDuel, getDuels, getServerDuels, saveDuel, subscribeDuels } from "@/persistence/duel-store";
 import { newId } from "@/persistence/repository";
@@ -56,11 +57,14 @@ const now = () => new Date().toISOString();
 
 /** The same teams and options again, to prefill the setup form or start a rematch. */
 const setupOf = (duel: DuelSession): DuelSetupValues => ({
+  format: formatOf(duel).id,
   names: duel.sides.map((s) => s.name),
   hideRatings: duel.hideRatings ?? false,
 });
 
-export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[]; teamSeasons: TeamSeason[] }) {
+const NOTHING: RollOptions = { franchises: [], teamSeasons: [] };
+
+export function DuelRoom({ options }: { options: Partial<Record<Format, RollOptions>> }) {
   const duels = useSyncExternalStore(subscribeDuels, getDuels, getServerDuels);
   const [setup, setSetup] = useState<DuelSetupValues | null>(null);
   const [animateKey, setAnimateKey] = useState<string | null>(null);
@@ -71,26 +75,28 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
   const [handoff, setHandoff] = useState<SideIndex | null>(null);
 
   const duel = duels ? currentDuel(duels) : null;
+  const format = formatOf(duel);
+  const { franchises, teamSeasons } = options[format.id] ?? NOTHING;
   const side = duel ? activeSide(duel) : null;
   const draft = duel && side !== null ? duel.sides[side].draft : null;
   const roll = draft ? pendingRoll(draft) : null;
   const revealKey = duel && side !== null && roll ? `${duel.id}:${side}:${roll.index}` : undefined;
-  const phase = useRollReveal(roll, revealKey !== undefined && animateKey === revealKey, revealKey);
-  const { pool, error: poolError } = useRollPool(roll);
+  const phase = useRollReveal(roll, revealKey !== undefined && animateKey === revealKey, format.hasSeasons, revealKey);
+  const { pool, error: poolError } = useRollPool(roll, format.id);
   const entries = duel && roll && pool ? duelEvaluate(duel, pool) : null;
   const seasons = useMemo(() => [...new Set(teamSeasons.map((t) => t.season))].sort(), [teamSeasons]);
 
   if (!duels) return <PageSkeleton />;
 
-  const start = ({ names, hideRatings }: DuelSetupValues) => {
+  const start = ({ format, names, hideRatings }: DuelSetupValues) => {
     if (duel?.status === "in-progress") saveDuel(abandonDuel(duel, now()));
-    saveDuel(createDuel(newId(), randomSeed(), names, now(), { hideRatings }));
+    saveDuel(createDuel(newId(), randomSeed(), names, now(), { format, hideRatings }));
     setSetup(null);
   };
 
   const header = (actions?: React.ReactNode) => (
     <PageHeader
-      eyebrow="Versus Snake Draft"
+      eyebrow={setup || !duel ? "Versus Snake Draft" : `Versus Snake Draft · ${format.label}`}
       title="Head to head"
       description={`${VERSUS.minTeams} to ${VERSUS.maxTeams} teams, one device. Take turns rolling and drafting in snake order; the strongest XI wins.`}
       actions={actions}
@@ -102,6 +108,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
       <>
         {header()}
         <DuelSetup
+          formats={FORMAT_IDS.filter((f) => options[f])}
           initial={setup ?? undefined}
           onStart={start}
           onCancel={duel ? () => setSetup(null) : undefined}
@@ -117,8 +124,8 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
         <DuelResultView
           duel={duel}
           onRematch={() => {
-            const { names, hideRatings } = setupOf(duel);
-            start({ names: [...names.slice(1), names[0]], hideRatings });
+            const { names, ...same } = setupOf(duel);
+            start({ ...same, names: [...names.slice(1), names[0]] });
           }}
           onNew={() => setSetup(setupOf(duel))}
         />
@@ -256,6 +263,7 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
           <RollStage
             roll={roll}
             phase={phase}
+            format={format}
             franchises={franchises}
             seasons={seasons}
             canRoll={rollCheck.ok}
@@ -320,7 +328,8 @@ export function DuelRoom({ franchises, teamSeasons }: { franchises: Franchise[];
 
           {!roll && (
             <p className="px-1 text-sm text-muted-foreground">
-              {me.name}, press <span className={cn("font-semibold", tone.text)}>ROLL</span> to reveal your franchise and season. Players
+              {me.name}, press <span className={cn("font-semibold", tone.text)}>ROLL</span> to reveal your{" "}
+              {format.hasSeasons ? "franchise and season" : "country"}. Players
               another team has drafted are off the board.
             </p>
           )}

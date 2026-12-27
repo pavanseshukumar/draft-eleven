@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/shared/page-header";
+import { FORMATS } from "@/domain/config/formats";
 import { ELIGIBILITY, POSITIONS, REQUIREMENT_LABELS, RULES } from "@/domain/config/game-config";
 import { displayRating } from "@/domain/rating/display";
-import { RATING_MODEL } from "@/domain/rating/rating";
-import { getDataset } from "@/server/dataset";
+import { RATING_MODEL, RATING_MODELS } from "@/domain/rating/rating";
+import { availableFormats, getDataset } from "@/server/dataset";
 
 export const metadata: Metadata = { title: "Data & methodology" };
 
@@ -20,6 +21,7 @@ export default function DataPage() {
   const { dataset } = getDataset();
   const { meta, players } = dataset;
   const count = (f: (p: (typeof players)[number]) => boolean) => players.filter(f).length;
+  const international = availableFormats().filter((f) => f !== "ipl").map((f) => ({ ...FORMATS[f], data: getDataset(f).dataset }));
   const provenance = [
     ["Overseas status from Cricsheet internationals", count((p) => p.nationalitySource === "cricsheet-internationals")],
     ["Overseas status from curated overrides (unverified)", count((p) => (p.nationalitySource ?? "").startsWith("enrichment"))],
@@ -38,7 +40,7 @@ export default function DataPage() {
         description="Draft XI never invents historical records. Every player-team-season and statistic is derived from published ball-by-ball data; anything the sources cannot supply is marked as missing."
       />
       <div className="grid gap-5 lg:grid-cols-2">
-        <Section title="Dataset">
+        <Section title="IPL dataset">
           {meta.kind === "demo" ? (
             <p><strong>Demo dataset in use.</strong> All teams, players and statistics are fictional and exist only for UI development.</p>
           ) : (
@@ -66,7 +68,7 @@ export default function DataPage() {
           </p>
         </Section>
 
-        <Section title="Field provenance">
+        <Section title="IPL field provenance">
           <table className="tnum w-full text-sm">
             <tbody>
               {provenance.map(([label, n]) => (
@@ -84,6 +86,42 @@ export default function DataPage() {
           </p>
         </Section>
 
+        {international.length > 0 && (
+          <Section title="ODI, Test and T20 datasets" id="international">
+            <table className="tnum w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs">
+                  <th scope="col" className="py-1.5 pr-3 font-normal">Format</th>
+                  <th scope="col" className="py-1.5 pr-3 font-normal">Years</th>
+                  <th scope="col" className="py-1.5 pr-3 text-right font-normal">Matches</th>
+                  <th scope="col" className="py-1.5 pr-3 text-right font-normal">Players</th>
+                  <th scope="col" className="py-1.5 text-right font-normal">Pace/spin curated by AI</th>
+                </tr>
+              </thead>
+              <tbody>
+                {international.map(({ id, label, data }) => (
+                  <tr key={id} className="border-t border-border">
+                    <th scope="row" className="py-1.5 pr-3 text-left font-semibold text-foreground">{label}</th>
+                    <td className="py-1.5 pr-3">{data.meta.years?.join("–")}</td>
+                    <td className="py-1.5 pr-3 text-right">{data.meta.counts.matches.toLocaleString()}</td>
+                    <td className="py-1.5 pr-3 text-right">{data.meta.counts.players}</td>
+                    <td className="py-1.5 text-right">{data.players.filter((p) => p.bowlingTypeSource === "enrichment:ai-curated").length}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p>
+              A roll is a country, with no year. Each player has one record per country, covering every match in the format. They need
+              at least 10 ODIs, 10 T20 internationals or 5 Tests to be in the pool.
+            </p>
+            <ul className="list-disc space-y-1 pl-4">
+              <li>Ball-by-ball records start in 2001 for Tests, 2002 for ODIs and 2005 for T20 internationals, so earlier matches are missing from careers that began before then.</li>
+              <li>The source has no Afghanistan matches, so Afghanistan can&apos;t be rolled. Ireland have played too few Tests to be in that format.</li>
+              <li>Where no source gives a bowler&apos;s type, pace or spin was filled in by an AI model from general knowledge. Those entries are unverified.</li>
+            </ul>
+          </Section>
+        )}
+
         <Section title="Positions & eligibility">
           <ul className="grid gap-1 sm:grid-cols-2">
             {POSITIONS.map((p) => (
@@ -98,23 +136,40 @@ export default function DataPage() {
             {ELIGIBILITY.finisherMinStrikeRate}; regular bowler ≥ {ELIGIBILITY.bowlerBallsPerMatch / 6} overs per match. Season data is
             used when a player batted at least {ELIGIBILITY.minSeasonInningsForSample} innings, otherwise IPL career data.
           </p>
+          {international.map(({ id, label, eligibility: e }) => (
+            <p key={id}>
+              <strong>{label}:</strong> finisher strike rate ≥ {e.finisherMinStrikeRate}; regular bowler ≥ {e.bowlerBallsPerMatch / 6} overs
+              per match; all-rounder ≥ {e.allRounderBallsPerMatch / 6}. The other thresholds are the same, measured over the whole career.
+            </p>
+          ))}
           <p>
-            Team rules: exactly {RULES.squadSize} players, at most {RULES.maxOverseas} overseas, at least {RULES.minWicketkeepers}{" "}
+            Team rules: exactly {RULES.squadSize} players, at most {RULES.maxOverseas} overseas in the IPL or{" "}
+            {FORMATS.odi.maxPerTeam} from one country in the other formats, at least {RULES.minWicketkeepers}{" "}
             wicketkeeper and {RULES.minBowlingOptions} genuine bowling options. {RULES.maxRolls} rolls and {RULES.maxRerolls} rerolls per
             draft.
           </p>
         </Section>
 
         <Section title="Rating model" id="rating">
-          <p>Every index compares a player with the league average of the same season, so different eras are comparable.</p>
+          <p>
+            Every index compares a player with the average of the same season, or of the years they played for international careers, so
+            different eras are comparable.
+          </p>
           <ul className="space-y-1 font-mono text-xs text-foreground">
             <li>batting = 50 + {RATING_MODEL.battingWeights.sr}·ln(SR index) + {RATING_MODEL.battingWeights.avg}·ln(average index)</li>
             <li>bowling = 50 − {RATING_MODEL.bowlingWeights.econ}·ln(economy index) + {RATING_MODEL.bowlingWeights.wkt}·ln(wicket index)</li>
           </ul>
           <p>
+            Those are the IPL and T20 weights. ODIs use {RATING_MODELS.odi.battingWeights.sr} and {RATING_MODELS.odi.battingWeights.avg} for
+            batting, {RATING_MODELS.odi.bowlingWeights.econ} and {RATING_MODELS.odi.bowlingWeights.wkt} for bowling. Tests use{" "}
+            {RATING_MODELS.test.battingWeights.sr} and {RATING_MODELS.test.battingWeights.avg}, then {RATING_MODELS.test.bowlingWeights.econ}{" "}
+            and {RATING_MODELS.test.bowlingWeights.wkt}, because scoring many matters more there than scoring fast.
+          </p>
+          <p>
             Small samples are blended with the player&apos;s IPL career ({RATING_MODEL.srPriorBalls} balls for strike rate,{" "}
             {RATING_MODEL.avgPriorDismissals} dismissals for average, {RATING_MODEL.bowlPriorBalls} balls for bowling), and careers are
-            blended towards a below-average prior, so limited evidence is never assumed to be excellent.
+            blended towards a below-average prior, so limited evidence is never assumed to be excellent. International careers need a much
+            longer record before they are trusted.
           </p>
           <p>
             <strong>Display scale.</strong> The formulas score a league-average player 50. Player, batting, bowling and team ratings are

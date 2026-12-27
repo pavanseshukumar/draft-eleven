@@ -5,6 +5,7 @@ import { Dices, Lock, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { FranchiseBadge } from "@/components/brand/franchise-badge";
 import { Button } from "@/components/ui/button";
+import type { FormatConfig } from "@/domain/config/formats";
 import type { DraftRoll } from "@/domain/draft/draft";
 import type { Franchise } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -12,24 +13,28 @@ import { cn } from "@/lib/utils";
 export type RollPhase = "idle" | "rolling-team" | "rolling-season" | "revealed";
 
 /**
- * Two-step reveal: the franchise settles first, then the season. Short,
+ * Two-step reveal: the franchise settles first, then the season. A country is one step. Short,
  * deliberate and skipped for reduced-motion users — not a slot machine.
  * The phase is derived from the roll and timers; nothing is re-rolled.
  */
-export function useRollReveal(roll: DraftRoll | null, animate: boolean, revealKey?: string): RollPhase {
+export function useRollReveal(roll: DraftRoll | null, animate: boolean, hasSeasons: boolean, revealKey?: string): RollPhase {
   const reduce = useReducedMotion();
   const [stage, setStage] = useState<{ key: string; phase: "rolling-season" | "revealed" } | null>(null);
   // Several drafts can share roll indexes (versus drafts), so callers may pass their own key.
   const key = roll ? (revealKey ?? String(roll.index)) : null;
   useEffect(() => {
     if (key === null || !animate || reduce) return;
+    if (!hasSeasons) {
+      const t = setTimeout(() => setStage({ key, phase: "revealed" }), 1300);
+      return () => clearTimeout(t);
+    }
     const t1 = setTimeout(() => setStage({ key, phase: "rolling-season" }), 1100);
     const t2 = setTimeout(() => setStage({ key, phase: "revealed" }), 2000);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, [key, animate, reduce]);
+  }, [key, animate, reduce, hasSeasons]);
   if (key === null) return "idle";
   if (!animate || reduce) return "revealed";
   if (!stage || stage.key !== key) return "rolling-team";
@@ -62,6 +67,7 @@ function Ticker<T>({ items, render, active, final }: { items: T[]; render: (t: T
 export function RollStage({
   roll,
   phase,
+  format,
   franchises,
   seasons,
   canRoll,
@@ -76,6 +82,7 @@ export function RollStage({
 }: {
   roll: DraftRoll | null;
   phase: RollPhase;
+  format: FormatConfig;
   franchises: Franchise[];
   seasons: number[];
   canRoll: boolean;
@@ -120,9 +127,12 @@ export function RollStage({
 
           {!showRoll ? (
             <div>
-              <p className="font-heading text-xl font-bold sm:text-2xl">Roll a franchise and a season</p>
+              <p className="font-heading text-xl font-bold sm:text-2xl">
+                {format.hasSeasons ? "Roll a franchise and a season" : "Roll a country"}
+              </p>
               <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
-                The roll picks only a team and a year. You choose the player — and the open position they fill.
+                The roll picks only {format.hasSeasons ? "a team and a year" : "a country"}. You choose the player — and the open position they
+                fill.
               </p>
             </div>
           ) : (
@@ -135,6 +145,24 @@ export function RollStage({
                   render={(f) => <FranchiseBadge short={f.short} primary={f.primary} secondary={f.secondary} size="xl" className="max-sm:size-14 max-sm:text-sm" />}
                 />
               </div>
+              {!format.hasSeasons ? (
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-muted-foreground sm:text-base">{format.label} careers</p>
+                  <div className="h-10 overflow-hidden sm:h-16">
+                    <Ticker
+                      items={franchises}
+                      active={phase === "rolling-team"}
+                      final={franchise!}
+                      render={(f) => (
+                        <p className={cn("truncate font-heading text-3xl leading-10 font-extrabold sm:text-5xl sm:leading-16", phase === "revealed" ? "text-gold" : "text-ivory/70")}>
+                          {f.names[0].name}
+                        </p>
+                      )}
+                    />
+                  </div>
+                  {phase === "revealed" && <span className="sr-only">Rolled {roll!.teamName}.</span>}
+                </div>
+              ) : (
               <div className="min-w-0">
                 <div className="h-7 overflow-hidden sm:h-8">
                   <Ticker
@@ -170,6 +198,7 @@ export function RollStage({
                   </span>
                 )}
               </div>
+              )}
             </div>
           )}
         </div>
@@ -210,7 +239,7 @@ export function RollStage({
                 {rerollsRemaining === 1 ? "reroll" : "rerolls"} left
               </>
             ) : canReroll ? (
-              "Draft a player, or reroll the team and season."
+              `Draft a player, or reroll the ${format.hasSeasons ? "team and season" : "country"}.`
             ) : (
               rollBlockedReason
             )}

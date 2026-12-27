@@ -1,10 +1,12 @@
 /**
  * Core domain models for Draft XI.
  *
- * These types mirror `data/processed/ipl_dataset.json`, produced by
- * `scripts/data/build_dataset.py`. Statistics are always derived from source
+ * These types mirror `data/processed/*_dataset.json`, produced by
+ * `scripts/data/build_dataset.py` (IPL) and `build_international.py` (ODI, Test, T20). Statistics are always derived from source
  * data; `null` means the source could not supply the value.
  */
+
+import type { Format } from "./config/formats";
 
 export type BowlingType = "pace" | "spin";
 export type OverseasStatus = "overseas" | "domestic" | "uncapped";
@@ -79,9 +81,15 @@ export interface Player {
   career: StatLine;
 }
 
+/** The season number of records that cover a whole career (the international formats). */
+export const CAREER_SEASON = 0;
+
 export interface PlayerSeason extends StatLine {
   playerId: string;
+  /** Calendar year, or `CAREER_SEASON`. */
   season: number;
+  /** Career records only: matches played in each calendar year. */
+  years?: Record<string, number>;
   franchiseId: string;
   teamName: string;
 }
@@ -106,6 +114,12 @@ export interface TeamSeason {
   players: number;
 }
 
+/** What can be rolled in one format. */
+export interface RollOptions {
+  franchises: Franchise[];
+  teamSeasons: TeamSeason[];
+}
+
 /** League-wide rates for one season, used to compare players across eras. */
 export interface SeasonContext {
   runsPerOver: number;
@@ -128,6 +142,10 @@ export interface DataSource {
 export interface Dataset {
   meta: {
     kind: "historical" | "demo";
+    /** Missing in the IPL and demo datasets. */
+    format?: Format;
+    /** First and last year covered. International datasets only. */
+    years?: [number, number];
     generatedAt: string;
     seasons: number[];
     seasonContext: Record<string, SeasonContext>;
@@ -136,16 +154,20 @@ export interface Dataset {
   };
   franchises: Franchise[];
   teamSeasons: TeamSeason[];
-  players: Player[];
+  /** International files leave out `career`: it is the same as the player's record for their country. */
+  players: (Omit<Player, "career"> & { career?: StatLine })[];
   playerSeasons: PlayerSeason[];
 }
 
 /**
- * A player as they were for one franchise in one season: the unit that is drafted.
+ * The unit that is drafted: a player as they were for one franchise in one season, or
+ * their whole career for one country in the international formats.
  * Snapshotted into drafts so a saved game never depends on the dataset changing.
  */
 export interface SeasonPlayer {
   key: string; // `${playerId}:${franchiseId}:${season}`
+  /** Missing on players saved before formats existed (all IPL). */
+  format?: Format;
   player: Player;
   season: PlayerSeason;
   /** League rates in this season. */
@@ -158,3 +180,20 @@ export const seasonPlayerKey = (playerId: string, franchiseId: string, season: n
   `${playerId}:${franchiseId}:${season}`;
 
 export const displayName = (p: Pick<Player, "name" | "fullName">) => p.fullName ?? p.name;
+
+/** "Mumbai Indians 2020", or just "India" when there is no season. */
+export const rollLabel = (r: { teamName: string; season: number }) =>
+  r.season === CAREER_SEASON ? r.teamName : `${r.teamName} ${r.season}`;
+
+/** The years a record covers: "2020", or "2008–2024" for a career. */
+export function periodLabel(ps: Pick<PlayerSeason, "season" | "years">): string {
+  if (ps.season !== CAREER_SEASON) return String(ps.season);
+  const years = Object.keys(ps.years ?? {}).map(Number);
+  if (!years.length) return "";
+  const [from, to] = [Math.min(...years), Math.max(...years)];
+  return from === to ? String(from) : `${from}–${to}`;
+}
+
+/** "Mumbai Indians 2020" or "India 2008–2024". */
+export const recordLabel = (ps: Pick<PlayerSeason, "teamName" | "season" | "years">) =>
+  `${ps.teamName} ${periodLabel(ps)}`.trim();

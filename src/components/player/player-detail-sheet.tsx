@@ -3,17 +3,18 @@
 import { Check, X } from "lucide-react";
 import { RatingBar } from "@/components/shared/stat";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { formatOf } from "@/domain/config/formats";
 import { eligibilityMatrix, roleProfile } from "@/domain/eligibility/eligibility";
 import { displayRating } from "@/domain/rating/display";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
-import { displayName, type SeasonPlayer } from "@/domain/types";
+import { displayName, periodLabel, type SeasonPlayer } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { OverseasBadge, PlayerAvatar } from "./player-bits";
 import { BattingTable, BowlingTable } from "./stat-tables";
 
 const SOURCE_LABEL: Record<string, string> = {
   "cricsheet-internationals": "Cricsheet international appearances",
-  "cricsheet-stumpings": "Recorded IPL stumpings (Cricsheet)",
+  "cricsheet-stumpings": "Recorded stumpings (Cricsheet)",
   wikidata: "Wikidata (CC0)",
 };
 const sourceText = (s: string | null, verified: boolean) =>
@@ -47,6 +48,10 @@ function Detail({ sp, filled, hideRatings }: { sp: SeasonPlayer; filled: Set<str
   const profile = roleProfile(sp);
   const rating = rateSeasonPlayer(sp);
   const matrix = eligibilityMatrix(sp);
+  const format = formatOf(sp);
+  const career = { label: format.careerLabel, line: p.career };
+  // An international record is the whole career, so there is nothing to compare it with.
+  const rows = format.hasSeasons ? [{ label: String(sp.season.season), line: sp.season }, career] : [career];
   return (
     <>
       <SheetHeader className="border-b border-border">
@@ -55,19 +60,19 @@ function Detail({ sp, filled, hideRatings }: { sp: SeasonPlayer; filled: Set<str
           <div className="min-w-0">
             <SheetTitle className="font-heading text-xl">{name}</SheetTitle>
             <SheetDescription>
-              {sp.season.teamName} · {sp.season.season} · {profile.primaryRole}
+              {sp.season.teamName} · {periodLabel(sp.season)} · {profile.primaryRole}
             </SheetDescription>
           </div>
         </div>
         <div className="mt-2 flex flex-wrap gap-2">
-          <OverseasBadge player={p} />
+          <OverseasBadge sp={sp} />
         </div>
       </SheetHeader>
 
       <div className="space-y-6 px-4 pb-8">
         {!hideRatings && (
           <section aria-labelledby="ratings-h">
-            <h3 id="ratings-h" className="eyebrow mb-2">Season rating (era-adjusted)</h3>
+            <h3 id="ratings-h" className="eyebrow mb-2">{format.hasSeasons ? "Season" : "Career"} rating (era-adjusted)</h3>
             <div className="space-y-1.5">
               <RatingBar label="Bat" value={displayRating(rating.batting)} />
               <RatingBar label="Bowl" value={displayRating(rating.bowling)} tone="blue" />
@@ -75,21 +80,21 @@ function Detail({ sp, filled, hideRatings }: { sp: SeasonPlayer; filled: Set<str
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
               Strike rate {(rating.bat.srIdx * 100).toFixed(0)}% and average {(rating.bat.avgIdx * 100).toFixed(0)}% of the{" "}
-              {sp.season.season} league norm
+              {format.hasSeasons ? `${sp.season.season} league` : `${format.label}`} norm{!format.hasSeasons && " in the years they played"}
               {rating.bowling !== null &&
-                `; concedes ${(rating.bowl.runIdx * 100).toFixed(0)}% of league economy, takes wickets at ${(rating.bowl.wktIdx * 100).toFixed(0)}% of league rate`}
-              . Small samples are blended with IPL career figures.
+                `; concedes ${(rating.bowl.runIdx * 100).toFixed(0)}% of the average economy, takes wickets at ${(rating.bowl.wktIdx * 100).toFixed(0)}% of the average rate`}
+              . {format.hasSeasons ? "Small samples are blended with IPL career figures." : "Short careers are marked down until there is more evidence."}
             </p>
           </section>
         )}
 
         <section aria-labelledby="bat-h">
           <h3 id="bat-h" className="eyebrow mb-2">Batting</h3>
-          <BattingTable rows={[{ label: String(sp.season.season), line: sp.season }, { label: "IPL career", line: p.career }]} />
+          <BattingTable rows={rows} />
         </section>
         <section aria-labelledby="bowl-h">
           <h3 id="bowl-h" className="eyebrow mb-2">Bowling & fielding</h3>
-          <BowlingTable rows={[{ label: String(sp.season.season), line: sp.season }, { label: "IPL career", line: p.career }]} />
+          <BowlingTable rows={rows} />
         </section>
 
         <section aria-labelledby="elig-h">
@@ -114,7 +119,12 @@ function Detail({ sp, filled, hideRatings }: { sp: SeasonPlayer; filled: Set<str
           </ul>
           <p className="mt-2 text-xs text-muted-foreground">
             Batting positions use order of arrival at the crease{" "}
-            {profile.battingSample === "season" ? `in ${sp.season.season}` : "across the IPL career (small season sample)"}.
+            {!format.hasSeasons
+              ? `across the ${format.careerLabel}`
+              : profile.battingSample === "season"
+                ? `in ${sp.season.season}`
+                : "across the IPL career (small season sample)"}
+            .
           </p>
         </section>
 

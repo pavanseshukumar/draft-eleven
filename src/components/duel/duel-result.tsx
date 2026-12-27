@@ -6,11 +6,12 @@ import { useMemo } from "react";
 import { OverseasBadge } from "@/components/player/player-bits";
 import { RatingBar } from "@/components/shared/stat";
 import { Button } from "@/components/ui/button";
+import { formatOf } from "@/domain/config/formats";
 import { POSITIONS } from "@/domain/config/game-config";
 import { duelResult, type DuelResult, type DuelSession, type DuelSideScore, type SideIndex } from "@/domain/duel/duel";
 import { displayRating, scaleRating } from "@/domain/rating/display";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
-import { displayName } from "@/domain/types";
+import { displayName, recordLabel, rollLabel } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { sideTone } from "./side-tone";
 
@@ -55,6 +56,7 @@ function headline(duel: DuelSession, r: DuelResult): { title: string; detail: st
 export function DuelResultView({ duel, onRematch, onNew }: { duel: DuelSession; onRematch: () => void; onNew: () => void }) {
   const result = useMemo(() => duelResult(duel), [duel]);
   const { title, detail } = headline(duel, result);
+  const format = formatOf(duel);
   const winner = result.outcome.kind === "win" ? result.outcome.winner : null;
 
   return (
@@ -66,7 +68,7 @@ export function DuelResultView({ duel, onRematch, onNew }: { duel: DuelSession; 
         <div className="flex items-start gap-4">
           <Trophy className={cn("mt-1 size-8 shrink-0", winner !== null ? sideTone(winner).text : "text-muted-foreground")} aria-hidden="true" />
           <div>
-            <p className="eyebrow mb-1">Final result</p>
+            <p className="eyebrow mb-1">Final result · {format.label}</p>
             <h2 className="font-heading text-2xl font-extrabold sm:text-3xl">{title}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{detail}</p>
           </div>
@@ -93,8 +95,10 @@ export function DuelResultView({ duel, onRematch, onNew }: { duel: DuelSession; 
       <PickLog duel={duel} />
 
       <p className="px-1 text-xs text-muted-foreground">
-        Team rating = 45% batting (best seven) + 45% bowling (best five) + 10% balance, built from each player&apos;s real
-        season statistics relative to that season&apos;s league average. An average IPL side is about 70. If team ratings are
+        Team rating = 45% batting (best seven) + 45% bowling (best five) + 10% balance, built from each player&apos;s real{" "}
+        {format.hasSeasons
+          ? "season statistics relative to that season's league average. An average IPL side is about 70."
+          : `${format.careerLabel} relative to the average in the years they played.`} If team ratings are
         level, the tie-break score (the average player rating) decides.{" "}
         <Link href="/data#rating" className="underline underline-offset-2 hover:text-foreground">
           How ratings work
@@ -197,10 +201,10 @@ function SideXI({ duel, side, result, won }: { duel: DuelSession; side: SideInde
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <p className="truncate font-semibold">{displayName(sel.player.player)}</p>
-                  <OverseasBadge player={sel.player.player} compact />
+                  <OverseasBadge sp={sel.player} compact />
                 </div>
                 <p className="truncate text-xs text-muted-foreground">
-                  {sel.player.season.teamName} {sel.player.season.season}
+                  {recordLabel(sel.player.season)}
                 </p>
               </div>
               <span className="tnum shrink-0 font-heading font-bold" title="Player rating">
@@ -238,7 +242,7 @@ function PickLog({ duel }: { duel: DuelSession }) {
                 <p className={cn("truncate", !sel && "text-muted-foreground")}>{sel ? displayName(sel.player.player) : "Skipped"}</p>
                 <p className="truncate text-xs text-muted-foreground">
                   {sel && `${POSITIONS.find((p) => p.id === sel.positionId)?.short} · `}
-                  {roll.teamName} {roll.season}
+                  {rollLabel(roll)}
                 </p>
               </div>
             </li>
