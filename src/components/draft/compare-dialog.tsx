@@ -46,7 +46,7 @@ export function CompareDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-heading">Compare players</DialogTitle>
-          <DialogDescription>Season statistics for the rolled team-season. Best value in each row is highlighted.</DialogDescription>
+          <DialogDescription>Statistics for the rolled team. Best value in each row is highlighted.</DialogDescription>
         </DialogHeader>
         <div className="overflow-x-auto">
           <table className="tnum w-full text-sm">

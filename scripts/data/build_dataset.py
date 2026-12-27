@@ -21,6 +21,7 @@ import csv
 import datetime as dt
 import json
 import pathlib
+import re
 import sys
 import zipfile
 from dataclasses import dataclass, field
@@ -31,6 +32,7 @@ from franchises import FRANCHISES, HOME_COUNTRY, NAME_TO_FRANCHISE, NON_NATIONAL
 BOWLER_WICKET_KINDS = {"bowled", "caught", "lbw", "stumped", "caught and bowled", "hit wicket"}
 NOT_A_DISMISSAL = {"retired hurt", "retired not out"}
 PHASES = (("pp", range(0, 6)), ("mid", range(6, 15)), ("death", range(15, 20)))
+ODI_PHASES = (("pp", range(0, 10)), ("mid", range(10, 40)), ("death", range(40, 50)))
 
 PACE_STYLES = {"fast bowling", "seam bowling", "medium pace", "fast-medium", "medium-fast", "swing bowling"}
 SPIN_STYLES = {
@@ -39,8 +41,8 @@ SPIN_STYLES = {
 }
 
 
-def phase_of(over: int) -> str:
-    for name, rng in PHASES:
+def phase_of(over: int, phases=PHASES) -> str:
+    for name, rng in phases:
         if over in rng:
             return name
     return "death"
@@ -195,7 +197,7 @@ def bowling_json(b: Bowling) -> dict:
 # --------------------------------------------------------------------------- match parsing
 
 
-def parse_match(match_id: str, data: dict) -> tuple[dict, dict[str, dict], list[str]]:
+def parse_match(match_id: str, data: dict, phases=PHASES) -> tuple[dict, dict[str, dict], list[str]]:
     """Return (match summary, per-player match lines keyed by player id, warnings)."""
     info = data["info"]
     people = info["registry"]["people"]
@@ -234,7 +236,7 @@ def parse_match(match_id: str, data: dict) -> tuple[dict, dict[str, dict], list[
         total = wkts = legal = 0
         for over in inn.get("overs", []):
             ov = over["over"]
-            ph = phase_of(ov)
+            ph = phase_of(ov, phases)
             over_bowler_runs: dict[str, int] = collections.defaultdict(int)
             over_bowler_legal: dict[str, int] = collections.defaultdict(int)
             over_bowlers: set[str] = set()
@@ -344,15 +346,15 @@ def load_people(raw: pathlib.Path) -> dict[str, dict]:
         return {r["identifier"]: r for r in csv.DictReader(fh)}
 
 
-def load_wikidata(raw: pathlib.Path) -> dict[str, dict]:
-    path = raw / "wikidata" / "cricketers.csv"
+def load_wikidata(raw: pathlib.Path, filename: str = "cricketers.csv") -> dict[str, dict]:
+    path = raw / "wikidata" / filename
     out: dict[str, dict] = {}
     if not path.exists():
         return out
     with open(path, encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
             entry = out.setdefault(r["ci"], {"label": None, "styles": set(), "positions": set()})
-            if r["pLabel"] and not r["pLabel"].startswith("Q"):
+            if r["pLabel"] and not re.fullmatch(r"Q\d+", r["pLabel"]):  # an unlabelled item shows its id
                 entry["label"] = r["pLabel"]
             if r["styleLabel"]:
                 entry["styles"].add(r["styleLabel"].lower())

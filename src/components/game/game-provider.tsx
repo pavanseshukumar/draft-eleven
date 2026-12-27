@@ -8,9 +8,11 @@ import {
   rerollRoll,
   selectPlayer,
   skipRoll,
+  type DraftOptions,
   type DraftSession,
   type PoolEntry,
 } from "@/domain/draft/draft";
+import { cleanName } from "@/domain/duel/duel";
 import { activeDraft, type GameState } from "@/domain/game-state";
 import { randomSeed } from "@/domain/rng";
 import type { Franchise, SeasonPlayer, TeamSeason } from "@/domain/types";
@@ -23,7 +25,7 @@ interface GameContextValue {
   storage: GameRepository["kind"];
   state: GameState | null;
   draft: DraftSession | null;
-  startDraft(): Promise<DraftSession>;
+  startDraft(options: DraftOptions): Promise<DraftSession>;
   roll(franchises: Franchise[], teamSeasons: TeamSeason[]): Promise<DraftSession>;
   reroll(franchises: Franchise[], teamSeasons: TeamSeason[]): Promise<DraftSession>;
   select(sp: SeasonPlayer, positionId: string): Promise<DraftSession>;
@@ -83,11 +85,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       storage: storageKind(),
       state,
       draft,
-      async startDraft() {
+      async startDraft({ format, name }) {
         const s = stateRef.current!;
         const current = activeDraft(s);
         if (current && current.status === "in-progress") await commitDraft(abandonDraft(current, now()));
-        return commitDraft(createDraft(newId(), randomSeed(), now()));
+        return commitDraft(createDraft(newId(), randomSeed(), now(), { format, name: cleanName(name ?? "", "") }));
       },
       roll: (franchises, teamSeasons) => commitDraft(applyRoll(requireDraft(), franchises, teamSeasons, now())),
       reroll: (franchises, teamSeasons) => commitDraft(rerollRoll(requireDraft(), franchises, teamSeasons, now())),

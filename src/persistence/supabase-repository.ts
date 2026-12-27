@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Format } from "@/domain/config/formats";
 import type { DraftSelection, DraftSession } from "@/domain/draft/draft";
 import type { GameState } from "@/domain/game-state";
 import { emptyState, type GameRepository } from "./repository";
@@ -23,6 +24,8 @@ interface SelectionRow {
 }
 interface DraftRow {
   id: string;
+  format: Format;
+  name: string | null;
   seed: number | string;
   status: DraftSession["status"];
   created_at: string;
@@ -35,7 +38,7 @@ interface DraftRow {
  * Supabase storage. Maps the game aggregates onto the normalized tables in
  * supabase/migrations. Each browser signs in anonymously; row-level security
  * limits every row to its owner. Database constraints (unique player per
- * draft, unique position per draft, valid player-team-season, overseas limit)
+ * draft, unique position per draft, valid player-team-season, overseas and per-country limits)
  * are enforced again by Postgres.
  */
 export class SupabaseRepository implements GameRepository {
@@ -75,12 +78,14 @@ export class SupabaseRepository implements GameRepository {
     const drafts = await this.check(
       this.client
         .from("draft_sessions")
-        .select("id, seed, status, created_at, updated_at, draft_rolls(*), draft_selections(*)")
+        .select("id, format, name, seed, status, created_at, updated_at, draft_rolls(*), draft_selections(*)")
         .order("created_at"),
     );
 
     state.drafts = ((drafts.data ?? []) as unknown as DraftRow[]).map((d) => ({
       id: d.id,
+      format: d.format,
+      ...(d.name ? { name: d.name } : {}),
       seed: Number(d.seed),
       status: d.status,
       createdAt: d.created_at,
@@ -114,7 +119,7 @@ export class SupabaseRepository implements GameRepository {
     const uid = await this.uid();
     await this.check(
       this.client.from("draft_sessions").upsert({
-        id: d.id, profile_id: uid, seed: d.seed, status: d.status, created_at: d.createdAt, updated_at: d.updatedAt,
+        id: d.id, profile_id: uid, format: d.format ?? "ipl", name: d.name ?? null, seed: d.seed, status: d.status, created_at: d.createdAt, updated_at: d.updatedAt,
       }),
     );
     if (d.rolls.length) {

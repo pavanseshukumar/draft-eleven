@@ -1,5 +1,5 @@
+import { formatOf } from "../config/formats";
 import {
-  ELIGIBILITY,
   POSITIONS,
   REQUIREMENT_LABELS,
   type PositionDef,
@@ -9,7 +9,8 @@ import type { BattingStats, BowlingStats, SeasonPlayer } from "../types";
 
 /**
  * Role profile computed from historical data. Season data is used when the
- * sample is large enough, otherwise the player's IPL career is used. Every
+ * sample is large enough, otherwise the player's career is used (international
+ * records are always whole careers). Thresholds depend on the format. Every
  * number here is traceable to Cricsheet-derived statistics.
  */
 export interface RoleProfile {
@@ -52,6 +53,7 @@ function averagePosition(pos: number[]): number | null {
 
 export function roleProfile(sp: SeasonPlayer): RoleProfile {
   const { season, player } = sp;
+  const ELIGIBILITY = formatOf(sp).eligibility;
   const useSeasonBat = season.bat.inns >= ELIGIBILITY.minSeasonInningsForSample;
   const bat: BattingStats = useSeasonBat ? season.bat : player.career.bat;
   const useSeasonBowl = season.bowl.balls >= ELIGIBILITY.minSeasonBallsForBowlingSample;
@@ -87,11 +89,12 @@ export function roleProfile(sp: SeasonPlayer): RoleProfile {
     secondaryRole: null,
   };
   profile.primaryRole = primaryRoleOf(sp, profile);
-  profile.secondaryRole = secondaryRoleOf(profile);
+  profile.secondaryRole = secondaryRoleOf(profile, formatOf(sp).eligibility.openerShare);
   return profile;
 }
 
 function primaryRoleOf(sp: SeasonPlayer, p: RoleProfile): PrimaryRole {
+  const ELIGIBILITY = formatOf(sp).eligibility;
   if (p.isWicketkeeper) return "Wicketkeeper-Batter";
   const batsSeriously =
     p.topSevenShare >= ELIGIBILITY.allRounderTopSevenShare &&
@@ -103,14 +106,14 @@ function primaryRoleOf(sp: SeasonPlayer, p: RoleProfile): PrimaryRole {
   return "Batter";
 }
 
-function secondaryRoleOf(p: RoleProfile): string | null {
+function secondaryRoleOf(p: RoleProfile, openerShare: number): string | null {
   const type = p.bowlingType === "pace" ? "pace" : p.bowlingType === "spin" ? "spin" : "bowling";
   if (p.primaryRole === "Bowler") {
     return p.bowlingType ? `${p.bowlingType === "pace" ? "Pace" : "Spin"} bowler` : "Bowling type unverified";
   }
   if (p.primaryRole === "All-rounder") return p.bowlingType ? `Bats & bowls ${type}` : "Bats & bowls";
   if (p.bowledInSeason && p.ballsPerMatch >= 3) return `Part-time ${type}`;
-  if (p.openerShare >= ELIGIBILITY.openerShare) return "Opener";
+  if (p.openerShare >= openerShare) return "Opener";
   return null;
 }
 
@@ -122,8 +125,12 @@ export interface RequirementCheck {
 
 export function checkRequirement(sp: SeasonPlayer, req: PositionRequirement, p = roleProfile(sp)): RequirementCheck {
   const pct = (x: number) => `${Math.round(x * 100)}%`;
-  const sample = p.battingSample === "season" ? `in ${sp.season.season}` : "across their IPL career";
-  const noBat: RequirementCheck = { met: false, reason: `Did not bat for ${sp.season.teamName} in ${sp.season.season}` };
+  const format = formatOf(sp);
+  const ELIGIBILITY = format.eligibility;
+  /** "in 2020", or "in ODIs" for a career record. */
+  const when = format.hasSeasons ? `in ${sp.season.season}` : `in ${format.plural}`;
+  const sample = !format.hasSeasons || p.battingSample === "season" ? when : `across their ${format.careerLabel}`;
+  const noBat: RequirementCheck = { met: false, reason: `Did not bat for ${sp.season.teamName} ${when}` };
   switch (req) {
     case "opener":
       if (!p.battedInSeason) return noBat;
@@ -151,7 +158,7 @@ export function checkRequirement(sp: SeasonPlayer, req: PositionRequirement, p =
         : { met: false, reason: `Strike rate ${p.strikeRate.toFixed(1)} is below ${ELIGIBILITY.finisherMinStrikeRate}` };
     }
     case "allRounder": {
-      if (!p.bowledInSeason) return { met: false, reason: `Did not bowl in ${sp.season.season}` };
+      if (!p.bowledInSeason) return { met: false, reason: `Did not bowl ${when}` };
       if (p.ballsPerMatch < ELIGIBILITY.allRounderBallsPerMatch)
         return { met: false, reason: `Bowled only ${(p.ballsPerMatch / 6).toFixed(1)} overs per match` };
       if (p.topSevenShare < ELIGIBILITY.allRounderTopSevenShare || p.ballsPerInnings < ELIGIBILITY.allRounderMinBallsPerInnings)
@@ -160,13 +167,13 @@ export function checkRequirement(sp: SeasonPlayer, req: PositionRequirement, p =
     }
     case "wicketkeeper":
       return p.isWicketkeeper
-        ? { met: true, reason: sp.player.wicketkeeperSource === "cricsheet-stumpings" ? "Recorded IPL stumpings" : "Recorded as a wicketkeeper" }
+        ? { met: true, reason: sp.player.wicketkeeperSource === "cricsheet-stumpings" ? "Recorded stumpings" : "Recorded as a wicketkeeper" }
         : { met: false, reason: "No record of wicketkeeping" };
     case "paceBowler":
     case "spinBowler": {
       const want = req === "paceBowler" ? "pace" : "spin";
       if (!p.isGenuineBowler)
-        return { met: false, reason: p.bowledInSeason ? `Bowled only ${(p.ballsPerMatch / 6).toFixed(1)} overs per match` : `Did not bowl in ${sp.season.season}` };
+        return { met: false, reason: p.bowledInSeason ? `Bowled only ${(p.ballsPerMatch / 6).toFixed(1)} overs per match` : `Did not bowl ${when}` };
       if (p.bowlingType === null) return { met: false, reason: "Bowling type (pace/spin) not available in the data" };
       return p.bowlingType === want
         ? { met: true, reason: `${want === "pace" ? "Pace" : "Spin"} bowler, ${(p.ballsPerMatch / 6).toFixed(1)} overs per match` }
@@ -174,7 +181,7 @@ export function checkRequirement(sp: SeasonPlayer, req: PositionRequirement, p =
     }
     case "bowler":
       if (!p.isGenuineBowler)
-        return { met: false, reason: p.bowledInSeason ? `Bowled only ${(p.ballsPerMatch / 6).toFixed(1)} overs per match` : `Did not bowl in ${sp.season.season}` };
+        return { met: false, reason: p.bowledInSeason ? `Bowled only ${(p.ballsPerMatch / 6).toFixed(1)} overs per match` : `Did not bowl ${when}` };
       return { met: true, reason: `${(p.ballsPerMatch / 6).toFixed(1)} overs per match` };
   }
 }

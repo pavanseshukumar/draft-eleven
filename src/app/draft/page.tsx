@@ -5,6 +5,5 @@ import { rollOptions } from "@/server/dataset";
 export const metadata: Metadata = { title: "Draft Room" };
 
 export default function DraftPage() {
-  const { franchises, teamSeasons } = rollOptions();
-  return <DraftRoom franchises={franchises} teamSeasons={teamSeasons} />;
+  return <DraftRoom options={rollOptions()} />;
 }

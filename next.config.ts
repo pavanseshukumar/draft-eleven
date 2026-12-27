@@ -11,9 +11,9 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // The dataset is read from disk at runtime; make sure it ships with server bundles.
+  // The datasets are read from disk at runtime; make sure they ship with server bundles.
   outputFileTracingIncludes: {
-    "/**": ["./data/processed/ipl_dataset.json", "./data/demo/demo_dataset.json"],
+    "/**": ["./data/processed/*_dataset.json", "./data/demo/demo_dataset.json"],
   },
 };
 

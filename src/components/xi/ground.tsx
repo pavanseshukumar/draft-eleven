@@ -2,11 +2,12 @@
 
 import { motion } from "framer-motion";
 import { Plus } from "lucide-react";
+import { formatOf } from "@/domain/config/formats";
 import { POSITIONS, REQUIREMENT_LABELS, type PositionDef } from "@/domain/config/game-config";
 import type { DraftSelection } from "@/domain/draft/draft";
 import { displayRating } from "@/domain/rating/display";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
-import { displayName } from "@/domain/types";
+import { displayName, periodLabel } from "@/domain/types";
 import { num } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -50,8 +51,8 @@ function Slot({ position, selection, onOpen, index }: { position: PositionDef; s
       </div>
       <div className="mt-1 truncate font-heading text-sm font-bold">{displayName(sp.player)}</div>
       <div className="truncate text-[0.7rem] text-muted-foreground">
-        {sp.season.teamName} · {sp.season.season}
-        {sp.player.overseas === "overseas" && " · OS"}
+        {sp.season.teamName} · {periodLabel(sp.season)}
+        {formatOf(sp).maxOverseas !== null && sp.player.overseas === "overseas" && " · OS"}
       </div>
       <div className="tnum mt-auto truncate pt-1 text-[0.7rem] text-ivory/80">{keyStat}</div>
     </motion.button>

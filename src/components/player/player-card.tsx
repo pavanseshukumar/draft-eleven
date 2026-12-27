@@ -62,7 +62,7 @@ export function PlayerCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="min-w-0 truncate font-heading text-[0.95rem] font-bold">{name}</h3>
-            <OverseasBadge player={sp.player} />
+            <OverseasBadge sp={sp} />
           </div>
           <p className="truncate text-xs text-muted-foreground">
             {profile.primaryRole}

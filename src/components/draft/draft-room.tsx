@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleSlash, Dices, PartyPopper, RotateCcw, Users } from "lucide-react";
+import { CircleSlash, PartyPopper, RotateCcw, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FORMAT_IDS, formatOf, type Format } from "@/domain/config/formats";
 import { POSITIONS, RULES } from "@/domain/config/game-config";
 import {
   canRoll,
@@ -34,8 +35,9 @@ import {
   rollsUsed,
   type PoolEntry,
 } from "@/domain/draft/draft";
-import { displayName, type Franchise, type TeamSeason } from "@/domain/types";
+import { displayName, rollLabel, type RollOptions } from "@/domain/types";
 import { ratingImpact, ratingProgression, teamRating } from "@/domain/rating/rating";
+import { DraftSetup } from "./draft-setup";
 import { PlayerPool } from "./player-pool";
 import { PositionsPanel } from "./positions-panel";
 import { RollStage, useRollReveal } from "./roll-stage";
@@ -44,9 +46,13 @@ import { PositionPicker } from "./position-picker";
 import { MobileTeamBar, RatingChip, TeamSheet } from "./team-sheet";
 import { useRollPool } from "./use-roll-pool";
 
-export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]; teamSeasons: TeamSeason[] }) {
+const NOTHING: RollOptions = { franchises: [], teamSeasons: [] };
+
+export function DraftRoom({ options }: { options: Partial<Record<Format, RollOptions>> }) {
   const game = useGame();
   const draft = game.draft;
+  const format = formatOf(draft);
+  const { franchises, teamSeasons } = options[format.id] ?? NOTHING;
   const roll = draft ? pendingRoll(draft) : null;
   const [animateIndex, setAnimateIndex] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,28 +60,16 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
   const [teamOpen, setTeamOpen] = useState(false);
 
   const seasons = useMemo(() => [...new Set(teamSeasons.map((t) => t.season))].sort(), [teamSeasons]);
-  const phase = useRollReveal(roll, roll !== null && animateIndex === roll.index);
+  const phase = useRollReveal(roll, roll !== null && animateIndex === roll.index, format.hasSeasons);
 
-  const { pool, error: poolError } = useRollPool(roll);
+  const { pool, error: poolError } = useRollPool(roll, format.id);
 
   const entries = useMemo(() => (draft && pool && roll ? evaluatePool(draft, pool) : null), [draft, pool, roll]);
 
   if (!game.ready) return game.error ? <EmptyState title="Could not load your game">{game.error}</EmptyState> : <PageSkeleton />;
 
   if (!draft) {
-    return (
-      <>
-        <PageHeader eyebrow="Draft Room" title="Build your XI" />
-        <EmptyState
-          icon={<Dices className="size-10" />}
-          title="No draft in progress"
-          action={<Button size="lg" onClick={() => game.startDraft()}>Start a new draft</Button>}
-        >
-          Each roll gives you a real IPL franchise and season. Pick one player who actually played for them that year and place
-          them in an open position. Fill all eleven.
-        </EmptyState>
-      </>
-    );
+    return <DraftSetup formats={FORMAT_IDS.filter((f) => options[f])} />;
   }
 
   const rollCheck = canRoll(draft);
@@ -137,31 +131,19 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
   return (
     <>
       <PageHeader
-        eyebrow="Draft Room"
-        title="Build your XI"
-        description="Roll a franchise and a season, then draft one player who played for them that year into an open position."
+        eyebrow={`Draft Room · ${format.label}`}
+        title={draft.name ?? "Build your XI"}
+        description={
+          format.hasSeasons
+            ? "Roll a franchise and a season, then draft one player who played for them that year into an open position."
+            : `Roll a country, then draft one of its ${format.label} players into an open position.`
+        }
         actions={
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="outline" size="sm">
-                <RotateCcw /> New draft
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Start a new draft?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {draft.status === "in-progress"
-                    ? "Your current draft will be abandoned. Its rolls and selections stay in your history but cannot be resumed."
-                    : "Your completed XI stays saved. A fresh draft starts with eleven empty positions."}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Keep current draft</AlertDialogCancel>
-                <AlertDialogAction onClick={() => game.startDraft()}>Start new draft</AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/draft/new">
+              <RotateCcw /> New draft
+            </Link>
+          </Button>
         }
       />
 
@@ -188,7 +170,11 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
         <Stat label="Picks" value={`${draft.selections.length}/${POSITIONS.length}`} />
         <Stat label="Rolls used" value={`${rollsUsed(draft)}/${RULES.maxRolls}`} />
         <Stat label="Rerolls left" value={`${rerollsRemaining(draft)}/${RULES.maxRerolls}`} className="max-sm:hidden" />
-        <Stat label="Overseas" value={`${overseasCount(draft)}/${RULES.maxOverseas}`} className="max-sm:hidden" />
+        {format.maxOverseas !== null ? (
+          <Stat label="Overseas" value={`${overseasCount(draft)}/${format.maxOverseas}`} className="max-sm:hidden" />
+        ) : (
+          <Stat label="Per country" value={`Max ${format.maxPerTeam}`} className="max-sm:hidden" />
+        )}
       </dl>
 
       {draft.status === "complete" && (
@@ -216,7 +202,9 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
               All {RULES.maxRolls} rolls were used before the XI was complete. Start a new draft to try again.
             </p>
           </div>
-          <Button onClick={() => game.startDraft()}>Start new draft</Button>
+          <Button asChild>
+            <Link href="/draft/new">Start new draft</Link>
+          </Button>
         </div>
       )}
 
@@ -225,6 +213,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
           <RollStage
             roll={roll}
             phase={phase}
+            format={format}
             franchises={franchises}
             seasons={seasons}
             canRoll={rollCheck.ok}
@@ -241,7 +230,8 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
                   <span className="tnum font-semibold text-foreground">{unavailable}</span> unavailable ·{" "}
                   <span className="tnum font-semibold text-foreground">{POSITIONS.length - filled.size}</span> open positions
                   <span className="max-sm:hidden">
-                    {" "}· {entries.length} players appeared for {roll?.teamName} in {roll?.season}
+                    {" "}· {entries.length} players {format.hasSeasons ? "appeared" : "in the pool"} for {roll?.teamName}
+                    {format.hasSeasons && ` in ${roll?.season}`}
                   </span>
                 </p>
               ) : (
@@ -270,7 +260,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
                   <AlertDialogHeader>
                     <AlertDialogTitle>Skip this roll?</AlertDialogTitle>
                     <AlertDialogDescription>
-                      {roll?.teamName} {roll?.season} has no available player for your open positions. Skipping uses one draft
+                      {roll && rollLabel(roll)} has no available player for your open positions. Skipping uses one draft
                       opportunity ({rollsRemaining(draft)} left) and is recorded in your draft history.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
@@ -299,14 +289,15 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
 
           {!roll && draft.status === "in-progress" && (
             <p className="px-1 text-sm text-muted-foreground">
-              Press <span className="font-semibold text-gold">ROLL</span> to reveal your next franchise and season. Positions are
+              Press <span className="font-semibold text-gold">ROLL</span> to reveal your next{" "}
+              {format.hasSeasons ? "franchise and season" : "country"}. Positions are
               never rolled — you decide where each player fits.
             </p>
           )}
         </div>
 
         <aside className="hidden space-y-5 lg:block" aria-label="Draft progress">
-          <PositionsPanel draft={draft} entries={showPool ? entries : null} />
+          <PositionsPanel draft={draft} entries={showPool ? entries : null} title={draft.name} />
           <RollHistory draft={draft} />
         </aside>
       </div>
@@ -316,7 +307,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
       <MobileTeamBar>
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted-foreground">
-            Your XI · <span className="tnum font-semibold text-foreground">{draft.selections.length}/{POSITIONS.length}</span>
+            {draft.name ?? "Your XI"} · <span className="tnum font-semibold text-foreground">{draft.selections.length}/{POSITIONS.length}</span>
           </p>
           <RatingChip draft={draft} />
         </div>
@@ -327,7 +318,7 @@ export function DraftRoom({ franchises, teamSeasons }: { franchises: Franchise[]
       <TeamSheet
         open={teamOpen}
         onOpenChange={setTeamOpen}
-        teams={[{ key: "me", name: "You", title: "Your XI", draft, entries: showPool ? entries : null, extra: <RollHistory draft={draft} /> }]}
+        teams={[{ key: "me", name: "You", title: draft.name ?? "Your XI", draft, entries: showPool ? entries : null, extra: <RollHistory draft={draft} /> }]}
       />
     </>
   );

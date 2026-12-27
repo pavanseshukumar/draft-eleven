@@ -1,7 +1,8 @@
 import { Globe2, ShieldQuestion } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { Player } from "@/domain/types";
+import { formatOf } from "@/domain/config/formats";
+import type { SeasonPlayer } from "@/domain/types";
 import { cn } from "@/lib/utils";
 
 /** Neutral initials avatar — no player photos are shipped without usage rights. */
@@ -27,8 +28,10 @@ export function PlayerAvatar({ name, className }: { name: string; className?: st
   );
 }
 
-/** `compact` hides the label on phones (the icon and its accessible name stay). */
-export function OverseasBadge({ player, compact = false }: { player: Player; compact?: boolean }) {
+/** Shown only in formats with an overseas limit. `compact` hides the label on phones (the icon and its accessible name stay). */
+export function OverseasBadge({ sp, compact = false }: { sp: SeasonPlayer; compact?: boolean }) {
+  const { player } = sp;
+  if (formatOf(sp).maxOverseas === null) return null;
   const label = compact ? "max-sm:sr-only" : undefined;
   if (player.overseas === "overseas") {
     return (

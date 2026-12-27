@@ -1,10 +1,11 @@
 /**
  * Versus snake draft. Two to six teams ("sides") share one device and take turns; each
- * turn is one ROLL (franchise + season) resolved by the side on the clock. Turn order
+ * turn is one ROLL (franchise + season, or a country) resolved by the side on the clock. Turn order
  * snakes: A, B, C, C, B, A, A, … Each side fills its own eleven positions under the normal
  * draft rules, including its own rerolls, and a player drafted by any side (any season) is
  * off the board for everyone. When every side is done, the highest team rating wins.
  */
+import type { Format } from "../config/formats";
 import { POSITIONS, VERSUS } from "../config/game-config";
 import {
   applyRoll,
@@ -21,7 +22,7 @@ import {
 } from "../draft/draft";
 import { rateSeasonPlayer, teamStrength, type TeamStrength } from "../rating/rating";
 import { hashSeed } from "../rng";
-import type { Franchise, SeasonPlayer, TeamSeason } from "../types";
+import { recordLabel, type Franchise, type SeasonPlayer, type TeamSeason } from "../types";
 
 /** Index into `DuelSession.sides`, in first-round pick order. */
 export type SideIndex = number;
@@ -42,6 +43,8 @@ export type DuelStatus = "in-progress" | "finished" | "abandoned";
 
 export interface DuelSession {
   id: string;
+  /** Missing on matches saved before formats existed (all IPL). */
+  format?: Format;
   seed: number;
   createdAt: string;
   updatedAt: string;
@@ -86,6 +89,7 @@ function uniqueNames(raw: string[]): string[] {
 }
 
 export interface DuelOptions {
+  format?: Format;
   hideRatings?: boolean;
 }
 
@@ -93,15 +97,17 @@ export interface DuelOptions {
 export function createDuel(id: string, seed: number, names: string[], now: string, options: DuelOptions = {}): DuelSession {
   if (names.length < VERSUS.minTeams || names.length > VERSUS.maxTeams)
     throw new DuelRuleError(`A versus draft needs ${VERSUS.minTeams} to ${VERSUS.maxTeams} teams.`);
+  const format = options.format ?? "ipl";
   return {
     id,
+    format,
     seed,
     createdAt: now,
     updatedAt: now,
     status: "in-progress",
     sides: uniqueNames(names).map((name, i) => ({
       name,
-      draft: createDraft(`${id}:${"abcdef"[i]}`, hashSeed(seed, "duel-side", i), now),
+      draft: createDraft(`${id}:${"abcdef"[i]}`, hashSeed(seed, "duel-side", i), now, { format }),
     })),
     hideRatings: options.hideRatings ?? false,
     slot: 0,
@@ -123,7 +129,7 @@ export function blockedFor(duel: DuelSession, side: SideIndex): BlockedPlayers {
       .flatMap((holder) =>
         holder.draft.selections.map((s): [string, string] => {
           const pos = POSITIONS.find((p) => p.id === s.positionId)?.label ?? s.positionId;
-          return [s.player.player.id, `Drafted by ${holder.name} (${pos}, ${s.player.season.teamName} ${s.player.season.season}).`];
+          return [s.player.player.id, `Drafted by ${holder.name} (${pos}, ${recordLabel(s.player.season)}).`];
         }),
       ),
   );

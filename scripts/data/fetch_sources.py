@@ -3,7 +3,7 @@
 Sources
 -------
 * Cricsheet IPL ball-by-ball JSON            (ODC-BY 1.0)  https://cricsheet.org
-* Cricsheet men's Test/ODI/T20I JSON         (ODC-BY 1.0)  used only to derive nationality
+* Cricsheet men's Test/ODI/T20I JSON         (ODC-BY 1.0)  international modes, and nationality for the IPL
 * Cricsheet people register (people.csv)     (ODC-BY 1.0)  maps Cricsheet ids to Cricinfo ids
 * Wikidata cricketer properties              (CC0 1.0)     full names, bowling style, playing position
 
@@ -15,14 +15,19 @@ Raw files are written to their own directory and are git-ignored.
 from __future__ import annotations
 
 import argparse
+import collections
 import csv
 import io
 import json
 import pathlib
+import sys
+import time
 import urllib.parse
 import urllib.request
 import zipfile
-import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from countries import FORMATS, countries_for  # noqa: E402
 
 USER_AGENT = "draft-xi-data-import/0.1 (open-source cricket strategy game)"
 
@@ -70,8 +75,12 @@ def main() -> None:
             download(url, raw / rel)
 
     print("Querying Wikidata for IPL players")
-    ids = ipl_cricinfo_ids(raw)
-    out = raw / "wikidata" / "cricketers.csv"
+    query_wikidata(cricinfo_ids(raw, ipl_player_ids(raw)), raw / "wikidata" / "cricketers.csv")
+    print("Querying Wikidata for international players")
+    query_wikidata(cricinfo_ids(raw, international_player_ids(raw)), raw / "wikidata" / "international.csv")
+
+
+def query_wikidata(ids: list[str], out: pathlib.Path) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     rows: list[list[str]] = []
     for i in range(0, len(ids), WIKIDATA_BATCH):
@@ -103,9 +112,9 @@ def main() -> None:
     print(f"  {out} ({len(rows)} rows for {len(ids)} Cricinfo ids)")
 
 
-def ipl_cricinfo_ids(raw: pathlib.Path) -> list[str]:
-    """Cricinfo ids of every person who appeared in an IPL playing list."""
-    registry_ids: set[str] = set()
+def ipl_player_ids(raw: pathlib.Path) -> set[str]:
+    """Cricsheet ids of every person who appeared in an IPL playing list."""
+    found: set[str] = set()
     with zipfile.ZipFile(raw / "ipl" / "ipl_json.zip") as z:
         for name in z.namelist():
             if not name.endswith(".json"):
@@ -113,7 +122,30 @@ def ipl_cricinfo_ids(raw: pathlib.Path) -> list[str]:
             info = json.loads(z.read(name))["info"]
             people = info["registry"]["people"]
             for players in info["players"].values():
-                registry_ids.update(people[p] for p in players)
+                found.update(people[p] for p in players)
+    return found
+
+
+def international_player_ids(raw: pathlib.Path) -> set[str]:
+    """Cricsheet ids of everyone with enough caps to be in an international pool."""
+    found: set[str] = set()
+    for fmt, cfg in FORMATS.items():
+        countries = countries_for(fmt)
+        caps: collections.Counter = collections.Counter()
+        with zipfile.ZipFile(raw / "intl" / cfg["zip"]) as z:
+            for name in z.namelist():
+                if not name.endswith(".json"):
+                    continue
+                info = json.loads(z.read(name))["info"]
+                people = info["registry"]["people"]
+                for team, players in info["players"].items():
+                    if team in countries:
+                        caps.update((team, people[p]) for p in players)
+        found.update(pid for (_, pid), n in caps.items() if n >= cfg["min_matches"])
+    return found
+
+
+def cricinfo_ids(raw: pathlib.Path, registry_ids: set[str]) -> list[str]:
     ids: set[str] = set()
     with open(raw / "people.csv", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
@@ -122,6 +154,7 @@ def ipl_cricinfo_ids(raw: pathlib.Path) -> list[str]:
                     if row.get(key):
                         ids.add(row[key])
     return sorted(ids)
+
 
 if __name__ == "__main__":
     main()

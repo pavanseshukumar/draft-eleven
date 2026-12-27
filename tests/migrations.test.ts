@@ -158,6 +158,36 @@ describe("Supabase migrations (PGlite)", () => {
     await expect(add(25)).rejects.toThrow(/25 rolls/);
   });
 
+  it("limits an international XI to three players from one country, and keeps formats apart", async () => {
+    const odi = loadIndex("odi");
+    const pool = odi.playerPool("odi-aus", 0)!.slice(0, 4);
+    await db.exec("insert into seasons values (0)");
+    for (const id of ["odi-aus", "t20-aus"]) {
+      await db.query("insert into teams values ($1,'AUS','#000','#fff')", [id]);
+      await db.query("insert into team_seasons values ($1,0,'Australia',1,1,0,0)", [id]);
+    }
+    for (const { player: p, season } of pool) {
+      await db.query("insert into players (id, name, overseas_status) values ($1,$2,$3) on conflict do nothing", [p.id, p.name, p.overseas]);
+      for (const id of ["odi-aus", "t20-aus"]) await db.query("insert into player_seasons values ($1,$2,0,$3)", [p.id, id, season.matches]);
+    }
+    const id = "00000000-0000-0000-0000-0000000000d4";
+    await db.exec(`insert into draft_sessions (id, profile_id, seed, status, created_at, updated_at, format, name)
+      values ('${id}', '${USER}', 4, 'in-progress', now(), now(), 'odi', 'Thunder');`);
+    const add = async (i: number, team: string, position: string) => {
+      await db.query(
+        "insert into draft_rolls (draft_id, roll_index, team_id, season, team_name, rolled_at, resolution, skip_reason) values ($1,$2,$3,0,'Australia',now(),'skipped','t')",
+        [id, i, team],
+      );
+      await db.query("insert into draft_selections values ($1,$2,$3,$4,0,$5,now(),'{}')", [id, position, pool[i].player.id, team, i]);
+    };
+    await add(0, "odi-aus", "opener-1");
+    await add(1, "odi-aus", "opener-2");
+    await expect(add(2, "t20-aus", "top-order")).rejects.toThrow(/does not belong to a odi draft/);
+    await db.query("delete from draft_rolls where draft_id=$1 and roll_index=2", [id]);
+    await add(2, "odi-aus", "top-order");
+    await expect(add(3, "odi-aus", "finisher")).rejects.toThrow(/three players from one country/);
+  });
+
   it("forbids replacing or removing a selection", async () => {
     await expect(db.query("delete from draft_selections where draft_id=$1 and position_id='top-order'", [DRAFT])).rejects.toThrow(/cannot be replaced/);
   });

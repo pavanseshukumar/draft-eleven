@@ -1,3 +1,4 @@
+import { formatOf, type Format } from "../config/formats";
 import { RULES } from "../config/game-config";
 import { roleProfile } from "../eligibility/eligibility";
 import type { SeasonContext, SeasonPlayer } from "../types";
@@ -8,7 +9,7 @@ import { displayRating } from "./display";
  *
  * Every index is a ratio to the league average of the same season, so players
  * from 2009 (≈7.5 runs per over) and 2025 (≈9.6) are comparable. Small samples
- * are shrunk towards the player's IPL career, and the career is shrunk towards
+ * are shrunk towards the player's career, and the career is shrunk towards
  * a below-average prior — a player with little evidence is never assumed good.
  *
  *   srIdx    = player strike rate / league strike rate           (1.0 = league average)
@@ -16,6 +17,7 @@ import { displayRating } from "./display";
  *   runIdx   = runs conceded per ball / league economy per ball  (< 1.0 is good)
  *   wktIdx   = wickets per ball / league wickets per ball         (> 1.0 is good)
  *
+ * The IPL and T20 weights (other formats: RATING_MODELS):
  *   batting rating = 50 + 60·ln(srIdx) + 22·ln(avgIdx)            clamped to 1–99
  *   bowling rating = 50 − 70·ln(runIdx) + 25·ln(wktIdx)           clamped to 1–99
  */
@@ -34,6 +36,46 @@ export const RATING_MODEL = {
   /** Batting and bowling score of the stand-in that holds each open position of an unfinished XI. */
   openPositionScore: 30,
 } as const;
+
+type RatingModel = Omit<
+  { [K in keyof typeof RATING_MODEL]: number },
+  "battingWeights" | "bowlingWeights"
+> & { battingWeights: { sr: number; avg: number }; bowlingWeights: { econ: number; wkt: number } };
+
+/**
+ * What wins matches differs by format: scoring fast matters most in T20s, scoring many in
+ * Tests, and ODIs sit in between. International records are whole careers, so a short one
+ * has to last much longer than an IPL season before it is trusted.
+ */
+export const RATING_MODELS: Record<Format, RatingModel> = {
+  ipl: RATING_MODEL,
+  t20: {
+    ...RATING_MODEL,
+    srPriorBalls: 200,
+    avgPriorDismissals: 14,
+    bowlPriorBalls: 300,
+  },
+  odi: {
+    ...RATING_MODEL,
+    srPriorBalls: 500,
+    avgPriorDismissals: 25,
+    bowlPriorBalls: 1000,
+    minBallsToRateBowling: 60,
+    battingWeights: { sr: 40, avg: 36 },
+    bowlingWeights: { econ: 60, wkt: 36 },
+  },
+  test: {
+    ...RATING_MODEL,
+    srPriorBalls: 1000,
+    avgPriorDismissals: 30,
+    bowlPriorBalls: 3000,
+    minBallsToRateBowling: 120,
+    battingWeights: { sr: 10, avg: 44 },
+    bowlingWeights: { econ: 50, wkt: 50 },
+  },
+};
+
+const modelFor = (sp: SeasonPlayer) => RATING_MODELS[formatOf(sp).id];
 
 export interface BattingIndex {
   srIdx: number;
@@ -62,7 +104,7 @@ const shrink = (value: number, weight: number, prior: number, priorWeight: numbe
   (value * weight + prior * priorWeight) / (weight + priorWeight);
 
 export function battingIndex(sp: SeasonPlayer): BattingIndex {
-  const M = RATING_MODEL;
+  const M = modelFor(sp);
   const { season, player, context: ctx, careerContext: cctx } = sp;
   const c = player.career.bat;
   const s = season.bat;
@@ -91,7 +133,7 @@ function econPerBall(ctx: SeasonContext) {
 }
 
 export function bowlingIndex(sp: SeasonPlayer): BowlingIndex {
-  const M = RATING_MODEL;
+  const M = modelFor(sp);
   const { season, player, context: ctx, careerContext: cctx } = sp;
   const c = player.career.bowl;
   const s = season.bowl;
@@ -112,23 +154,22 @@ export function bowlingIndex(sp: SeasonPlayer): BowlingIndex {
   return { runIdx, wktIdx, phaseShare };
 }
 
-export function battingRating(b: BattingIndex): number {
-  const W = RATING_MODEL.battingWeights;
+export function battingRating(b: BattingIndex, W: RatingModel["battingWeights"] = RATING_MODEL.battingWeights): number {
   return Math.round(clamp(50 + W.sr * Math.log(b.srIdx) + W.avg * Math.log(b.avgIdx), 1, 99));
 }
 
-export function bowlingRatingOf(b: BowlingIndex): number {
-  const W = RATING_MODEL.bowlingWeights;
+export function bowlingRatingOf(b: BowlingIndex, W: RatingModel["bowlingWeights"] = RATING_MODEL.bowlingWeights): number {
   return Math.round(clamp(50 - W.econ * Math.log(b.runIdx) + W.wkt * Math.log(b.wktIdx), 1, 99));
 }
 
 export function rateSeasonPlayer(sp: SeasonPlayer): PlayerRating {
   const bat = battingIndex(sp);
   const bowl = bowlingIndex(sp);
-  const batting = battingRating(bat);
-  const rated = sp.season.bowl.balls >= RATING_MODEL.minBallsToRateBowling ||
-    sp.player.career.bowl.balls >= RATING_MODEL.minBallsToRateBowling * 3;
-  const bowling = rated ? bowlingRatingOf(bowl) : null;
+  const M = modelFor(sp);
+  const batting = battingRating(bat, M.battingWeights);
+  const rated = sp.season.bowl.balls >= M.minBallsToRateBowling ||
+    sp.player.career.bowl.balls >= M.minBallsToRateBowling * 3;
+  const bowling = rated ? bowlingRatingOf(bowl, M.bowlingWeights) : null;
   const role = roleProfile(sp).primaryRole;
 
   let overall: number;
@@ -137,7 +178,7 @@ export function rateSeasonPlayer(sp: SeasonPlayer): PlayerRating {
     const hi = Math.max(batting, bowling ?? 0);
     const lo = Math.min(batting, bowling ?? 0);
     overall = 0.65 * hi + 0.35 * lo + 6;
-  } else if (role === "Wicketkeeper-Batter") overall = batting + RATING_MODEL.keeperBonus;
+  } else if (role === "Wicketkeeper-Batter") overall = batting + M.keeperBonus;
   else overall = batting;
   return { batting, bowling, overall: Math.round(clamp(overall, 1, 99)), bat, bowl };
 }

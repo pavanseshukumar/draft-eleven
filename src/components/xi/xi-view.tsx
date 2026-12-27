@@ -2,7 +2,6 @@
 
 import { Dices, Shield } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useGame } from "@/components/game/game-provider";
 import { PlayerDetailSheet } from "@/components/player/player-detail-sheet";
@@ -10,20 +9,20 @@ import { PageSkeleton } from "@/components/shared/loading";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/stat";
 import { Button } from "@/components/ui/button";
+import { formatOf } from "@/domain/config/formats";
 import { POSITIONS } from "@/domain/config/game-config";
 import type { DraftSelection } from "@/domain/draft/draft";
 import { roleProfile } from "@/domain/eligibility/eligibility";
 import { displayRating } from "@/domain/rating/display";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { validateTeam } from "@/domain/team/validation";
-import { displayName, type SeasonPlayer } from "@/domain/types";
+import { displayName, recordLabel, type SeasonPlayer } from "@/domain/types";
 import { num } from "@/lib/format";
 import { Ground } from "./ground";
 import { TeamRatingCard, TeamSummary } from "./team-summary";
 
 export function XIView() {
   const game = useGame();
-  const router = useRouter();
   const [detail, setDetail] = useState<SeasonPlayer | null>(null);
 
   if (!game.ready) return <PageSkeleton />;
@@ -49,22 +48,21 @@ export function XIView() {
 
   const selections = draft.selections;
   const complete = draft.status === "complete" && validateTeam(selections).valid;
-  const startNew = async () => {
-    await game.startDraft();
-    router.push("/draft");
-  };
+  const format = formatOf(draft);
   const ordered = POSITIONS.map((p) => selections.find((s) => s.positionId === p.id)).filter(Boolean) as DraftSelection[];
 
   return (
     <>
       <PageHeader
-        eyebrow="My XI"
-        title="Your Playing XI"
+        eyebrow={`My XI · ${format.label}`}
+        title={draft.name ?? "Your Playing XI"}
         description="Every position is locked once filled. Your final team rating is set when all eleven positions are filled."
         actions={
           complete ? (
-            <Button onClick={startNew}>
-              <Dices /> Start new draft
+            <Button asChild>
+              <Link href="/draft/new">
+                <Dices /> Start new draft
+              </Link>
             </Button>
           ) : (
             <Button asChild variant="outline">
@@ -83,7 +81,9 @@ export function XIView() {
 
           {ordered.length > 0 && (
             <section aria-labelledby="squad-h" className="surface overflow-hidden">
-              <h2 id="squad-h" className="border-b border-border px-4 py-3 font-heading text-sm font-bold">Season statistics</h2>
+              <h2 id="squad-h" className="border-b border-border px-4 py-3 font-heading text-sm font-bold">
+                {format.hasSeasons ? "Season" : "Career"} statistics
+              </h2>
               <div className="overflow-x-auto">
                 <table className="tnum w-full text-sm">
                   <thead>
@@ -109,7 +109,7 @@ export function XIView() {
                               {displayName(sp.player)}
                             </button>
                             <div className="text-xs text-muted-foreground">
-                              {sp.season.teamName} {sp.season.season} · {roleProfile(sp).primaryRole}
+                              {recordLabel(sp.season)} · {roleProfile(sp).primaryRole}
                             </div>
                           </th>
                           <td className="px-2 text-xs">{POSITIONS.find((p) => p.id === s.positionId)?.label}</td>
@@ -130,7 +130,7 @@ export function XIView() {
           )}
         </div>
         <aside aria-label="Team summary">
-          <TeamSummary selections={selections} complete={complete} />
+          <TeamSummary selections={selections} complete={complete} format={format} />
         </aside>
       </div>
 
