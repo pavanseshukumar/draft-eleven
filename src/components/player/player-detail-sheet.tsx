@@ -95,6 +95,13 @@ function Detail({ sp, filled, hideRatings }: { sp: SeasonPlayer; filled: Set<str
         <section aria-labelledby="bowl-h">
           <h3 id="bowl-h" className="eyebrow mb-2">Bowling & fielding</h3>
           <BowlingTable rows={rows} />
+          {sp.season.recorded && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Career totals are from Wikipedia. {sp.season.recorded.matches} of the {sp.season.matches} matches have ball-by-ball
+              records, which supply {sp.season.bat.sr === null ? "the batting positions" : "the batting positions, strike rate, fours and sixes"}.
+              A dash means there is no figure for the whole career.
+            </p>
+          )}
         </section>
 
         <section aria-labelledby="elig-h">
@@ -132,7 +139,23 @@ function Detail({ sp, filled, hideRatings }: { sp: SeasonPlayer; filled: Set<str
           <h3 id="prov-h" className="eyebrow mb-2">Data provenance</h3>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
             <dt className="text-muted-foreground">Team & statistics</dt>
-            <dd>Cricsheet ball-by-ball data (ODC-BY)</dd>
+            <dd>
+              {sp.season.wikipedia && (
+                <>
+                  Career totals:{" "}
+                  <a
+                    className="text-gold underline-offset-4 hover:underline"
+                    href={`https://en.wikipedia.org/w/index.php?title=${encodeURIComponent(sp.season.wikipedia.title)}&oldid=${sp.season.wikipedia.revision}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {sp.season.wikipedia.title}, Wikipedia
+                  </a>{" "}
+                  (CC BY-SA 4.0). The rest:{" "}
+                </>
+              )}
+              Cricsheet ball-by-ball data (ODC-BY)
+            </dd>
             <dt className="text-muted-foreground">Nationality</dt>
             <dd>{sourceText(p.nationalitySource, p.nationalityVerified)}</dd>
             <dt className="text-muted-foreground">Bowling type</dt>

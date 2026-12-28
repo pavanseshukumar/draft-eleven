@@ -48,8 +48,8 @@ export function indexDataset(dataset: Dataset): DatasetIndex {
       // League norms of the years they played, weighted by how much they played in each.
       const years = Object.entries(ps.years!);
       const context = meanContext(years.map(([y]) => ctx[y]), years.map(([, n]) => n));
-      const { matches, bat, bowl, fld } = ps;
-      return { key, format, player: { ...player, career: { matches, bat, bowl, fld } }, season: ps, context, careerContext: context };
+      const { matches, bat, bowl, fld, recorded } = ps;
+      return { key, format, player: { ...player, career: { matches, bat, bowl, fld, recorded } }, season: ps, context, careerContext: context };
     }
     return {
       key,

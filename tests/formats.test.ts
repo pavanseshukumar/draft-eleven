@@ -16,7 +16,7 @@ import { eligibilityMatrix, eligiblePositionIds } from "@/domain/eligibility/eli
 import { rateSeasonPlayer, ratingImpact } from "@/domain/rating/rating";
 import { createRng } from "@/domain/rng";
 import { validateTeam } from "@/domain/team/validation";
-import { CAREER_SEASON, recordLabel, rollLabel, type SeasonPlayer } from "@/domain/types";
+import { CAREER_SEASON, recordedPart, recordLabel, rollLabel, type SeasonPlayer } from "@/domain/types";
 import { findSeasonPlayer, loadIndex, NOW } from "./helpers";
 
 const INTERNATIONAL = ["odi", "test", "t20"] as const;
@@ -164,7 +164,7 @@ describe("country limit", () => {
 
 describe("international records", () => {
   it("counts each Test innings separately", () => {
-    const { matches, bat, bowl } = find("test", "JM Anderson", "eng").season;
+    const { matches, bat, bowl } = recordedPart(find("test", "JM Anderson", "eng").season);
     expect(matches).toBeGreaterThan(150);
     expect(bowl.inns).toBeGreaterThan(matches * 1.5);
     expect(bowl.wkts).toBeGreaterThan(600);

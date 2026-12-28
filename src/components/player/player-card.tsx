@@ -39,7 +39,7 @@ export function PlayerCard({
   const name = displayName(sp.player);
   const target = entry.openEligible.length === 1 ? entry.openEligible[0].label : null;
   const summary = [
-    s.bat.balls ? `${num(s.bat.runs)} runs · SR ${num(s.bat.sr, 1)}` : null,
+    s.bat.hs !== null ? `${num(s.bat.runs)} runs · ${s.bat.sr === null ? `avg ${num(s.bat.avg, 1)}` : `SR ${num(s.bat.sr, 1)}`}` : null,
     s.bowl.balls ? `${s.bowl.wkts} wkts · econ ${num(s.bowl.econ, 2)}` : null,
   ]
     .filter(Boolean)

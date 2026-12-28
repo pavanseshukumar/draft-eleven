@@ -3,6 +3,8 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import { indexDataset, type DatasetIndex } from "@/data/dataset-index";
+import { buildCardSet } from "@/data/stat-cards";
+import type { CardSet } from "@/domain/cards/cards";
 import { FORMAT_IDS, type Format } from "@/domain/config/formats";
 import type { Dataset, RollOptions } from "@/domain/types";
 
@@ -41,4 +43,16 @@ export function rollOptions(): Partial<Record<Format, RollOptions>> {
       return [f, { franchises, teamSeasons }];
     }),
   );
+}
+
+const cardSets = new Map<Format, CardSet>();
+
+/** Career cards for the versus games. */
+export function getCardSet(format: Format): CardSet {
+  let set = cardSets.get(format);
+  if (!set) {
+    set = buildCardSet(getDataset(format).dataset);
+    cardSets.set(format, set);
+  }
+  return set;
 }

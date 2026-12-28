@@ -1,7 +1,7 @@
 import { formatOf, type Format } from "../config/formats";
 import { RULES } from "../config/game-config";
 import { roleProfile } from "../eligibility/eligibility";
-import type { SeasonContext, SeasonPlayer } from "../types";
+import { recordedPart, type BattingLine, type SeasonContext, type SeasonPlayer, type StatLine } from "../types";
 import { displayRating } from "./display";
 
 /**
@@ -103,11 +103,15 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 const shrink = (value: number, weight: number, prior: number, priorWeight: number) =>
   (value * weight + prior * priorWeight) / (weight + priorWeight);
 
+const dismissals = (b: BattingLine) => b.outs ?? (b.inns ?? 0) - (b.no ?? 0);
+
 export function battingIndex(sp: SeasonPlayer): BattingIndex {
   const M = modelFor(sp);
   const { season, player, context: ctx, careerContext: cctx } = sp;
-  const c = player.career.bat;
-  const s = season.bat;
+  // Averages use career totals. Scoring rates need balls faced, so they use the ball-by-ball part of the career.
+  const [careerBat, seasonBat] = [player.career.bat, season.bat];
+  const c = recordedPart(player.career).bat;
+  const s = recordedPart(season).bat;
 
   const careerSr = c.balls ? c.runs / c.balls / (cctx.batStrikeRate / 100) : M.unknownBatterSrIdx;
   const careerSrIdx = shrink(careerSr, c.balls, M.unknownBatterSrIdx, M.srPriorBalls);
@@ -115,8 +119,8 @@ export function battingIndex(sp: SeasonPlayer): BattingIndex {
   const srIdx = shrink(seasonSr, s.balls, careerSrIdx, M.srPriorBalls);
 
   const K = M.avgPriorDismissals;
-  const careerAvgIdx = (c.runs / cctx.batAverage + K * M.unknownBatterAvgIdx) / (c.inns - c.no + K);
-  const avgIdx = (s.runs / ctx.batAverage + K * careerAvgIdx) / (s.inns - s.no + K);
+  const careerAvgIdx = (careerBat.runs / cctx.batAverage + K * M.unknownBatterAvgIdx) / (dismissals(careerBat) + K);
+  const avgIdx = (seasonBat.runs / ctx.batAverage + K * careerAvgIdx) / (dismissals(seasonBat) + K);
 
   const careerFour = c.balls ? c.fours / c.balls / cctx.fourPerBall : 0.8;
   const careerSix = c.balls ? c.sixes / c.balls / cctx.sixPerBall : 0.6;
@@ -135,8 +139,11 @@ function econPerBall(ctx: SeasonContext) {
 export function bowlingIndex(sp: SeasonPlayer): BowlingIndex {
   const M = modelFor(sp);
   const { season, player, context: ctx, careerContext: cctx } = sp;
-  const c = player.career.bowl;
-  const s = season.bowl;
+  // Runs conceded are unknown for a wicketless career total: fall back to the ball-by-ball part.
+  const known = (line: StatLine) => (line.bowl.runs === null ? recordedPart(line).bowl : { ...line.bowl, runs: line.bowl.runs });
+  const c = known(player.career);
+  const s = known(season);
+  const phase = recordedPart(player.career).bowl.phase;
   const K = M.bowlPriorBalls;
 
   const careerRun = c.balls ? c.runs / c.balls / econPerBall(cctx) : M.unknownBowlerRunIdx;
@@ -147,9 +154,9 @@ export function bowlingIndex(sp: SeasonPlayer): BowlingIndex {
   const careerWktIdx = shrink(careerWkt, c.balls, M.unknownBowlerWktIdx, K);
   const wktIdx = shrink(s.balls ? (s.wkts * ctx.bowlStrikeRate) / s.balls : careerWktIdx, s.balls, careerWktIdx, K);
 
-  const total = c.phase.pp[1] + c.phase.mid[1] + c.phase.death[1];
+  const total = phase.pp[1] + phase.mid[1] + phase.death[1];
   const phaseShare = total
-    ? { pp: c.phase.pp[1] / total, mid: c.phase.mid[1] / total, death: c.phase.death[1] / total }
+    ? { pp: phase.pp[1] / total, mid: phase.mid[1] / total, death: phase.death[1] / total }
     : { pp: 0.3, mid: 0.45, death: 0.25 };
   return { runIdx, wktIdx, phaseShare };
 }

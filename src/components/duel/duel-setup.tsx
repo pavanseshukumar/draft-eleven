@@ -8,7 +8,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { FormatPicker } from "@/components/draft/format-picker";
 import { FORMATS, type Format } from "@/domain/config/formats";
 import { POSITIONS, RULES, VERSUS } from "@/domain/config/game-config";
-import { MAX_NAME_LENGTH, sideForSlot } from "@/domain/duel/duel";
+import { sideForSlot } from "@/domain/duel/duel";
+import { MAX_NAME_LENGTH } from "@/domain/names";
 import { cn } from "@/lib/utils";
 import { sideTone } from "./side-tone";
 

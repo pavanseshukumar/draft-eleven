@@ -55,7 +55,7 @@ export function Dashboard({ datasetLine }: { datasetLine: string }) {
               </Button>
             )}
             <Button asChild size="lg" variant="outline" className="h-12 px-4 sm:px-6">
-              <Link href="/duel"><Swords /> Play versus</Link>
+              <Link href="/versus"><Swords /> Play versus</Link>
             </Button>
           </div>
         </motion.div>

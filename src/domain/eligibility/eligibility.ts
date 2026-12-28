@@ -5,13 +5,14 @@ import {
   type PositionDef,
   type PositionRequirement,
 } from "../config/game-config";
-import type { BattingStats, BowlingStats, SeasonPlayer } from "../types";
+import { recordedPart, type BattingStats, type BowlingLine, type SeasonPlayer } from "../types";
 
 /**
  * Role profile computed from historical data. Season data is used when the
  * sample is large enough, otherwise the player's career is used (international
  * records are always whole careers). Thresholds depend on the format. Every
- * number here is traceable to Cricsheet-derived statistics.
+ * number here is traceable to source statistics: batting roles to ball-by-ball records, and
+ * overs per match to career totals.
  */
 export interface RoleProfile {
   battedInSeason: boolean;
@@ -54,10 +55,11 @@ function averagePosition(pos: number[]): number | null {
 export function roleProfile(sp: SeasonPlayer): RoleProfile {
   const { season, player } = sp;
   const ELIGIBILITY = formatOf(sp).eligibility;
-  const useSeasonBat = season.bat.inns >= ELIGIBILITY.minSeasonInningsForSample;
-  const bat: BattingStats = useSeasonBat ? season.bat : player.career.bat;
+  const [seasonBat, careerBat] = [recordedPart(season).bat, recordedPart(player.career).bat];
+  const useSeasonBat = seasonBat.inns >= ELIGIBILITY.minSeasonInningsForSample;
+  const bat: BattingStats = useSeasonBat ? seasonBat : careerBat;
   const useSeasonBowl = season.bowl.balls >= ELIGIBILITY.minSeasonBallsForBowlingSample;
-  const bowl: BowlingStats = useSeasonBowl ? season.bowl : player.career.bowl;
+  const bowl: BowlingLine = useSeasonBowl ? season.bowl : player.career.bowl;
   const bowlMatches = useSeasonBowl ? season.matches : player.career.matches;
 
   const ballsPerMatch = bowlMatches ? bowl.balls / bowlMatches : 0;
@@ -68,7 +70,7 @@ export function roleProfile(sp: SeasonPlayer): RoleProfile {
   const topSevenShare = share(bat.pos, 1, 7);
 
   const profile: RoleProfile = {
-    battedInSeason: season.bat.inns > 0,
+    battedInSeason: seasonBat.inns > 0,
     bowledInSeason,
     battingSample: useSeasonBat ? "season" : "career",
     bowlingSample: useSeasonBowl ? "season" : "career",
@@ -102,7 +104,7 @@ function primaryRoleOf(sp: SeasonPlayer, p: RoleProfile): PrimaryRole {
   if (p.ballsPerMatch >= ELIGIBILITY.allRounderBallsPerMatch && batsSeriously) return "All-rounder";
   if (p.ballsPerMatch >= ELIGIBILITY.bowlerBallsPerMatch) return "Bowler";
   // Season-level bowlers who did not bat at all are still bowlers.
-  if (sp.season.bat.inns === 0 && sp.season.bowl.balls > 0) return "Bowler";
+  if (!p.battedInSeason && sp.season.bowl.balls > 0) return "Bowler";
   return "Batter";
 }
 
