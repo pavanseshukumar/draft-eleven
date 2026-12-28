@@ -1,4 +1,7 @@
+"use client";
+
 import { Circle, Plus, X } from "lucide-react";
+import { SideTint } from "@/components/ui/side-colors";
 import type { Criterion } from "@/domain/noughts/criteria";
 import { canPlay, cellCriteria, winningLine, type NoughtsSession } from "@/domain/noughts/noughts";
 import { cn } from "@/lib/utils";
@@ -36,10 +39,9 @@ export function Grid({ match, onPick }: { match: NoughtsSession; onPick?: (cell:
             const open = onPick !== undefined && canPlay(match, cell);
             const [a, b] = cellCriteria(match, cell).map((k) => k.label);
             return (
+              <SideTint key={cell} side={claim?.side}>
               <button
-                key={cell}
                 type="button"
-                data-side={claim?.side}
                 disabled={!open}
                 onClick={() => onPick?.(cell)}
                 aria-label={`${a} and ${b}: ${claim ? `${match.names[claim.side]}, ${claim.name}${open ? ", steal" : ""}` : "empty"}`}
@@ -59,6 +61,7 @@ export function Grid({ match, onPick }: { match: NoughtsSession; onPick?: (cell:
                   </>
                 )}
               </button>
+              </SideTint>
             );
           })}
         </div>

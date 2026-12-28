@@ -11,6 +11,7 @@ import type { Criterion } from "@/domain/noughts/criteria";
 export function AnswerSheet({
   criteria,
   side,
+  clock,
   stealFrom,
   players,
   used,
@@ -22,6 +23,8 @@ export function AnswerSheet({
 }: {
   criteria: [Criterion, Criterion];
   side: number;
+  /** Time left, in party mode. */
+  clock?: React.ReactNode;
   /** The other player's name when this is a steal. */
   stealFrom: string | null;
   players: CardPlayer[] | null;
@@ -39,6 +42,7 @@ export function AnswerSheet({
       open
       keyboard
       side={side}
+      clock={clock}
       onOpenChange={(open) => !open && onClose()}
       title={`${criteria[0].label} and ${criteria[1].label}`}
       description={stealFrom ? `Take this square from ${stealFrom}. Right or wrong, it uses your steal.` : "Name a player who fits both. A wrong answer ends your turn."}

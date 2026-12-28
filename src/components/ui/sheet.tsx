@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { X } from "lucide-react";
 import { AlertDialog, Dialog } from "radix-ui";
 import { Button } from "./button";
+import { useSideColor } from "./side-colors";
 
 const OVERLAY = "fixed inset-0 z-50 bg-ink/35 duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0";
 
@@ -15,6 +16,7 @@ export function Sheet({
   description,
   side = 0,
   keyboard = false,
+  clock,
   children,
 }: {
   open: boolean;
@@ -25,32 +27,41 @@ export function Sheet({
   side?: number;
   /** Has a text field: sits at the top on phones so the keyboard does not cover it. */
   keyboard?: boolean;
+  /** Time left in the turn, so an open sheet never hides it. */
+  clock?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const color = useSideColor(side);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay data-side={side} className={OVERLAY} />
+        <Dialog.Overlay data-side={color} className={OVERLAY} />
         <Dialog.Content
-          data-side={side}
+          data-side={color}
           {...(description ? {} : { "aria-describedby": undefined })}
           className={cn(
-            "fixed inset-x-0 z-50 mx-auto w-full max-w-xl overflow-y-auto overscroll-contain bg-white px-6 pt-6 text-ink duration-200 ease-out outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 sm:top-1/2 sm:bottom-auto sm:max-h-[85dvh] sm:-translate-y-1/2 sm:rounded-[28px]",
+            "fixed inset-x-0 z-50 mx-auto flex w-full max-w-xl flex-col overflow-hidden bg-white text-ink duration-200 ease-out outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 sm:top-1/2 sm:bottom-auto sm:max-h-[85dvh] sm:-translate-y-1/2 sm:rounded-[28px]",
             keyboard
-              ? "top-0 max-h-dvh rounded-b-[28px] pb-6 data-open:slide-in-from-top-6"
-              : "bottom-0 max-h-[90dvh] rounded-t-[28px] pb-[max(1.5rem,env(safe-area-inset-bottom))] data-open:slide-in-from-bottom-8 data-closed:slide-out-to-bottom-8",
+              ? "top-0 max-h-dvh rounded-b-[28px] data-open:slide-in-from-top-6"
+              : "bottom-0 max-h-[90dvh] rounded-t-[28px] data-open:slide-in-from-bottom-8 data-closed:slide-out-to-bottom-8",
           )}
         >
-          <div className="mb-5 flex items-start justify-between gap-4">
+          <div className="flex shrink-0 items-start justify-between gap-4 px-6 pt-6 pb-4">
             <div className="min-w-0 pt-1">
               <Dialog.Title className="text-xl">{title}</Dialog.Title>
               {description && <Dialog.Description className="mt-1 text-sm text-quiet">{description}</Dialog.Description>}
             </div>
-            <Dialog.Close asChild>
-              <Button variant="soft" size="icon" className="-mr-1" aria-label="Close"><X /></Button>
-            </Dialog.Close>
+            <div className="-mr-1 flex shrink-0 items-center gap-2">
+              {clock}
+              <Dialog.Close asChild>
+                <Button variant="soft" size="icon" aria-label="Close"><X /></Button>
+              </Dialog.Close>
+            </div>
           </div>
-          {children}
+          {/* Only this part scrolls, so the scrollbar stays inside the rounded corners. */}
+          <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1 [scrollbar-color:var(--line)_transparent] [scrollbar-width:thin]", keyboard ? "pb-6" : "pb-[max(1.5rem,env(safe-area-inset-bottom))]")}>
+            {children}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

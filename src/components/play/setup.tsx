@@ -2,11 +2,14 @@
 
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import { useId, useState } from "react";
-import { Bar, Screen } from "@/components/layout/screen";
+import { startTransition, useState } from "react";
+import { Screen } from "@/components/layout/screen";
+import { Ball } from "@/components/ui/ball";
 import { Button } from "@/components/ui/button";
 import { Choice, FormError, Input, Switch } from "@/components/ui/field";
 import { SideMark } from "@/components/ui/row";
+import { ColorPicker } from "@/components/ui/side-colors";
+import { COLORS, swapColor } from "@/domain/colors";
 import { FORMATS, type Format } from "@/domain/config/formats";
 import { PARTY, TRUMPS } from "@/domain/config/game-config";
 import { GAME_IDS, GAMES, playersLabel, type GameId, type MatchMode } from "@/domain/match/match";
@@ -18,6 +21,8 @@ export interface SetupValues {
   format: Format;
   /** Pass & Play only, in playing order. */
   names: string[];
+  /** Pass & Play only: each player's colour. One for every possible player. */
+  colors: number[];
   hideRatings: boolean;
   callsEach: number;
   /** Party only. */
@@ -44,9 +49,10 @@ export function Setup({
   onStart: (values: SetupValues) => Promise<void>;
 }) {
   const { name, pitch, minPlayers, maxPlayers } = GAMES[game];
-  const formId = useId();
   const [v, setV] = useState(initial);
   const [count, setCount] = useState(Math.max(minPlayers, Math.min(maxPlayers, initial.names.length)));
+  /** The player whose colour is being chosen. */
+  const [coloring, setColoring] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (change: Partial<SetupValues>) => setV((old) => ({ ...old, ...change }));
@@ -56,18 +62,10 @@ export function Setup({
     <Screen
       side={GAME_IDS.indexOf(game)}
       top={<Link href="/" className="-ml-2 flex min-h-11 items-center gap-1 rounded-lg pr-2 font-medium"><ChevronLeft className="size-6" aria-hidden="true" /> All games</Link>}
-      header={<><h1 className="text-3xl">{name}</h1><p className="mt-2 max-w-md text-lg">{pitch}</p></>}
-      bar={
-        <Bar className="p-3">
-          <Button type="submit" form={formId} variant="white" size="lg" className="w-full rounded-2xl sm:w-full" disabled={busy}>
-            {busy ? "One moment…" : party ? "Open a room" : "Start the match"}
-          </Button>
-        </Bar>
-      }
+      header={<><h1 className="text-2xl md:text-3xl">{name}</h1><p className="mt-1 max-w-prose">{pitch}</p></>}
     >
       <form
-        id={formId}
-        className="max-w-xl space-y-7 pt-4"
+        className="grid gap-4 pt-1 lg:grid-cols-2 lg:gap-x-12 lg:gap-y-7"
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
@@ -76,7 +74,9 @@ export function Setup({
             await onStart({ ...v, names: Array.from({ length: count }, (_, i) => v.names[i] ?? "") });
           } catch (err) {
             setError(err instanceof Error ? err.message : "The match didn't start. Try again.");
-            setBusy(false);
+          } finally {
+            // Also after success: this page is kept as it was left, for coming back to.
+            startTransition(() => setBusy(false));
           }
         }}
       >
@@ -105,7 +105,15 @@ export function Setup({
               <legend className="mb-2 text-sm font-medium">Names, in playing order</legend>
               {Array.from({ length: count }, (_, i) => (
                 <div key={i} className="flex items-center gap-3">
-                  <SideMark side={i} name={v.names[i]?.trim() || String(i + 1)} />
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-full"
+                    aria-expanded={coloring === i}
+                    aria-label={`Colour for ${v.names[i]?.trim() || `player ${i + 1}`}: ${COLORS[v.colors[i]]}`}
+                    onClick={() => setColoring(coloring === i ? null : i)}
+                  >
+                    <SideMark side={v.colors[i]} name={v.names[i]?.trim() || String(i + 1)} />
+                  </button>
                   <Input
                     value={v.names[i] ?? ""}
                     maxLength={MAX_NAME_LENGTH}
@@ -120,6 +128,23 @@ export function Setup({
                   />
                 </div>
               ))}
+              {coloring !== null && coloring < count ? (
+                <div className="animate-appear pt-2">
+                  <ColorPicker
+                    key={coloring}
+                    swaps
+                    label={`Colour for ${v.names[coloring]?.trim() || `Player ${coloring + 1}`}`}
+                    value={v.colors[coloring]}
+                    takenBy={(color) => {
+                      const i = v.colors.indexOf(color);
+                      return i < 0 || i >= count ? undefined : v.names[i]?.trim() || String(i + 1);
+                    }}
+                    onChange={(color) => set({ colors: swapColor(v.colors, coloring, color) })}
+                  />
+                </div>
+              ) : (
+                <p className="text-sm text-quiet">Tap a circle to change that player&apos;s colour.</p>
+              )}
             </fieldset>
           </div>
         )}
@@ -139,10 +164,16 @@ export function Setup({
           <Switch label="Hide ratings" hint="Go on what you know. Ratings appear at the end." checked={v.hideRatings} onChange={(hideRatings) => set({ hideRatings })} />
         )}
 
-        {error && <FormError>{error}</FormError>}
+        <div className="lg:col-span-2">
+          <Button type="submit" size="lg" disabled={busy}>
+            {busy && <Ball light className="size-6!" />}
+            {busy ? "One moment…" : party ? "Open a room" : "Start the match"}
+          </Button>
+          {error && <FormError>{error}</FormError>}
+        </div>
       </form>
 
-      <details className="group mt-6 max-w-xl border-t border-line pt-3">
+      <details className="group mt-4 border-t border-line pt-1">
         <summary className="flex min-h-11 items-center justify-between text-lg font-semibold">
           How to play <ChevronDown className="size-5 transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
         </summary>

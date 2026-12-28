@@ -5,8 +5,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Bar, Screen, Wordmark } from "@/components/layout/screen";
 import { secondsLabel } from "@/components/play/setup";
+import { Ball } from "@/components/ui/ball";
 import { Button } from "@/components/ui/button";
 import { ROW, RowText, SideMark } from "@/components/ui/row";
+import { ColorPicker } from "@/components/ui/side-colors";
 import { FORMATS } from "@/domain/config/formats";
 import { GAMES } from "@/domain/match/match";
 import { hostOf, type PartyRoom, type PartySeat } from "@/domain/party/party";
@@ -48,6 +50,7 @@ export function Lobby({
   onJoin,
   onStart,
   onLeave,
+  onColor,
 }: {
   room: PartyRoom;
   me: PartySeat | null;
@@ -56,6 +59,7 @@ export function Lobby({
   onJoin: () => void;
   onStart: () => void;
   onLeave: () => void;
+  onColor: (color: number) => void;
 }) {
   const { game, format, hideRatings, turnSeconds, callsEach } = room.settings;
   const { name, minPlayers, maxPlayers } = GAMES[game];
@@ -66,6 +70,7 @@ export function Lobby({
 
   return (
     <Screen
+      side={me?.color}
       top={
         <>
           <Wordmark />
@@ -87,6 +92,7 @@ export function Lobby({
         <Bar className="p-3">
           {isHost ? (
             <Button variant="white" size="lg" className="w-full rounded-2xl sm:w-full" disabled={busy || missing > 0} onClick={onStart}>
+              {busy && <Ball className="size-6!" />}
               {missing > 0 ? "Waiting for someone to join" : "Start the match"}
             </Button>
           ) : me ? (
@@ -94,17 +100,22 @@ export function Lobby({
           ) : full ? (
             <p className="flex h-14 items-center justify-center px-4 text-center font-medium">This room is full</p>
           ) : (
-            <Button variant="white" size="lg" className="w-full rounded-2xl sm:w-full" disabled={busy} onClick={onJoin}>Join this room</Button>
+            <Button variant="white" size="lg" className="w-full rounded-2xl sm:w-full" disabled={busy} onClick={onJoin}>{busy && <Ball className="size-6!" />}Join this room</Button>
           )}
         </Bar>
       }
     >
       {notice}
-      <h2 className="mt-4 mb-1 text-xl">Who&apos;s in <span className="font-normal text-quiet">{room.seats.length} of {maxPlayers}</span></h2>
+      {me && (
+        <div className="mb-4">
+          <ColorPicker label="Your colour" value={me.color} takenBy={(color) => room.seats.find((s) => s.color === color)?.name} onChange={onColor} />
+        </div>
+      )}
+      <h2 className="mt-1 mb-1 text-lg">Who&apos;s in <span className="font-normal text-quiet">{room.seats.length} of {maxPlayers}</span></h2>
       <ul aria-live="polite">
-        {room.seats.map((seat, i) => (
-          <li key={seat.id} className={cn(ROW, "animate-in duration-200 fade-in-0")}>
-            <SideMark side={i} name={seat.name} />
+        {room.seats.map((seat) => (
+          <li key={seat.id} className={cn(ROW, "min-h-15 py-1.5 animate-in duration-200 fade-in-0")}>
+            <SideMark side={seat.color} name={seat.name} />
             <RowText name={seat.name} note={[seat.id === me?.id && "You", seat.id === host?.id && "Host"].filter(Boolean).join(", ") || undefined} />
           </li>
         ))}

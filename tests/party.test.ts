@@ -11,6 +11,7 @@ import {
   partyRoll,
   replay,
   seatOnClock,
+  sideColors,
   turnDeadline,
   turnKey,
   type PartyAction,
@@ -47,6 +48,9 @@ function memoryLog() {
       }
       rooms.set(code, [...entries, JSON.stringify(entry)]);
       return true;
+    },
+    async remove(code) {
+      rooms.delete(code);
     },
     async record(results) {
       for (const [id, entry] of Object.entries(results)) (history[id] ??= []).push(entry);
@@ -117,6 +121,36 @@ describe("party codes and requests", () => {
   });
 });
 
+describe("two copies of the server", () => {
+  it("never acts on a room as it used to be", async () => {
+    const { log } = memoryLog();
+    let reads = 0;
+    let now = Date.parse("2026-01-01T00:00:00Z");
+    const counted: PartyLog = { ...log, read: (code) => (reads++, log.read(code)) };
+    const [one, two] = [createPartyServer(counted, () => now), createPartyServer(counted, () => now)];
+    const code = await one.open(SETTINGS, "u0", "Asha");
+    await two.act(code, "u1", { type: "join", name: "Ben" });
+    await one.act(code, "u0", { type: "start" });
+    const room = async () => replay(code, (await log.read(code))!, null);
+    const first = await room();
+    const id = seatOnClock(first)!.id;
+    // The second copy last saw the lobby, and the first copy has not seen this roll.
+    await two.act(code, id, { type: "roll", turn: turnKey(first)! });
+    await expect(one.act(code, id, { type: "roll", turn: turnKey(first)! })).rejects.toThrow(/moved on/);
+    await one.act(code, id, { type: "reroll", turn: turnKey(await room())! });
+    expect(rerollsRemaining(duelOf(await room()).sides[0].draft)).toBe(1);
+    // A timer reported to the copy that is behind still ends the turn.
+    now += 60_000;
+    await two.act(code, "u1", { type: "timeout", turn: turnKey(await room())! });
+    expect(duelOf(await room()).turns).toHaveLength(1);
+    // Asking the same copy twice costs no second look at the database.
+    const again = await room();
+    reads = 0;
+    await two.act(code, seatOnClock(again)!.id, { type: "roll", turn: turnKey(again)! });
+    expect(reads).toBe(0);
+  });
+});
+
 describe("party lobby", () => {
   it("tells apart people with the same name, and refuses a seventh player", async () => {
     const p = await setup(["Asha", "asha", "  "]);
@@ -161,6 +195,47 @@ describe("party lobby", () => {
     await p.act(p.ids[0], { type: "leave" });
     expect(hostOf(await p.room())!.name).toBe("Ben");
     await expect(p.act(p.ids[0], { type: "start" })).rejects.toThrow(/not in this room/);
+  });
+
+  it("gives everyone their own colour, and lets them change it before a match", async () => {
+    const { act, room, ids } = await setup(["Ann", "Bob", "Cat"]);
+    const colors = async () => (await room()).seats.map((s) => s.color);
+    expect(await colors()).toEqual([0, 1, 2]);
+    await act(ids[1], { type: "color", color: 11 });
+    expect(await colors()).toEqual([0, 11, 2]);
+    await expect(act(ids[2], { type: "color", color: 11 })).rejects.toThrow("Bob has grey");
+    // Two phones going for the same colour at once: one gets it.
+    const both = await Promise.allSettled([act(ids[0], { type: "color", color: 7 }), act(ids[2], { type: "color", color: 7 })]);
+    expect(both.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    // A colour that was given up goes to whoever joins next.
+    await act(ids[0], { type: "leave" });
+    await act("u9", { type: "join", name: "Dee" });
+    expect(new Set(await colors()).size).toBe(3);
+    await act(ids[1], { type: "start" });
+    const playing = await room();
+    expect(sideColors(playing)).toEqual(playing.order.map((id) => playing.seats.find((s) => s.id === id)!.color));
+    await expect(act(ids[1], { type: "color", color: 3 })).rejects.toThrow("before the next match");
+    expect([12, -1, 1.5, "1", undefined].map((color) => parseAction({ type: "color", color }))).toEqual([null, null, null, null, null]);
+  });
+
+  it("lets only the host delete a room, and not during a match", async () => {
+    const { server, code, act, ids } = await setup(["Ann", "Bob"]);
+    expect(await server.remove(code, "stranger")).toBe(false);
+    expect(await server.remove(code, ids[1])).toBe(false);
+    await act(ids[0], { type: "start" });
+    await expect(server.remove(code, ids[0])).rejects.toThrow("being played");
+    // Once the other player has gone, there is nobody to interrupt.
+    await act(ids[1], { type: "leave" });
+    expect(await server.remove(code, ids[0])).toBe(true);
+    await expect(act(ids[0], { type: "back" })).rejects.toThrow(RoomNotFoundError);
+    expect(await server.remove(code, ids[0])).toBe(false);
+  });
+
+  it("lets whoever opened a room delete it once it is empty", async () => {
+    const { server, code, act, ids } = await setup(["Ann", "Bob"]);
+    for (const id of ids) await act(id, { type: "leave" });
+    expect(await server.remove(code, ids[1])).toBe(false);
+    expect(await server.remove(code, ids[0])).toBe(true);
   });
 
   it("reports a room that does not exist", async () => {

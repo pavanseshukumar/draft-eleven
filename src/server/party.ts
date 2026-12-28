@@ -38,6 +38,8 @@ export interface PartyLog {
   read(code: string): Promise<PartyEntry[] | null>;
   /** Writes entry number `index`. False when it has already been written. */
   append(code: string, index: number, entry: PartyEntry): Promise<boolean>;
+  /** Deletes a room. */
+  remove(code: string): Promise<void>;
   /** Adds a finished match to each player's history. Keys are user ids. */
   record(results: Record<string, HistoryEntry>): Promise<void>;
 }
@@ -48,24 +50,59 @@ export const isRuleError = (e: unknown): e is Error =>
   [PartyRuleError, DuelRuleError, DraftRuleError, TrumpRuleError, NoughtsRuleError].some((type) => e instanceof type);
 
 const MAX_ATTEMPTS = 6;
+/** Rooms are remembered between requests to save a trip to the database, but not for long. */
+const REMEMBER_MS = 10 * 60_000;
+const REMEMBER_ROOMS = 200;
 
 const cardsFor = (settings: PartySettings) => (needsCards(settings) ? getCardSet(settings.format) : null);
 
 export function createPartyServer(log: PartyLog, clock: () => number = Date.now) {
-  /** Check, then write the next entry. If someone else wrote it first, look again and decide afresh. */
+  const remembered = new Map<string, { entries: PartyEntry[]; until: number }>();
+  const remember = (code: string, entries: PartyEntry[]) => {
+    remembered.delete(code);
+    remembered.set(code, { entries, until: Date.now() + REMEMBER_MS });
+    if (remembered.size > REMEMBER_ROOMS) remembered.delete(remembered.keys().next().value!);
+  };
+  /** What we last saw. Another copy of the server may have added to it since. */
+  const recall = (code: string) => {
+    const seen = remembered.get(code);
+    remembered.delete(code);
+    return seen && seen.until > Date.now() ? seen.entries : null;
+  };
+
+  /**
+   * Check, then write the next entry. If someone else wrote it first, look again and decide afresh.
+   * A remembered room can only be behind, never wrong: a write on top of an old one fails, and any
+   * other answer it gives is checked against the database before it counts.
+   */
   async function commit(code: string, decide: (room: PartyRoom, now: number) => PartyMove[]): Promise<number> {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      const entries = await log.read(code);
+      const old = recall(code);
+      const entries = old ?? (await log.read(code));
       const settings = entries && settingsOf(entries);
       if (!settings) throw new RoomNotFoundError("There is no room with that code. It may have closed.");
       const cards = cardsFor(settings);
       const room = replay(code, entries, cards);
       const now = clock();
       const at = new Date(now).toISOString();
-      const moves = decide(room, now);
-      if (moves.length === 0) return entries.length;
-      const next = moves.reduce((r, move) => applyMove(r, move, at, cards), room);
-      if (await log.append(code, entries.length, { at, moves })) {
+      let moves: PartyMove[];
+      let next: PartyRoom;
+      try {
+        moves = decide(room, now);
+        next = moves.reduce((r, move) => applyMove(r, move, at, cards), room);
+      } catch (e) {
+        if (old) continue;
+        remember(code, entries);
+        throw e;
+      }
+      if (moves.length === 0) {
+        if (old) continue;
+        remember(code, entries);
+        return entries.length;
+      }
+      const entry: PartyEntry = { at, moves };
+      if (await log.append(code, entries.length, entry)) {
+        remember(code, [...entries, entry]);
         if (isPlaying(room) && !isPlaying(next)) {
           const { match, order } = next;
           // The match is over either way, so a failure here must not look like a failed move.
@@ -88,6 +125,22 @@ export function createPartyServer(log: PartyLog, clock: () => number = Date.now)
         if (await log.append(code, 0, entry)) return code;
       }
       throw new PartyRuleError("Could not open a room. Try again.");
+    },
+
+    /** Deletes a room for its host. False when it isn't theirs, or has gone already. */
+    async remove(code: string, seat: string): Promise<boolean> {
+      const entries = await log.read(code);
+      const settings = entries && settingsOf(entries);
+      if (!settings) return false;
+      const room = replay(code, entries, cardsFor(settings));
+      const host = hostOf(room);
+      // Once everyone has left, it belongs to whoever opened it.
+      const opener = entries[0].moves.find((m) => m.type === "join")?.seat;
+      if ((host?.id ?? opener) !== seat) return false;
+      if (isPlaying(room) && room.seats.some((s) => s.id !== seat && !s.left)) throw new PartyRuleError("A match is being played there. Finish it first.");
+      await log.remove(code);
+      remembered.delete(code);
+      return true;
     },
 
     /** Returns how many entries the room has afterwards. */
@@ -170,6 +223,8 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
     case "leave":
     case "back":
       return [{ type: action.type, seat }];
+    case "color":
+      return me.color === action.color ? [] : [{ type: "color", seat, color: action.color }];
     case "start":
       if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can start the match.");
       return [{ type: "start", order: shuffled(room.seats.map((s) => s.id)), seed: randomInt(2 ** 32) }];
@@ -226,6 +281,8 @@ const firebaseLog: PartyLog = {
     if (index === 0) await dbUpdate({ [`expiry/${day(Date.now())}/${code}`]: true });
     return dbCreate(`rooms/${code}/log/${entryKey(index)}`, JSON.stringify(entry));
   },
+  // Its date stays in the list, so the daily clean-up catches anything written at the same moment.
+  remove: (code) => dbUpdate({ [`rooms/${code}`]: null }),
   record: (results) =>
     dbUpdate(Object.fromEntries(Object.entries(results).map(([uid, entry]) => [`users/${uid}/history/${entry.id}`, JSON.stringify(entry)]))),
 };

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Screen } from "@/components/layout/screen";
 import { Button } from "@/components/ui/button";
 import { Confirm, Sheet } from "@/components/ui/sheet";
+import { useSideColor } from "@/components/ui/side-colors";
 import type { GameId } from "@/domain/match/match";
 import { cn } from "@/lib/utils";
 import { Rules } from "./rules";
@@ -60,6 +61,7 @@ export function Table({
   const { exit } = seat;
   return (
     <Screen
+      pinned
       side={side}
       top={
         <>
@@ -75,7 +77,7 @@ export function Table({
     >
       {seat.notice}
       {children}
-      <Sheet open={menu} onOpenChange={setMenu} side={side} title="How to play">
+      <Sheet open={menu} onOpenChange={setMenu} side={side} clock={seat.clock} title="How to play">
         <Rules game={game} />
         <div className="mt-7 flex flex-wrap gap-2">
           {exit.saved && <Button asChild variant="soft"><Link href="/">Finish it later</Link></Button>}
@@ -102,7 +104,7 @@ export function PassPhone({ side, name, note, onReady }: { side: number; name: s
     <button
       type="button"
       autoFocus
-      data-side={side}
+      data-side={useSideColor(side)}
       onClick={onReady}
       className="group fixed inset-0 z-40 flex animate-in flex-col items-center justify-center bg-tint p-6 text-center text-ink outline-none duration-200 fade-in-0"
     >

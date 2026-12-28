@@ -29,8 +29,8 @@ export function saveToHistory(uid: string, entry: HistoryEntry) {
 export async function deleteAccountData(uid: string): Promise<void> {
   const { db, ref, remove } = await firebaseDatabase();
   await remove(ref(db, `users/${uid}`));
-  const { match, room, outbox } = savesFor(uid);
-  for (const store of [...Object.values(match), room, outbox]) store.set(null);
+  const { match, room, rooms, outbox } = savesFor(uid);
+  for (const store of [...Object.values(match), room, rooms, outbox]) store.set(null);
 }
 
 /** The account's latest matches, newest first. Null while loading. */

@@ -10,10 +10,12 @@ import { displayName, recordLabel } from "../types";
 
 export type GameId = "draft" | "trumps" | "noughts";
 
-export type Match =
+/** `colors` holds the colour each side chose. Without it, sides take the colours in order. */
+export type Match = { colors?: number[] } & (
   | { game: "draft"; session: DuelSession }
   | { game: "trumps"; session: TrumpSession }
-  | { game: "noughts"; session: NoughtsSession };
+  | { game: "noughts"; session: NoughtsSession }
+);
 
 export interface GameInfo {
   id: GameId;

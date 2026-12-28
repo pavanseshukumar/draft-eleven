@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,8 +10,10 @@ import { Skeleton } from "@/components/layout/screen";
 import { NoughtsTable } from "@/components/noughts/noughts-table";
 import { TrumpTable } from "@/components/trumps/trump-table";
 import { Button } from "@/components/ui/button";
+import { SideColors } from "@/components/ui/side-colors";
+import { freeColor } from "@/domain/colors";
 import type { Format } from "@/domain/config/formats";
-import { PARTY, POSITIONS, TRUMPS } from "@/domain/config/game-config";
+import { PARTY, POSITIONS, TRUMPS, VERSUS } from "@/domain/config/game-config";
 import { createDuel, duelReroll, duelRoll, duelSelect, duelSkip, type DuelSession } from "@/domain/duel/duel";
 import { historyEntry, sideNames, sideOnClock, type GameId, type Match } from "@/domain/match/match";
 import { answer, createNoughts, pass, type NoughtsSession } from "@/domain/noughts/noughts";
@@ -29,15 +32,27 @@ import { loadCardSet } from "./use-card-set";
 
 const now = () => new Date().toISOString();
 
+const ANY_COLORS = Array.from({ length: VERSUS.maxTeams }, (_, i) => i);
+
+/** Every player's colour, with spare ones for players who may be added. */
+const withSpares = (colors: number[]) => {
+  const all = [...colors];
+  while (all.length < VERSUS.maxTeams) all.push(freeColor(all));
+  return all;
+};
+
 /** The settings of a match, to change them or play it again. */
 const setupOf = (m: Match, blank: SetupValues): SetupValues => ({
   ...blank,
   mode: "pass",
   format: m.session.format ?? "ipl",
   names: sideNames(m),
+  colors: withSpares(m.colors ?? ANY_COLORS.slice(0, sideNames(m).length)),
   ...(m.game === "draft" ? { hideRatings: m.session.hideRatings ?? false } : {}),
   ...(m.game === "trumps" ? { callsEach: m.session.callsEach } : {}),
 });
+
+const rotated = <T,>([first, ...rest]: T[]): T[] => [...rest, first];
 
 async function newMatch(game: GameId, { format, names, hideRatings, callsEach }: SetupValues): Promise<Match> {
   const id = crypto.randomUUID();
@@ -66,6 +81,7 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
     mode: "party",
     format: formats[0],
     names: [account.name],
+    colors: ANY_COLORS,
     hideRatings: false,
     callsEach: TRUMPS.callOptions[1],
     turnSeconds: PARTY.defaultTurnSeconds,
@@ -79,7 +95,7 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
       router.push(`/party/${code}`);
       return;
     }
-    store.set(await newMatch(game, values));
+    store.set({ ...(await newMatch(game, values)), colors: values.colors.slice(0, values.names.length) });
     setSetup(null);
     window.scrollTo({ top: 0 });
   };
@@ -89,6 +105,7 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
   if (match.session.status === "finished") {
     const again = setupOf(match, blank);
     return (
+      <SideColors value={match.colors ?? null}>
       <Result
         match={match}
         actions={
@@ -96,15 +113,17 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
             <Button
               onClick={() =>
                 // Whoever went first now goes last.
-                start({ ...again, names: [...again.names.slice(1), again.names[0]] }).catch((e: Error) => toast(e.message))
+                start({ ...again, names: rotated(again.names), colors: withSpares(rotated(again.colors.slice(0, again.names.length))) }).catch((e: Error) => toast(e.message))
               }
             >
               Play again
             </Button>
             <Button variant="white" onClick={() => { store.set(null); setSetup(again); }}>Change the setup</Button>
+            <Button asChild variant="white"><Link href="/">Home</Link></Button>
           </>
         }
       />
+      </SideColors>
     );
   }
 
@@ -126,7 +145,7 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
   /** Makes a move. A move the rules refuse is explained and changes nothing. */
   const move = (f: () => Match): Match | null => {
     try {
-      const next = f();
+      const next = { ...f(), colors: match.colors };
       store.set(next);
       if (next.session.status === "finished") saveToHistory(account.uid, historyEntry(next, "pass", null));
       return next;
@@ -140,11 +159,11 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
     const play = (f: (s: TrumpSession) => TrumpSession) => {
       if (move(() => ({ game: "trumps", session: f(match.session) }))) window.scrollTo({ top: 0 });
     };
-    return <TrumpTable match={match.session} seat={seat} onCall={(stat) => play((s) => callStat(s, stat, now()))} onNext={() => play((s) => advance(s, now()))} />;
+    return <SideColors value={match.colors ?? null}><TrumpTable match={match.session} seat={seat} onCall={(stat) => play((s) => callStat(s, stat, now()))} onNext={() => play((s) => advance(s, now()))} /></SideColors>;
   }
   if (match.game === "noughts") {
     const play = (f: (s: NoughtsSession) => NoughtsSession) => move(() => ({ game: "noughts", session: f(match.session) }));
-    return <NoughtsTable match={match.session} seat={seat} onAnswer={(cell, player) => play((s) => answer(s, cell, player, now()))} onPass={() => play((s) => pass(s, now()))} />;
+    return <SideColors value={match.colors ?? null}><NoughtsTable match={match.session} seat={seat} onAnswer={(cell, player) => play((s) => answer(s, cell, player, now()))} onPass={() => play((s) => pass(s, now()))} /></SideColors>;
   }
 
   const duel = match.session;
@@ -163,7 +182,7 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
   };
 
   return (
-    <>
+    <SideColors value={match.colors ?? null}>
       <DraftTable
         duel={duel}
         options={{ franchises, teamSeasons }}
@@ -183,6 +202,6 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
           onReady={() => setHandoff(null)}
         />
       )}
-    </>
+    </SideColors>
   );
 }

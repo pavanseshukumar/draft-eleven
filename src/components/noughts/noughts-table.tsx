@@ -60,6 +60,7 @@ export function NoughtsTable({
           key={cell}
           criteria={cellCriteria(match, cell)}
           side={side}
+          clock={seat.clock}
           stealFrom={match.cells[cell] ? match.names[1 - side] : null}
           players={players}
           used={usedPlayers(match)}

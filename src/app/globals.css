@@ -6,7 +6,7 @@
 
 /*
  * Gully Club. One soft colour fills the screen and belongs to whoever is playing.
- * `data-side="0"` to `"5"` sets that player's colours for everything inside it.
+ * `data-side="0"` to `"11"` sets that player's colours for everything inside it.
  *   tint    the screen
  *   ink     text, primary buttons and the bottom bar
  *   bright  the light accent on ink
@@ -53,6 +53,12 @@
 [data-side="3"] { --tint: #e9e3fa; --ink: #3d2a78; --bright: #cabbf7; --mark: #7c63d1; }
 [data-side="4"] { --tint: #faefc4; --ink: #574300; --bright: #f0d468; --mark: #a98207; }
 [data-side="5"] { --tint: #fbdfea; --ink: #6e1840; --bright: #f6b3ce; --mark: #cc4a81; }
+[data-side="6"] { --tint: #fbdcd9; --ink: #6f1717; --bright: #f7b0a8; --mark: #c93a31; }
+[data-side="7"] { --tint: #d3f0ee; --ink: #0c4644; --bright: #8fdcd6; --mark: #1c8682; }
+[data-side="8"] { --tint: #e8f3cb; --ink: #364a0a; --bright: #c5e07a; --mark: #6f921a; }
+[data-side="9"] { --tint: #dfe2fb; --ink: #25296b; --bright: #b6bdf7; --mark: #5560cf; }
+[data-side="10"] { --tint: #f0e4d8; --ink: #4f3520; --bright: #dcc0a3; --mark: #8d6240; }
+[data-side="11"] { --tint: #e4e8ec; --ink: #2b3640; --bright: #bdc8d2; --mark: #66788a; }
 
 :root,
 [data-side] {
@@ -67,7 +73,7 @@
 
 @layer base {
   * { border-color: var(--line); }
-  html { font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+  html { color-scheme: light; font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
   body { background: white; color: var(--ink); overscroll-behavior-y: none; }
   h1, h2, h3 { font-weight: 600; text-wrap: balance; overflow-wrap: anywhere; }
   p { text-wrap: pretty; }
@@ -78,6 +84,40 @@
   input { caret-color: var(--ink); }
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
+}
+
+/* The last seconds of a turn: once a second, and readable in both halves. */
+@keyframes hurry {
+  0%, 49% { background: var(--color-bad); color: white; }
+  50%, 100% { background: white; color: var(--color-bad); }
+}
+@utility animate-hurry {
+  animation: hurry 1s infinite;
+}
+
+/* New content arrives softly instead of jumping in. */
+@keyframes appear {
+  from { opacity: 0; }
+}
+@utility animate-appear {
+  animation: appear 0.28s ease-out;
+}
+/* A name rolling into place. */
+@keyframes roll-in {
+  from { opacity: 0; transform: translateY(45%); }
+}
+@utility animate-roll-in {
+  animation: roll-in 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* A pick, shown for a moment while it is sent. */
+@keyframes picked {
+  0% { opacity: 0; }
+  14%, 76% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@utility animate-picked {
+  animation: picked 0.75s ease-out both;
 }
 
 @utility tnum {

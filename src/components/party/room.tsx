@@ -3,7 +3,7 @@
 import { Eye, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAccount } from "@/components/auth/auth-provider";
 import { DraftTable, rollKey } from "@/components/draft/draft-table";
@@ -15,26 +15,32 @@ import { Result } from "@/components/play/result";
 import { Notice, type Seat } from "@/components/play/table";
 import { TrumpTable } from "@/components/trumps/trump-table";
 import { Button } from "@/components/ui/button";
+import { SideColors } from "@/components/ui/side-colors";
 import type { Format } from "@/domain/config/formats";
 import { PARTY } from "@/domain/config/game-config";
 import {
+  applyMove,
   hostOf,
   isPlaying,
   parseCode,
   seatOf,
   seatOnClock,
+  sideColors,
   turnDeadline,
   turnKey,
   type PartyAction,
   type PartyEntry,
+  type PartyMove,
   type PartyRoom,
 } from "@/domain/party/party";
 import type { RollOptions } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { actInRoom } from "@/persistence/party-api";
-import { savesFor } from "@/persistence/saves";
+import { forgetRoom, rememberRoom, savesFor } from "@/persistence/saves";
 import { Lobby } from "./lobby";
 import { usePartyRoom } from "./use-party-room";
+
+const HURRY_SECONDS = 10;
 
 type Options = Partial<Record<Format, RollOptions>>;
 
@@ -52,39 +58,97 @@ function NoRoom({ children = `Check the code with whoever sent it. Rooms close a
   );
 }
 
+/** An action on its way to the server. */
+interface Sent {
+  id: number;
+  type: PartyAction["type"];
+  /** The turn it belongs to, for a move in a match. */
+  turn: string | null;
+  /** What it does, when that is known before the server answers. */
+  moves: PartyMove[] | null;
+  at: string;
+  /** How many entries the room has once it is in. Null until the server answers. */
+  entries: number | null;
+}
+
+type Act = (action: PartyAction, moves?: PartyMove[]) => Promise<boolean>;
+
 function Room({ code, options }: { code: string; options: Options }) {
   const router = useRouter();
   const { account } = useAccount();
   const lastRoom = savesFor(account.uid).room;
-  const { state, seen, online, clockOffset } = usePartyRoom(code);
-  const [sending, setSending] = useState(false);
-  /** The entry count the server last told us about. Until it arrives here, the screen is out of date. */
-  const [expected, setExpected] = useState(0);
+  const { state, cards, seen, online, clockOffset } = usePartyRoom(code);
+  const [sent, setSent] = useState<Sent[]>([]);
+  const ids = useRef(0);
+  /** Actions go one at a time, in the order they were tapped. */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const gone = state.status === "missing";
 
   useEffect(() => {
-    if (gone && lastRoom.get() === code) lastRoom.set(null);
-  }, [gone, lastRoom, code]);
+    if (gone) forgetRoom(account.uid, code);
+  }, [gone, account.uid, code]);
+
+  const opened = state.status === "open" ? state.entries[0].at : null;
+  const settings = state.status === "open" ? state.room.settings : null;
+  const seated = state.status === "open" && seatOf(state.room, account.uid) !== null;
+  useEffect(() => {
+    if (seated && opened && settings) rememberRoom(account.uid, { code, game: settings.game, format: settings.format, at: opened });
+  }, [seated, opened, settings, account.uid, code]);
+
+  /** The room with this player's own moves already made, so a tap shows at once. */
+  const shown = useMemo(() => {
+    if (state.status !== "open") return null;
+    let { room, entries } = state;
+    const waiting = sent.filter((s) => s.entries === null || s.entries > state.entries.length);
+    for (const { turn, moves, at } of waiting) {
+      if (!moves || turn !== turnKey(room)) continue;
+      room = moves.reduce((r, move) => applyMove(r, move, at, cards), room);
+      entries = [...entries, { at, moves }];
+    }
+    return {
+      room,
+      entries,
+      busy: waiting.some((s) => !s.moves),
+      rolling: waiting.some((s) => (s.type === "roll" || s.type === "reroll") && s.turn === turnKey(room)),
+    };
+  }, [state, sent, cards]);
 
   if (state.status === "failed") return <NoRoom>{state.message}</NoRoom>;
   if (state.status === "missing") return <NoRoom />;
-  if (state.status === "loading") return <Skeleton />;
+  if (!shown) return <Skeleton />;
 
-  const { room, entries } = state;
+  const { room, entries, busy, rolling } = shown;
   const me = seatOf(room, account.uid);
-  const busy = sending || expected > entries.length;
 
-  const act = async (action: PartyAction): Promise<boolean> => {
-    setSending(true);
+  /** With `moves`, the action shows straight away and is taken back if the server refuses it. */
+  const act: Act = async (action, moves) => {
+    const id = ++ids.current;
+    const at = new Date(Date.now() + clockOffset).toISOString();
+    const turn = "turn" in action ? action.turn : null;
+    const all = moves && (me?.away ? [{ type: "back" as const, seat: me.id }, ...moves] : moves);
     try {
-      setExpected(await actInRoom(code, action));
-      return true;
+      all?.reduce((r, move) => applyMove(r, move, at, cards), room);
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Something went wrong. Try again.");
+      toast((e as Error).message);
       return false;
-    } finally {
-      setSending(false);
     }
+    const known = state.status === "open" ? state.entries.length : 0;
+    setSent((old) => [...old.filter((s) => s.entries === null || s.entries > known), { id, type: action.type, turn, moves: all ?? null, at, entries: null }]);
+    const answer = queue.current.then(() => actInRoom(code, action));
+    queue.current = answer.catch(() => {});
+    const done = answer.then(
+      (count) => {
+        setSent((old) => old.map((s) => (s.id === id ? { ...s, entries: count } : s)));
+        return true;
+      },
+      (e: unknown) => {
+        // Whatever was tapped after it was built on it.
+        setSent((old) => old.filter((s) => s.id < id));
+        toast(e instanceof Error ? e.message : "Something went wrong. Try again.");
+        return false;
+      },
+    );
+    return moves ? true : done;
   };
   const join = async () => {
     if (await act({ type: "join", name: account.name })) lastRoom.set(code);
@@ -98,26 +162,28 @@ function Room({ code, options }: { code: string; options: Options }) {
   const offline = !online && <Notice icon={<WifiOff aria-hidden="true" />}>No connection. Trying again…</Notice>;
 
   if (!room.match)
-    return <Lobby room={room} me={me} busy={busy} notice={offline} onJoin={join} onStart={() => act({ type: "start" })} onLeave={leave} />;
+    return <Lobby room={room} me={me} busy={busy} notice={offline} onJoin={join} onStart={() => act({ type: "start" })} onLeave={leave} onColor={(color) => act({ type: "color", color }, [{ type: "color", seat: me!.id, color }])} />;
 
   if (!isPlaying(room)) {
     const host = hostOf(room);
     return (
+      <SideColors value={sideColors(room)}>
       <Result
         match={room.match}
         actions={
-          me && me.id === host?.id ? (
-            <Button disabled={busy} onClick={() => act({ type: "lobby" })}>Play again</Button>
-          ) : (
-            <Button asChild variant="white"><Link href="/">Done</Link></Button>
-          )
+          <>
+            {me && me.id === host?.id && <Button disabled={busy} onClick={() => act({ type: "lobby" })}>Play again</Button>}
+            <Button asChild variant="white"><Link href="/">Home</Link></Button>
+          </>
         }
         note={me && me.id !== host?.id && host ? `Stay here to play again. ${host.name} opens the next match.` : undefined}
       />
+      </SideColors>
     );
   }
 
   return (
+    <SideColors value={sideColors(room)}>
     <LiveMatch
       room={room}
       entries={entries}
@@ -126,10 +192,12 @@ function Room({ code, options }: { code: string; options: Options }) {
       options={options[room.settings.format]!}
       clockOffset={clockOffset}
       busy={busy}
+      rolling={rolling}
       notice={offline}
       act={act}
       onLeave={leave}
     />
+    </SideColors>
   );
 }
 
@@ -141,6 +209,7 @@ function LiveMatch({
   options,
   clockOffset,
   busy,
+  rolling,
   notice,
   act,
   onLeave,
@@ -154,8 +223,9 @@ function LiveMatch({
   options: RollOptions;
   clockOffset: number;
   busy: boolean;
+  rolling: boolean;
   notice: React.ReactNode;
-  act: (action: PartyAction) => Promise<boolean>;
+  act: Act;
   onLeave: () => void;
 }) {
   const match = room.match!;
@@ -194,7 +264,7 @@ function LiveMatch({
   const seat: Seat = {
     viewer: me ? room.order.indexOf(me.id) : null,
     busy,
-    clock: <Clock deadline={deadline} clockOffset={clockOffset} />,
+    clock: <Clock key={turn} deadline={deadline} clockOffset={clockOffset} mine={myTurn && !me.away} />,
     notice: (
       <>
         {notice}
@@ -218,10 +288,15 @@ function LiveMatch({
   };
 
   if (match.game === "trumps")
-    return <TrumpTable match={match.session} seat={seat} onCall={(stat) => act({ type: "call", turn, stat })} onNext={() => act({ type: "next", turn })} />;
+    return <TrumpTable match={match.session} seat={seat} onCall={(stat) => act({ type: "call", turn, stat }, [{ type: "call", stat }])} onNext={() => act({ type: "next", turn }, [{ type: "next" }])} />;
   if (match.game === "noughts")
     return (
-      <NoughtsTable match={match.session} seat={seat} onAnswer={(cell, player) => act({ type: "answer", turn, cell, playerId: player.id })} onPass={() => act({ type: "pass", turn })} />
+      <NoughtsTable
+        match={match.session}
+        seat={seat}
+        onAnswer={(cell, { id }) => act({ type: "answer", turn, cell, playerId: id }, [{ type: "answer", cell, playerId: id }])}
+        onPass={() => act({ type: "pass", turn }, [{ type: "pass" }])}
+      />
     );
 
   const duel = match.session;
@@ -233,16 +308,18 @@ function LiveMatch({
       options={options}
       seat={seat}
       animateKey={justRolled ? rollKey(duel, room.order.indexOf(seatOnClock(room)!.id)) : null}
+      rolling={rolling}
       lastPick={lastPickLine(duel, lastMove?.type === "pick" && lastMove.auto)}
       onRoll={() => act({ type: "roll", turn })}
       onReroll={() => act({ type: "reroll", turn })}
-      onPick={(entry, positionId) => act({ type: "pick", turn, playerKey: entry.sp.key, positionId })}
-      onSkip={() => act({ type: "skip", turn })}
+      onPick={(entry, positionId) => act({ type: "pick", turn, playerKey: entry.sp.key, positionId }, [{ type: "pick", player: entry.sp, positionId }])}
+      onSkip={() => act({ type: "skip", turn }, [{ type: "skip" }])}
     />
   );
 }
 
-function Clock({ deadline, clockOffset }: { deadline: number; clockOffset: number }) {
+/** Turns red for the last ten seconds, and blinks for the player it is waiting for. */
+function Clock({ deadline, clockOffset, mine }: { deadline: number; clockOffset: number; mine: boolean }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now() + clockOffset);
@@ -251,13 +328,20 @@ function Clock({ deadline, clockOffset }: { deadline: number; clockOffset: numbe
     return () => clearInterval(id);
   }, [clockOffset]);
   const left = now === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
+  const hurry = left !== null && left <= HURRY_SECONDS;
+  useEffect(() => {
+    if (hurry && mine && navigator.userActivation?.hasBeenActive) navigator.vibrate?.([80, 80, 80]);
+  }, [hurry, mine]);
   return (
-    <span
-      role="timer"
-      aria-label="Time left"
-      className={cn("tnum flex h-11 min-w-17 items-center justify-center rounded-full px-4 font-semibold transition-colors", left !== null && left <= 10 ? "bg-ink text-white" : "bg-white")}
-    >
-      {left === null ? "" : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
-    </span>
+    <>
+      {mine && <span role="alert" className="sr-only">{hurry && `${HURRY_SECONDS} seconds left`}</span>}
+      <span
+        role="timer"
+        aria-label="Time left"
+        className={cn("tnum flex h-11 min-w-17 items-center justify-center rounded-full px-4 font-semibold transition-colors", hurry ? "bg-bad text-white" : "bg-white in-[[role=dialog]]:bg-mist", hurry && mine && "animate-hurry")}
+      >
+        {left === null ? "" : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
+      </span>
+    </>
   );
 }
