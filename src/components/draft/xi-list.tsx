@@ -1,10 +1,10 @@
-import { Chip, ROW, RowText } from "@/components/ui/row";
 import { formatOf } from "@/domain/config/formats";
-import { POSITIONS, positionName, REQUIREMENT_LABELS } from "@/domain/config/game-config";
+import { POSITIONS, positionName } from "@/domain/config/game-config";
 import { overseasCount, type DraftSession, type PoolEntry } from "@/domain/draft/draft";
 import { displayRating } from "@/domain/rating/display";
 import { rateSeasonPlayer, ratingProgression } from "@/domain/rating/rating";
-import { displayName, recordLabel } from "@/domain/types";
+import { displayName, periodLabel } from "@/domain/types";
+import { tileName } from "@/lib/player-line";
 import { cn } from "@/lib/utils";
 import { OverseasMark } from "./player-list";
 
@@ -13,27 +13,76 @@ export const BATTING_ORDER = POSITIONS.toSorted((a, b) => a.battingOrder - b.bat
 
 export const latestRating = (d: DraftSession) => ratingProgression(d.selections.map((s) => s.player)).at(-1)?.rating ?? null;
 
-/** An XI as it stands. Open places say what they need, and how many players in the roll could fill them. */
-export function XiList({ draft, entries, hideRatings }: { draft: DraftSession; entries?: PoolEntry[] | null; hideRatings: boolean }) {
+/** What a place is called on a tile. */
+const slotName = (p: (typeof POSITIONS)[number]) =>
+  positionName(p).replace("Opening Batter", "Opener").replace(/-order Batter$/, " order").replace("Wicketkeeper", "Keeper").replace("Fast Bowler", "Fast bowler");
+
+/** All eleven places at a glance. `last` fills the space after them. */
+export function XiGrid({ draft, entries, hideRatings, last }: { draft: DraftSession; entries?: PoolEntry[] | null; hideRatings: boolean; last?: React.ReactNode }) {
+  const tile = "flex min-h-[clamp(2.75rem,6.6dvh,3.5rem)] items-center justify-between gap-2 rounded-2xl px-3 py-1";
   return (
-    <ol>
+    <ol className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
       {BATTING_ORDER.map((pos) => {
         const picked = draft.selections.find((s) => s.positionId === pos.id)?.player;
-        if (picked)
-          return (
-            <li key={pos.id} className={ROW}>
-              <RowText name={<>{displayName(picked.player)}<OverseasMark sp={picked} /></>} note={`${positionName(pos)}, ${recordLabel(picked.season)}`} />
-              {!hideRatings && <Chip value={displayRating(rateSeasonPlayer(picked).overall)} unit="rating" />}
-            </li>
-          );
         const fit = entries?.filter((e) => e.available && e.openEligible.some((p) => p.id === pos.id)).length;
         return (
-          <li key={pos.id} className="flex min-h-15 items-center justify-between gap-4 text-quiet">
+          <li key={pos.id} className={cn(tile, picked ? "bg-tint" : "bg-mist text-quiet")}>
             <span className="min-w-0">
-              <span className="block font-medium">{positionName(pos)}</span>
-              <span className="block text-sm">{REQUIREMENT_LABELS[pos.requirement]}</span>
+              <span className={cn("block truncate", picked ? "text-xs" : "text-sm font-medium")}>{slotName(pos)}</span>
+              {picked && (
+                <span className="flex items-center text-sm font-semibold">
+                  <span className="truncate">{tileName(displayName(picked.player))}</span>
+                  <OverseasMark sp={picked} />
+                </span>
+              )}
+              {!picked && fit !== undefined && <span className="block text-xs">{fit === 0 ? "None here" : `${fit} here`}</span>}
             </span>
-            {fit !== undefined && <span className="tnum shrink-0 text-sm">{fit === 0 ? "None here" : `${fit} here`}</span>}
+            {picked && !hideRatings && <span className="tnum font-semibold"><span className="sr-only">Rated </span>{displayRating(rateSeasonPlayer(picked).overall)}</span>}
+          </li>
+        );
+      })}
+      {last && <li className={cn(tile, "lg:hidden")}>{last}</li>}
+    </ol>
+  );
+}
+
+/** The best rating anyone has at each place, to mark who won it. Left out where fewer than two teams filled it. */
+export function bestAtPlace(drafts: DraftSession[]): Map<string, number> {
+  const best = new Map<string, number>();
+  for (const pos of POSITIONS) {
+    const ratings = drafts.flatMap((d) => d.selections.filter((x) => x.positionId === pos.id).map((x) => displayRating(rateSeasonPlayer(x.player).overall)));
+    if (ratings.length > 1) best.set(pos.id, Math.max(...ratings));
+  }
+  return best;
+}
+
+/** One team's column, to stand beside others: every tile is the same height, so the places line up. */
+export function XiColumn({ draft, best }: { draft: DraftSession; best: Map<string, number> }) {
+  return (
+    <ol className="space-y-1.5">
+      {BATTING_ORDER.map((pos) => {
+        const picked = draft.selections.find((x) => x.positionId === pos.id)?.player;
+        const rating = picked && displayRating(rateSeasonPlayer(picked).overall);
+        const wins = rating !== undefined && rating === best.get(pos.id);
+        return (
+          <li key={pos.id} className="flex h-17 items-center justify-between gap-1.5 rounded-2xl bg-mist pr-2 pl-3">
+            <span className="min-w-0">
+              <span className="block truncate text-xs text-quiet">{slotName(pos)}</span>
+              {picked ? (
+                <>
+                  <span className="block truncate text-sm leading-tight font-semibold">{tileName(displayName(picked.player), 12)}</span>
+                  {/* The year comes first, so a long team name never hides it. */}
+                  <span className="block truncate text-xs text-quiet">{periodLabel(picked.season)}, {picked.season.teamName}</span>
+                </>
+              ) : (
+                <span className="block text-sm text-quiet">Empty</span>
+              )}
+            </span>
+            {rating !== undefined && (
+              <span className={cn("tnum flex h-8 min-w-9 shrink-0 items-center justify-center rounded-xl px-1.5 text-sm font-semibold", wins && "bg-ink text-white")}>
+                {rating}{wins && <span className="sr-only">, best at this place</span>}
+              </span>
+            )}
           </li>
         );
       })}

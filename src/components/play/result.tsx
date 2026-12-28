@@ -1,11 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
-import { XiList } from "@/components/draft/xi-list";
+import { ListOrdered } from "lucide-react";
+import { useMemo, useState } from "react";
+import { bestAtPlace, XiColumn } from "@/components/draft/xi-list";
 import { Screen, Wordmark } from "@/components/layout/screen";
 import { Grid } from "@/components/noughts/grid";
 import { statText } from "@/components/trumps/trump-table";
 import { Chip, ROW, RowText, SideDot, SideMark } from "@/components/ui/row";
+import { Button } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
+import { SideTint } from "@/components/ui/side-colors";
 import { groupPlayers } from "@/domain/cards/cards";
 import { FORMATS } from "@/domain/config/formats";
 import { duelResult, type DuelSession } from "@/domain/duel/duel";
@@ -70,25 +74,47 @@ const Section = ({ title, children, className }: { title: React.ReactNode; child
 
 function DraftDetails({ duel, order }: { duel: DuelSession; order: number[] }) {
   const { scores } = useMemo(() => duelResult(duel), [duel]);
+  const [log, setLog] = useState(false);
+  const best = useMemo(() => bestAtPlace(duel.sides.map((s) => s.draft)), [duel]);
   return (
     <>
-      <div className="lg:grid lg:grid-cols-2 lg:gap-x-12">
-        {order.map((side) => {
-          const { strength, complete } = scores[side];
-          return (
-            <Section key={side} title={<span className="flex items-center gap-2.5"><SideDot side={side} /> {duel.sides[side].name}&apos;s XI</span>}>
-              {complete && (
-                <p className="text-sm text-quiet">
-                  Batting {displayRating(strength.batting)}, bowling {displayRating(strength.bowling)}, balance {strength.allRound}
-                </p>
-              )}
-              <XiList draft={duel.sides[side].draft} hideRatings={false} />
-            </Section>
-          );
-        })}
-      </div>
-      <Section title="Every pick, in order">
-        <ol className="lg:columns-2 lg:gap-x-12">
+      <Section
+        className="mt-5"
+        title={
+          <span className="flex items-center justify-between gap-3">
+            Side by side
+            <Button variant="soft" className="h-11 px-4 text-sm" onClick={() => setLog(true)}><ListOrdered aria-hidden="true" /> Pick by pick</Button>
+          </span>
+        }
+      >
+        {/* Two teams share a phone's width. More than that slide sideways. */}
+        <div className="-mx-6 overflow-x-auto px-6 pb-2 [scrollbar-color:var(--line)_transparent] [scrollbar-width:thin]">
+          <div className="grid gap-2 sm:gap-4" style={{ gridTemplateColumns: `repeat(${order.length}, minmax(${order.length > 2 ? "9.5rem" : "0"}, 1fr))` }}>
+            {order.map((side) => {
+              const { strength, complete } = scores[side];
+              return (
+                <SideTint key={side} side={side}>
+                  <section className="min-w-0 text-ink">
+                    <h3 className="flex items-center gap-2 text-lg"><SideDot side={side} /> <span className="truncate">{duel.sides[side].name}</span></h3>
+                    <dl className="mt-1.5 mb-2.5 text-sm">
+                      {complete ? (
+                        [["Batting", displayRating(strength.batting)], ["Bowling", displayRating(strength.bowling)], ["Balance", strength.allRound]].map(([label, value]) => (
+                          <div key={label} className="flex justify-between gap-2 pr-3"><dt className="text-quiet">{label}</dt><dd className="tnum font-semibold">{value}</dd></div>
+                        ))
+                      ) : (
+                        <div className="min-h-[4.05rem] text-quiet"><dt className="sr-only">Result</dt><dd>Ran out of rolls before the XI was full.</dd></div>
+                      )}
+                    </dl>
+                    <XiColumn draft={duel.sides[side].draft} best={best} />
+                  </section>
+                </SideTint>
+              );
+            })}
+          </div>
+        </div>
+      </Section>
+      <Sheet open={log} onOpenChange={setLog} title="Pick by pick" description="Every turn, in the order it was played.">
+        <ol>
           {duel.turns.map((t, i) => {
             const { rolls, selections } = duel.sides[t.side].draft;
             const picked = selections.find((s) => s.rollIndex === t.rollIndex);
@@ -104,7 +130,7 @@ function DraftDetails({ duel, order }: { duel: DuelSession; order: number[] }) {
             );
           })}
         </ol>
-      </Section>
+      </Sheet>
     </>
   );
 }

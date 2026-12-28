@@ -1,6 +1,32 @@
 import { roleProfile } from "@/domain/eligibility/eligibility";
+import { formatOf } from "@/domain/config/formats";
 import type { SeasonPlayer } from "@/domain/types";
 import { num } from "./format";
+
+/** The job a player did in this record, in a word or two. */
+export function roleLabel(sp: SeasonPlayer): string {
+  const p = roleProfile(sp);
+  const { eligibility } = formatOf(sp);
+  switch (p.primaryRole) {
+    case "Wicketkeeper-Batter":
+      return "Keeper";
+    case "All-rounder":
+      return p.bowlingType === "pace" ? "Pace all-rounder" : p.bowlingType === "spin" ? "Spin all-rounder" : "All-rounder";
+    case "Bowler":
+      return p.bowlingType === "pace" ? "Fast bowler" : p.bowlingType === "spin" ? "Spinner" : "Bowler";
+    case "Batter":
+      if (p.openerShare >= eligibility.openerShare) return "Opener";
+      if (p.topOrderShare >= eligibility.topOrderShare) return "Top order";
+      if (p.middleOrderShare >= eligibility.middleOrderShare) return "Middle order";
+      return p.finisherShare >= eligibility.finisherShare ? "Lower order" : "Batter";
+  }
+}
+
+/** A name for a narrow tile: long ones keep the surname and shorten the first name to its initial. "AB" and "KL" are initials already. */
+export function tileName(name: string, room = 15): string {
+  const [first, ...rest] = name.split(" ");
+  return name.length <= room || rest.length === 0 || first === first.toUpperCase() ? name : `${[...first][0]} ${rest.join(" ")}`;
+}
 
 /** The one number a player is known by in this record, and a line about how they got it. */
 export function playerLine(sp: SeasonPlayer): { value: string; unit: string; note: string } {

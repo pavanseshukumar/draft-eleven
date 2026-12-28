@@ -1,10 +1,13 @@
+"use client";
+
 import { cn } from "cn";
+import { useSideColor } from "./side-colors";
 
 /** The number at the end of a row. */
 export function Chip({ value, unit, strong = false, side }: { value: React.ReactNode; unit?: string; strong?: boolean; side?: number }) {
   return (
     <span
-      data-side={side}
+      data-side={useSideColor(side)}
       className={cn(
         "flex h-13 min-w-19 shrink-0 flex-col items-center justify-center rounded-[14px] px-2.5 transition-colors",
         strong ? "bg-ink text-white" : side === undefined ? "bg-mist" : "bg-tint text-ink",
@@ -34,10 +37,10 @@ export const TAP_ROW = `${LINE} -mx-3 w-[calc(100%+1.5rem)] rounded-2xl px-3 tra
 /** A player's initial in their colour. The name always stands beside it. */
 export function SideMark({ side, name, className }: { side: number; name: string; className?: string }) {
   return (
-    <span data-side={side} aria-hidden="true" className={cn("flex size-11 shrink-0 items-center justify-center rounded-full bg-tint text-base font-semibold text-ink", className)}>
+    <span data-side={useSideColor(side)} aria-hidden="true" className={cn("flex size-11 shrink-0 items-center justify-center rounded-full bg-tint text-base font-semibold text-ink", className)}>
       {[...name][0]?.toUpperCase()}
     </span>
   );
 }
 
-export const SideDot = ({ side }: { side: number }) => <span data-side={side} aria-hidden="true" className="inline-block size-3 shrink-0 rounded-full bg-mark" />;
+export const SideDot = ({ side }: { side: number }) => <span data-side={useSideColor(side)} aria-hidden="true" className="inline-block size-3 shrink-0 rounded-full bg-mark" />;

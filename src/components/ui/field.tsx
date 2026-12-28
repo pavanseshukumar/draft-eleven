@@ -17,6 +17,45 @@ export function Input({ className, ...props }: React.ComponentProps<"input">) {
   );
 }
 
+/**
+ * A short code, one box per letter. A single invisible field lies over the boxes,
+ * so typing, deleting, pasting and screen readers work as in any other field.
+ */
+export function CodeInput({ length, value, onChange, ...props }: Omit<React.ComponentProps<"input">, "value" | "onChange"> & { length: number; value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="group relative grid min-w-0 flex-1 auto-cols-fr grid-flow-col gap-1.5">
+      <input
+        type="text"
+        autoComplete="off"
+        autoCapitalize="characters"
+        autoCorrect="off"
+        spellCheck={false}
+        value={value}
+        onChange={(e) => onChange(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, length))}
+        // Typing always carries on after the last letter, wherever the boxes were tapped.
+        onSelect={(e) => {
+          const { selectionStart, selectionEnd, value: v } = e.currentTarget;
+          if (selectionStart === selectionEnd && selectionEnd !== v.length) e.currentTarget.setSelectionRange(v.length, v.length);
+        }}
+        className="peer absolute inset-0 z-10 w-full cursor-text text-base opacity-0"
+        {...props}
+      />
+      {Array.from({ length }, (_, i) => (
+        <span
+          key={i}
+          aria-hidden="true"
+          className={cn(
+            "flex h-13 items-center justify-center rounded-2xl border border-transparent bg-white text-xl font-semibold transition-colors peer-aria-invalid:border-bad",
+            i === Math.min(value.length, length - 1) && "group-focus-within:border-2 group-focus-within:border-ink",
+          )}
+        >
+          {value[i] ?? (i === value.length && <span className="hidden h-6 w-0.5 animate-pulse rounded-full bg-ink group-focus-within:block" />)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function Field({ label, error, ...props }: React.ComponentProps<"input"> & { label: string; error?: string | null }) {
   const id = useId();
   return (

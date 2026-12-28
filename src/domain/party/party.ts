@@ -6,6 +6,7 @@
  * same room. Two people acting at once compete for the same number, so only one of them succeeds.
  */
 import { groupPlayers, type CardPlayer, type CardSet } from "../cards/cards";
+import { COLORS, freeColor, isColor } from "../colors";
 import { isFormat, type Format } from "../config/formats";
 import { PARTY, TRUMPS } from "../config/game-config";
 import { pendingRoll, type RolledTeam } from "../draft/draft";
@@ -30,6 +31,8 @@ export interface PartySeat {
   /** The account's user id. */
   id: string;
   name: string;
+  /** Which of `COLORS` they play in. No two seats share one. */
+  color: number;
   /** Ran out of time, or left during a match. Their turns are played for them after a short wait. */
   away: boolean;
   /** Left during a match. The seat goes when the room returns to the lobby. */
@@ -40,6 +43,7 @@ export interface PartySeat {
 export type PartyMove =
   | { type: "open"; settings: PartySettings }
   | { type: "join"; seat: string; name: string }
+  | { type: "color"; seat: string; color: number }
   | { type: "leave" | "away" | "back"; seat: string }
   /** Seat ids in playing order. The seed deals the cards or draws the grid. */
   | { type: "start"; order: string[]; seed: number }
@@ -80,6 +84,7 @@ export interface PartyRoom {
 export type PartyAction =
   | { type: "start" | "leave" | "back" | "lobby" }
   | { type: "join"; name: string }
+  | { type: "color"; color: number }
   | { type: "roll" | "reroll" | "skip" | "next" | "pass" | "timeout"; turn: string }
   | { type: "pick"; turn: string; playerKey: string; positionId: string }
   | { type: "call"; turn: string; stat: TrumpStatId }
@@ -87,9 +92,10 @@ export type PartyAction =
 
 export function parseAction(raw: unknown): PartyAction | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { type, turn, name, playerKey, positionId, stat, cell, playerId } = raw as Record<string, unknown>;
+  const { type, turn, name, playerKey, positionId, stat, cell, playerId, color } = raw as Record<string, unknown>;
   if (type === "start" || type === "leave" || type === "back" || type === "lobby") return { type };
   if (type === "join") return typeof name === "string" ? { type, name } : null;
+  if (type === "color") return isColor(color) ? { type, color } : null;
   if (typeof turn !== "string") return null;
   switch (type) {
     case "roll":
@@ -138,6 +144,9 @@ export function parseSettings(raw: unknown): PartySettings | null {
 }
 
 export const seatOf = (room: PartyRoom, id: string | null) => room.seats.find((s) => s.id === id) ?? null;
+
+/** The colour of each side of the match. */
+export const sideColors = (room: PartyRoom) => room.order.map((id) => seatOf(room, id)!.color);
 
 /** The first person still in the room runs it. */
 export const hostOf = (room: PartyRoom): PartySeat | null => room.seats.find((s) => !s.left) ?? null;
@@ -236,7 +245,13 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
       if (room.match) throw new PartyRuleError("This match has already started. You can join the next one.");
       if (seatOf(room, move.seat)) throw new PartyRuleError("You're already in this room.");
       if (room.seats.length >= maxPlayers) throw new PartyRuleError(`This room is full. ${name} is for up to ${maxPlayers} players.`);
-      return { ...room, seats: [...room.seats, { id: move.seat, name: freeName(room, move.name), away: false, left: false }] };
+      return { ...room, seats: [...room.seats, { id: move.seat, name: freeName(room, move.name), color: freeColor(room.seats.map((s) => s.color)), away: false, left: false }] };
+    }
+    case "color": {
+      if (room.match) throw new PartyRuleError("You can change colour before the next match.");
+      const holder = room.seats.find((s) => s.color === move.color && s.id !== move.seat);
+      if (holder) throw new PartyRuleError(`${holder.name} has ${COLORS[move.color].toLowerCase()}. Pick another colour.`);
+      return mapSeat(room, move.seat, { color: move.color });
     }
     case "leave":
       // Once a match has begun the seat stays, because it is part of the result.

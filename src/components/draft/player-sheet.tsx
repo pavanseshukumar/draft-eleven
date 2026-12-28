@@ -10,6 +10,7 @@ import { displayRating } from "@/domain/rating/display";
 import { rateSeasonPlayer, ratingImpact } from "@/domain/rating/rating";
 import { displayName, recordLabel, type SeasonPlayer, type StatLine } from "@/domain/types";
 import { highScore, num } from "@/lib/format";
+import { roleLabel } from "@/lib/player-line";
 import { cn } from "@/lib/utils";
 
 const statsOf = ({ matches, bat, bowl, fld }: StatLine): [string, string][] => {
@@ -80,6 +81,7 @@ function Record({ sp }: { sp: SeasonPlayer }) {
 export function PlayerSheet({
   entry,
   side,
+  clock,
   team,
   busy,
   hideRatings,
@@ -88,6 +90,8 @@ export function PlayerSheet({
 }: {
   entry: PoolEntry | null;
   side: number;
+  /** Time left, in party mode. */
+  clock?: React.ReactNode;
   team: SeasonPlayer[];
   busy: boolean;
   hideRatings: boolean;
@@ -98,7 +102,7 @@ export function PlayerSheet({
   const { sp } = entry;
   const impact = ratingImpact(team, sp);
   return (
-    <Sheet open onOpenChange={(open) => !open && onClose()} side={side} title={displayName(sp.player)} description={recordLabel(sp.season)}>
+    <Sheet open onOpenChange={(open) => !open && onClose()} side={side} clock={clock} title={displayName(sp.player)} description={`${roleLabel(sp)}, ${recordLabel(sp.season)}`}>
       {!hideRatings && (
         <p className="mb-3">
           Rated <strong className="tnum font-semibold">{displayRating(rateSeasonPlayer(sp).overall)}</strong>.

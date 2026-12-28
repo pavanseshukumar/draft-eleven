@@ -1,23 +1,25 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { RowSkeletons, Bar } from "@/components/layout/screen";
+import { Bar, TileSkeletons } from "@/components/layout/screen";
 import { isMine, Notice, Table, turnTitle, type Seat } from "@/components/play/table";
+import { Ball } from "@/components/ui/ball";
 import { Button } from "@/components/ui/button";
 import { SideDot } from "@/components/ui/row";
 import { Sheet } from "@/components/ui/sheet";
+import { SideTint } from "@/components/ui/side-colors";
 import { formatOf } from "@/domain/config/formats";
-import { POSITIONS } from "@/domain/config/game-config";
+import { POSITIONS, positionName } from "@/domain/config/game-config";
 import { pendingRoll, rerollsRemaining, rollsRemaining, type PoolEntry } from "@/domain/draft/draft";
 import { activeSide, duelCanSkip, duelEvaluate, upcomingTurns, type DuelSession } from "@/domain/duel/duel";
-import type { RollOptions } from "@/domain/types";
+import { displayName, type RollOptions } from "@/domain/types";
 import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PlayerList } from "./player-list";
 import { PlayerSheet } from "./player-sheet";
 import { RollHeader, useRollReveal } from "./roll-header";
 import { useRollPool } from "./use-roll-pool";
-import { latestRating, XiList, XiMeter, xiProgress } from "./xi-list";
+import { latestRating, XiGrid, XiMeter, xiProgress } from "./xi-list";
 
 /** Names one roll of a match, so it is revealed only once. */
 export const rollKey = (duel: DuelSession, side: number) => {
@@ -30,6 +32,7 @@ export function DraftTable({
   options,
   seat,
   animateKey,
+  rolling = false,
   lastPick,
   onRoll,
   onReroll,
@@ -41,6 +44,8 @@ export function DraftTable({
   seat: Seat;
   /** The `rollKey` to reveal with an animation. Any other roll is shown at once. */
   animateKey: string | null;
+  /** This device has asked for a roll and is waiting to hear what it is. */
+  rolling?: boolean;
   /** What happened on the turn before. */
   lastPick: React.ReactNode;
   onRoll: () => void;
@@ -60,9 +65,10 @@ export function DraftTable({
 
   const [teamsOpen, setTeamsOpen] = useState(false);
   const [opened, setOpened] = useState<{ key: string; entry: PoolEntry } | null>(null);
+  const [justPicked, setJustPicked] = useState<{ side: number; name: string; place: string } | null>(null);
   const roll = pendingRoll(draft);
   const key = rollKey(duel, s);
-  const phase = useRollReveal(key, key !== null && key === animateKey, format.hasSeasons);
+  const phase = useRollReveal(key, key !== null && key === animateKey, format.hasSeasons, rolling);
   const { pool, error } = useRollPool(mine ? roll : null, format.id);
   const entries = useMemo(() => (roll && pool ? duelEvaluate(duel, pool) : null), [duel, roll, pool]);
   const seasons = useMemo(() => [...new Set(options.teamSeasons.map((t) => t.season))].sort(), [options]);
@@ -75,7 +81,7 @@ export function DraftTable({
   const players = error ? (
     <Notice>{error} Check your connection, then reroll or reload the page.</Notice>
   ) : !entries ? (
-    <RowSkeletons />
+    <TileSkeletons />
   ) : (
     <>
       {duelCanSkip(duel, entries).ok && (
@@ -123,17 +129,25 @@ export function DraftTable({
         </Bar>
       }
     >
+      {/* Each view fades in over the last. Waiting is one view, however long it takes. */}
+      <div key={choosing ? (entries || error ? key : "wait") : mine && phase !== "idle" ? "wait" : `xi ${s}`} className="animate-appear">
       {choosing ? (
         players
+      ) : mine && phase !== "idle" ? (
+        <TileSkeletons />
       ) : (
         <div className="lg:grid lg:grid-cols-[1fr_18rem] lg:gap-12">
           <section>
-            {lastPick && <p className="pt-4 text-sm" aria-live="polite">{lastPick}</p>}
-            <h2 className="mt-4 mb-1 text-xl">{seat.viewer === home ? "Your XI" : `${duel.sides[home].name}'s XI`}</h2>
-            <XiList draft={homeDraft} hideRatings={hideRatings} />
+            {lastPick && <p className="text-sm" aria-live="polite">{lastPick}</p>}
+            <h2 className="mt-2 mb-2 text-lg">{seat.viewer === home ? "Your XI" : `${duel.sides[home].name}'s XI`}</h2>
+            <XiGrid
+              draft={homeDraft}
+              hideRatings={hideRatings}
+              last={next[0] !== undefined && <span className="flex min-w-0 items-center gap-2 text-sm"><SideDot side={next[0]} /> <span className="truncate">Next: {duel.sides[next[0]].name}</span></span>}
+            />
           </section>
-          <section className="max-lg:mt-6">
-            <h2 className="mt-4 mb-3 text-xl">After this turn</h2>
+          <section className="max-lg:hidden">
+            <h2 className="mt-2 mb-3 text-lg">After this turn</h2>
             <ol className="space-y-2.5">
               {next.map((side, i) => (
                 <li key={i} className="flex items-center gap-2.5"><SideDot side={side} /> <span className="truncate">{duel.sides[side].name}</span></li>
@@ -142,26 +156,46 @@ export function DraftTable({
           </section>
         </div>
       )}
+      </div>
 
       <PlayerSheet
         // The turn can pass while this is open, when the clock runs out.
         entry={choosing && opened?.key === key ? opened.entry : null}
         side={s}
+        clock={seat.clock}
         team={draft.selections.map((x) => x.player)}
         busy={seat.busy}
         hideRatings={hideRatings}
         onPick={async (entry, positionId) => {
+          const place = POSITIONS.find((p) => p.id === positionId)!;
+          setJustPicked({ side: s, name: displayName(entry.sp.player), place: positionName(place).toLowerCase() });
+          window.scrollTo({ top: 0 });
           if (await onPick(entry, positionId)) setOpened(null);
+          else setJustPicked(null);
         }}
         onClose={() => setOpened(null)}
       />
-      {teamsOpen && <TeamsSheet duel={duel} first={home} entries={choosing ? entries : null} onClose={() => setTeamsOpen(false)} />}
+      {justPicked && (
+        // Taps pass through, and the turn and clock stay in view above it.
+        <SideTint side={justPicked.side}>
+        <div
+          aria-hidden="true"
+          onAnimationEnd={(e) => e.target === e.currentTarget && setJustPicked(null)}
+          className="pointer-events-none fixed inset-x-0 top-[calc(4rem+env(safe-area-inset-top))] bottom-0 z-[45] flex animate-picked flex-col items-center justify-center bg-white p-6 text-center text-ink"
+        >
+          <Ball className="size-20" />
+          <span className="mt-6 max-w-full text-2xl font-semibold wrap-anywhere">{justPicked.name}</span>
+          <span className="mt-1 text-quiet">Picked as {justPicked.place}</span>
+        </div>
+        </SideTint>
+      )}
+      {teamsOpen && <TeamsSheet clock={seat.clock} duel={duel} first={home} entries={choosing ? entries : null} onClose={() => setTeamsOpen(false)} />}
     </Table>
   );
 }
 
 /** Every XI, one at a time. */
-function TeamsSheet({ duel, first, entries, onClose }: { duel: DuelSession; first: number; entries: PoolEntry[] | null; onClose: () => void }) {
+function TeamsSheet({ duel, first, entries, clock, onClose }: { clock?: React.ReactNode; duel: DuelSession; first: number; entries: PoolEntry[] | null; onClose: () => void }) {
   const [side, setSide] = useState(first);
   const { name, draft } = duel.sides[side];
   const rating = duel.hideRatings ? null : latestRating(draft);
@@ -170,24 +204,25 @@ function TeamsSheet({ duel, first, entries, onClose }: { duel: DuelSession; firs
       open
       onOpenChange={(open) => !open && onClose()}
       side={side}
+      clock={clock}
       title={`${name}'s XI`}
       description={`${xiProgress(draft)}.${rating === null ? "" : ` Team rating ${rating}.`} ${pluralize(rollsRemaining(draft), "roll")} left.`}
     >
-      <div role="group" aria-label="Whose XI" className="-mx-6 mb-2 flex gap-1.5 overflow-x-auto px-6 [scrollbar-width:none]">
+      <div role="group" aria-label="Whose XI" className="sticky top-0 z-10 -mx-6 flex gap-1.5 overflow-x-auto bg-white px-6 pt-1 pb-3 [scrollbar-width:none]">
         {duel.sides.map((t, i) => (
+          <SideTint key={i} side={i}>
           <button
-            key={i}
             type="button"
-            data-side={i}
             aria-pressed={i === side}
             onClick={() => setSide(i)}
             className={cn("h-11 shrink-0 rounded-full px-4 text-sm font-medium", i === side ? "bg-ink text-white" : "bg-tint text-ink")}
           >
             {t.name}
           </button>
+          </SideTint>
         ))}
       </div>
-      <XiList draft={draft} entries={side === activeSide(duel) ? entries : null} hideRatings={duel.hideRatings ?? false} />
+      <XiGrid draft={draft} entries={side === activeSide(duel) ? entries : null} hideRatings={duel.hideRatings ?? false} />
     </Sheet>
   );
 }

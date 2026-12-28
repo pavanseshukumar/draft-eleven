@@ -1,4 +1,7 @@
+"use client";
+
 import { cn } from "cn";
+import { useSideColor } from "@/components/ui/side-colors";
 
 /**
  * Every page: a soft colour with the one thing to know on it, and a white sheet with the details.
@@ -11,6 +14,7 @@ export function Screen({
   children,
   bar,
   fit = false,
+  pinned = false,
 }: {
   side?: number;
   /** The slim first row: whose turn it is, or the app's name. */
@@ -21,15 +25,21 @@ export function Screen({
   bar?: React.ReactNode;
   /** Leaves little space at the end, for a page meant to be seen without scrolling. */
   fit?: boolean;
+  /** Keeps the first row on screen while the rest scrolls. It is 4rem high. */
+  pinned?: boolean;
 }) {
+  const first = top && <div className="flex min-h-16 items-center justify-between gap-3">{top}</div>;
   return (
-    <div data-side={side} className="flex min-h-dvh flex-col bg-tint pt-[env(safe-area-inset-top)] text-ink">
-      <header className={cn("mx-auto w-full max-w-5xl px-6 pb-7", fit && "short:pb-4")}>
-        {top && <div className="flex min-h-16 items-center justify-between gap-3">{top}</div>}
-        {header && <div className={cn("pt-3", fit && "short:pt-0")}>{header}</div>}
+    <div data-side={useSideColor(side)} className="flex min-h-dvh flex-col bg-tint text-ink">
+      <div className={cn("bg-tint pt-[env(safe-area-inset-top)]", pinned && "sticky top-0 z-20")}>
+        {pinned && <div className="mx-auto w-full max-w-5xl px-6">{first}</div>}
+      </div>
+      <header className={cn("mx-auto w-full max-w-5xl px-6", pinned ? "pb-5" : "pb-6", fit && "short:pb-4")}>
+        {!pinned && first}
+        {header && <div className={cn("animate-appear", pinned ? "pt-1" : "pt-2", fit && "short:pt-0")}>{header}</div>}
       </header>
       <main className="flex-1 rounded-t-[28px] bg-white">
-        <div className={cn("mx-auto w-full max-w-5xl px-6 pt-3", bar ? "pb-[calc(8rem+env(safe-area-inset-bottom))]" : fit ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-12")}>{children}</div>
+        <div className={cn("mx-auto w-full max-w-5xl animate-appear px-6 pt-3", bar ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : fit ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-12")}>{children}</div>
       </main>
       {bar}
     </div>
@@ -57,6 +67,18 @@ export const RowSkeletons = ({ rows = 5 }: { rows?: number }) => (
         <Bone className="h-13 w-19" />
       </div>
     ))}
+  </div>
+);
+
+/** Where the players of a roll are about to be. */
+export const TileSkeletons = () => (
+  <div aria-hidden="true">
+    <div className="flex gap-1.5 overflow-hidden py-2">
+      {["w-14", "w-24", "w-24", "w-28"].map((w, i) => <Bone key={i} className={cn("h-11 shrink-0 rounded-full", w)} />)}
+    </div>
+    <div className="grid grid-cols-2 gap-1.5 pt-2 sm:grid-cols-3 lg:grid-cols-4">
+      {Array.from({ length: 10 }, (_, i) => <Bone key={i} className="h-19" />)}
+    </div>
   </div>
 );
 

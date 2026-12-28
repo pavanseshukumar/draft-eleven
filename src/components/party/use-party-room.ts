@@ -85,5 +85,5 @@ export function usePartyRoom(code: string) {
     }
   }, [code, entries, failed, settings, cards.set, cards.failed]);
 
-  return { state, seen: feed.seen, online: feed.online, clockOffset: feed.clockOffset };
+  return { state, cards: cards.set, seen: feed.seen, online: feed.online, clockOffset: feed.clockOffset };
 }

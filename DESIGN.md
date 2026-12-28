@@ -176,7 +176,7 @@ Derived from the pair, so nothing on screen is plain grey.
 
 ## Layout
 
-A single column, at most 64rem wide with 24px gutters. The header sits on the tint; the sheet fills the rest. Rows are 76px high (60px for empty places). From 1024px, lists become two columns or gain an aside; nothing else is rearranged. The bottom bar is 16px from the sides and 20px from the bottom, or the safe area. Pages leave 8rem under their content for it.
+A single column, at most 64rem wide with 24px gutters. The header sits on the tint; the sheet fills the rest. Rows are 76px high. From 1024px, lists become two columns or gain an aside; nothing else is rearranged. The bottom bar is 16px from the sides and 20px from the bottom, or the safe area. Pages leave 6.5rem under their content for it.
 
 ## Elevation & Depth
 
@@ -209,8 +209,32 @@ Name in Row, small print in Quiet, and one number chip at the end. A tappable ro
 ### Navigation
 Three tabs in the ink bar: Play, History, Account. The current one is filled with Bright. From 768px they become pills at the top of the page. During a match the bar shows the score instead, and leaving is behind the menu button.
 
+### Tiles
+Places in an XI and the players of a roll are mist tiles, two across on phones, three or four on wider screens, 6px apart. All eleven places fit one phone screen without scrolling; a filled place turns tint. A player tile has three short lines: name, role, and the one figure they are known by. Long first names shorten to an initial.
+
+### Side by side
+A finished draft puts the teams in columns, each in its own colour, with the places level across. The best rating at each place is on ink. More than two teams slide sideways on a phone. The order of picks opens in a sheet.
+
+### Player colours
+Twelve, numbered 0 to 11 in `COLORS` and `data-side`. Players choose one in the lobby or the setup page, and no two in a match share one. Inside a match `SideColors` turns a side into its colour.
+
+### Room code
+Five white boxes with one invisible field over them, so typing, pasting and deleting work as usual.
+
+### The ball
+A cricket ball spins wherever something is on its way: a roll, a room opening, a match starting. A pick fills the space under the turn row for three quarters of a second, and taps pass through it.
+
+### Moving between views
+New content fades in over 0.28s; a rolled name rises into place over 0.32s. The header keeps one height through a roll, so the sheet never jumps. Waiting is drawn as the shape of what is coming, never a blank.
+
+### Clock
+A white pill beside the turn, with tabular numerals. From 10 seconds it turns red for everyone, and blinks for the player whose turn it is. With reduced motion it stays red and still.
+
+### What stays on screen
+During a game the turn and clock stay at the top, with the search and filters under them, while the list scrolls. Taps answer at once: the roll starts spinning and a pick shows before the server replies. If the server refuses, the move is taken back with a message.
+
 ### Sheets
-Rise from the bottom on phones and sit in the middle on larger screens. A sheet with a text field opens from the top, clear of the keyboard.
+During a timed turn the clock is in the sheet too, beside the close button. The title and close button stay put; only the content under them scrolls, inside the rounded corners. Rise from the bottom on phones and sit in the middle on larger screens. A sheet with a text field opens from the top, clear of the keyboard.
 
 ### The Handover (signature)
 - The tint, ink, bright and mark cross-fade together in 250ms, ease-out, when the turn changes.

@@ -75,14 +75,14 @@ function Entry({ entry }: { entry: HistoryEntry }) {
           ))}
         </ol>
         {entry.xis && (
-          <div className="mt-4 gap-x-10 sm:grid sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-2 gap-x-5 sm:gap-x-10">
             {entry.xis.map((xi, i) => (
-              <section key={i} className="mt-4">
-                <h3 className="mb-1 font-semibold">{xi.name}&apos;s XI</h3>
+              <section key={i} className="mt-4 min-w-0">
+                <h3 className="mb-1 truncate font-semibold">{xi.name}&apos;s XI</h3>
                 <ol>
                   {xi.picks.map((p, j) => (
-                    <li key={j} className="flex justify-between gap-4 py-1 text-sm">
-                      <span className="min-w-0">{p.player} <span className="text-quiet">{p.from}</span></span>
+                    <li key={j} className="flex justify-between gap-2 py-1 text-sm">
+                      <span className="min-w-0"><span className="block truncate">{p.player}</span><span className="block text-xs text-quiet">{p.from}</span></span>
                       <span className="tnum">{p.rating}</span>
                     </li>
                   ))}
