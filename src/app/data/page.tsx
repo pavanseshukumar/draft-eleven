@@ -57,7 +57,7 @@ export default function DataPage() {
           </ul>
           <p className="text-sm text-quiet">
             Batting position is the order of arrival at the crease. Players whose bowling type isn&apos;t known can only fill the bowler and
-            all-rounder places. Draft XI is not affiliated with the IPL, the BCCI or any team.
+            all-rounder places. Gully Club is not affiliated with the IPL, the BCCI or any team.
           </p>
         </Section>
 

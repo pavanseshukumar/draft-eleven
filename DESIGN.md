@@ -1,5 +1,5 @@
 ---
-name: Draft XI
+name: Gully Club
 description: Cricket games to play with friends, where the whole screen belongs to whoever is playing.
 colors:
   blue-tint: "#dcebfa"
@@ -117,7 +117,7 @@ components:
     rounded: "{rounded.bar}"
 ---
 
-# Design System: Draft XI
+# Design System: Gully Club
 
 ## Overview
 

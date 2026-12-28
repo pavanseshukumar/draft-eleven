@@ -5,7 +5,7 @@ primary_target: "src/app/layout.tsx"
 related_targets: []
 ---
 
-# Draft XI: the whole app
+# Gully Club: the whole app
 
 - Scope: every screen. Sign in, choose a game, set up, lobby, the three games, results, history, account.
 - Mode: operate. Audience: two to six friends on phones, one shared phone or one each.

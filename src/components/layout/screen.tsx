@@ -10,6 +10,7 @@ export function Screen({
   header,
   children,
   bar,
+  fit = false,
 }: {
   side?: number;
   /** The slim first row: whose turn it is, or the app's name. */
@@ -18,15 +19,17 @@ export function Screen({
   children: React.ReactNode;
   /** Floats at the bottom of the screen. */
   bar?: React.ReactNode;
+  /** Leaves little space at the end, for a page meant to be seen without scrolling. */
+  fit?: boolean;
 }) {
   return (
     <div data-side={side} className="flex min-h-dvh flex-col bg-tint pt-[env(safe-area-inset-top)] text-ink">
-      <header className="mx-auto w-full max-w-5xl px-6 pb-7">
+      <header className={cn("mx-auto w-full max-w-5xl px-6 pb-7", fit && "short:pb-4")}>
         {top && <div className="flex min-h-16 items-center justify-between gap-3">{top}</div>}
-        {header && <div className="pt-3">{header}</div>}
+        {header && <div className={cn("pt-3", fit && "short:pt-0")}>{header}</div>}
       </header>
       <main className="flex-1 rounded-t-[28px] bg-white">
-        <div className={cn("mx-auto w-full max-w-5xl px-6 pt-3", bar ? "pb-[calc(8rem+env(safe-area-inset-bottom))]" : "pb-12")}>{children}</div>
+        <div className={cn("mx-auto w-full max-w-5xl px-6 pt-3", bar ? "pb-[calc(8rem+env(safe-area-inset-bottom))]" : fit ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-12")}>{children}</div>
       </main>
       {bar}
     </div>
@@ -42,7 +45,7 @@ export function Bar({ className, children }: { className?: string; children: Rea
   );
 }
 
-export const Wordmark = () => <span className="text-lg font-semibold">Draft XI</span>;
+export const Wordmark = () => <span className="text-lg font-semibold">Gully Club</span>;
 
 const Bone = ({ className }: { className: string }) => <div className={cn("animate-pulse rounded-2xl bg-mist", className)} />;
 

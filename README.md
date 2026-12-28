@@ -1,4 +1,4 @@
-# Draft XI
+# Gully Club
 
 Cricket games to play with friends, built on real match records. Three games, for 2 to 6 people:
 
@@ -120,4 +120,4 @@ See [data/README.md](data/README.md) and `data/processed/validation_report.md`.
 - There are no player photos or team logos. Neutral monograms are used until licensed assets are available.
 - A room is readable by anyone who is signed in and knows its code, including the names the players typed.
 
-Draft XI is not affiliated with the IPL, BCCI or any franchise. Team names are used only to identify historical records.
+Gully Club is not affiliated with the IPL, BCCI or any franchise. Team names are used only to identify historical records.

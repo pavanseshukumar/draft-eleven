@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-28T10:59:16+00:00",
-  "title": "Design System: Draft XI",
+  "title": "Design System: Gully Club",
   "extensions": {
     "colorMeta": {
       "blue-tint": {
@@ -449,6 +449,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "8ab3fb06e4768581ffdc3fba655d2c3d7f8ce3b839c7790acece38502b996ece"
+    "digest": "3e2e30deb0be99176518e92fdd56911e34c4cc21040ed49264cd9baaaab562db"
   }
 }

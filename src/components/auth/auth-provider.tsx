@@ -60,9 +60,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (!accountsConfigured)
     return (
-      <Screen top={<span className="text-lg font-semibold">Draft XI</span>} header={<h1 className="text-3xl">Sign-in isn&apos;t set up</h1>}>
+      <Screen top={<span className="text-lg font-semibold">Gully Club</span>} header={<h1 className="text-3xl">Sign-in isn&apos;t set up</h1>}>
         <p className="max-w-prose py-5">
-          This copy of Draft XI has no Firebase settings yet. Fill in the values listed in <code>.env.example</code>, then restart it.
+          This copy of Gully Club has no Firebase settings yet. Fill in the values listed in <code>.env.example</code>, then restart it.
         </p>
       </Screen>
     );

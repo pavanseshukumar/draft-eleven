@@ -13,7 +13,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Screen, Wordmark } from "@/components/layout/screen";
 import { Button } from "@/components/ui/button";
-import { Field, FormError } from "@/components/ui/field";
+import { Field, FormError, PasswordField } from "@/components/ui/field";
 import { MAX_NAME_LENGTH } from "@/domain/names";
 import { parseCode } from "@/domain/party/party";
 import { firebaseAuth } from "@/lib/firebase";
@@ -68,48 +68,49 @@ export function SignIn({ onNamed }: { onNamed: () => void }) {
 
   return (
     <Screen
-      top={<Wordmark />}
+      fit
+      top={<div className="mx-auto"><Wordmark /></div>}
       header={
-        <>
-          <h1 className="max-w-md text-3xl">{room ? <>You&apos;re invited to room {room}</> : "Cricket games to play with friends"}</h1>
-          <p className="mt-3 max-w-md text-lg">
+        <div className="mx-auto max-w-md text-center sm:short:max-w-none">
+          <h1 className="text-3xl short:text-2xl">{room ? <>You&apos;re invited to room {room}</> : "Cricket games to play with friends"}</h1>
+          <p className="mt-3 text-lg text-balance short:hidden">
             {room ? "Sign in to take your place." : "Draft an XI from real teams, or settle it with trump cards and noughts and crosses."}
           </p>
-        </>
+        </div>
       }
     >
-      <div className="max-w-md py-5">
-        <Button variant="soft" size="lg" className="w-full" disabled={busy} onClick={() => run(() => signInWithPopup(firebaseAuth(), new GoogleAuthProvider()))}>
+      <div className="mx-auto max-w-md pt-3 short:pt-1">
+        <Button variant="soft" size="lg" className="w-full sm:w-full short:h-12" disabled={busy} onClick={() => run(() => signInWithPopup(firebaseAuth(), new GoogleAuthProvider()))}>
           <GoogleMark /> Continue with Google
         </Button>
 
-        <h2 className="mt-9 mb-4 text-xl">{creating ? "Create an account with email" : "Or sign in with email"}</h2>
+        <h2 className="mt-6 mb-3 text-center text-xl short:mt-4 short:mb-2">{creating ? "Create an account with email" : "Or sign in with email"}</h2>
         <form
-          className="space-y-4"
+          className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
             withEmail();
           }}
         >
           {creating && (
-            <Field label="Your name, as friends will see it" value={name} maxLength={MAX_NAME_LENGTH} required autoComplete="nickname" onChange={(e) => setName(e.target.value)} />
+            <Field label="Your name, as friends will see it" value={name} maxLength={MAX_NAME_LENGTH} required autoComplete="nickname" className="short:h-12" onChange={(e) => setName(e.target.value)} />
           )}
-          <Field label="Email" type="email" value={email} required autoComplete="email" onChange={(e) => setEmail(e.target.value)} />
-          <Field
+          <Field label="Email" type="email" value={email} required autoComplete="email" className="short:h-12" onChange={(e) => setEmail(e.target.value)} />
+          <PasswordField
             label="Password"
-            type="password"
             value={password}
             required
             minLength={creating ? 6 : undefined}
+            className="short:h-12"
             autoComplete={creating ? "new-password" : "current-password"}
             onChange={(e) => setPassword(e.target.value)}
           />
           {error && <FormError>{error}</FormError>}
-          <Button type="submit" size="lg" className="w-full sm:w-full" disabled={busy}>
+          <Button type="submit" size="lg" className="w-full sm:w-full short:h-12" disabled={busy}>
             {busy ? "One moment…" : creating ? "Create account" : "Sign in"}
           </Button>
         </form>
-        <div className="mt-3 flex flex-wrap justify-between gap-x-6">
+        <div className="mt-1 flex flex-wrap justify-center gap-x-8">
           <button
             type="button"
             className="link min-h-11 font-medium"

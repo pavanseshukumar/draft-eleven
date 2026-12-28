@@ -1,8 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* Small phones, and laptops with a lot of browser around the page. */
+@custom-variant short (@media (max-height: 800px));
+
 /*
- * Draft XI. One soft colour fills the screen and belongs to whoever is playing.
+ * Gully Club. One soft colour fills the screen and belongs to whoever is playing.
  * `data-side="0"` to `"5"` sets that player's colours for everything inside it.
  *   tint    the screen
  *   ink     text, primary buttons and the bottom bar

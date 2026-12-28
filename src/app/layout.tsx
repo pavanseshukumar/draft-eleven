@@ -7,7 +7,7 @@ import "./globals.css";
 const onest = Onest({ variable: "--font-onest", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Draft XI: cricket games to play with friends", template: "%s · Draft XI" },
+  title: { default: "Gully Club: cricket games to play with friends", template: "%s · Gully Club" },
   description: "Draft an XI, play trump cards or noughts and crosses with real IPL, ODI, Test and T20 records. On one phone or a phone each.",
 };
 

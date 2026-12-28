@@ -18,6 +18,7 @@ const byAccount = new Map<string, Saves>();
 export function savesFor(uid: string): Saves {
   let saves = byAccount.get(uid);
   if (!saves) {
+    // The app's first name. Changing it would lose the matches people have in progress.
     const store = <T,>(name: string) => deviceStore<T>(`draft-xi:${uid}:${name}`);
     saves = {
       match: { draft: store("draft"), trumps: store("trumps"), noughts: store("noughts") },

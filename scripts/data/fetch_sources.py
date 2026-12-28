@@ -1,4 +1,4 @@
-"""Download the raw source datasets used by Draft XI.
+"""Download the raw source datasets used by Gully Club.
 
 Sources
 -------
@@ -29,7 +29,7 @@ import zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from countries import FORMATS, countries_for  # noqa: E402
 
-USER_AGENT = "draft-xi-data-import/0.1 (open-source cricket strategy game)"
+USER_AGENT = "gully-club-data-import/0.1 (open-source cricket strategy game)"
 
 CRICSHEET_FILES = {
     "ipl/ipl_json.zip": "https://cricsheet.org/downloads/ipl_json.zip",

@@ -7,7 +7,7 @@ Chargers and Sunrisers Hyderabad are separate franchises, as are Gujarat Lions
 and Gujarat Titans.
 
 Colours are neutral identity colours used for UI accents only; no logos or
-trademarked artwork are shipped with Draft XI.
+trademarked artwork are shipped with Gully Club.
 """
 
 FRANCHISES = {
@@ -51,7 +51,7 @@ NAME_TO_FRANCHISE = {
 }
 
 # Cricsheet's season label for a few early IPL editions spans two years
-# ("2007/08" for IPL 2008). Draft XI uses the calendar year the tournament was
+# ("2007/08" for IPL 2008). Gully Club uses the calendar year the tournament was
 # played, taken from the first match date.
 
 # International teams that are not national sides; they never determine nationality.

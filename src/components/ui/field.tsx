@@ -1,7 +1,8 @@
 "use client";
 
 import { cn } from "cn";
-import { useId } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { useId, useState } from "react";
 
 export function Input({ className, ...props }: React.ComponentProps<"input">) {
   return (
@@ -23,6 +24,33 @@ export function Field({ label, error, ...props }: React.ComponentProps<"input"> 
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
       <Input id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-e` : undefined} {...props} />
       {error && <FormError id={`${id}-e`}>{error}</FormError>}
+    </div>
+  );
+}
+
+/** A password that can be shown, to check it before sending. */
+export function PasswordField({ label, className, ...props }: Omit<React.ComponentProps<"input">, "type"> & { label: string }) {
+  const id = useId();
+  const [shown, setShown] = useState(false);
+  const Icon = shown ? EyeOff : Eye;
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
+      <div className="relative">
+        {/* Edge adds an eye of its own. */}
+        <Input id={id} type={shown ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} className={cn("pr-13 [&::-ms-reveal]:hidden", className)} {...props} />
+        <button
+          type="button"
+          aria-label={shown ? "Hide password" : "Show password"}
+          // Keeps the cursor in the field, so a phone's keyboard stays open.
+          onPointerDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setShown(!shown)}
+          className="absolute inset-y-0 right-1 my-auto flex size-11 items-center justify-center rounded-xl text-quiet transition-colors duration-150 hover:text-ink"
+        >
+          <Icon className="size-5" aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 }

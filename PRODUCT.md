@@ -12,7 +12,7 @@ Groups of two to six friends who follow cricket. They play against each other ei
 
 ## Product Purpose
 
-Draft XI lets friends compete on what they know about cricket history. It works when someone can sign in, start a match and get friends into it within a minute, and when a finished match is worth looking back at.
+Gully Club lets friends compete on what they know about cricket history. It works when someone can sign in, start a match and get friends into it within a minute, and when a finished match is worth looking back at.
 
 ## Positioning
 
@@ -36,12 +36,12 @@ Every team, player and number comes from real match records. A roll gives a real
 
 ## Brand Commitments
 
-The name is Draft XI. No other identity is fixed; the user asked for a complete redesign.
+The name is Gully Club. No other identity is fixed; the user asked for a complete redesign.
 
 ## Evidence on Hand
 
 - Real datasets in `data/processed/`. Match data from Cricsheet (ODC-By 1.0) and some career totals from Wikipedia (CC BY-SA 4.0) must stay credited in the app.
-- There are no licensed player photos, team logos or testimonials, and none may be invented. Draft XI is not affiliated with the IPL, BCCI or any franchise.
+- There are no licensed player photos, team logos or testimonials, and none may be invented. Gully Club is not affiliated with the IPL, BCCI or any franchise.
 
 ## Product Principles
 

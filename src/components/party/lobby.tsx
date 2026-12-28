@@ -27,7 +27,7 @@ function Invite({ code, game }: { code: string; game: string }) {
   const share = async () => {
     if (!navigator.share) return copy();
     try {
-      await navigator.share({ title: "Draft XI", text: `Play ${game} with me on Draft XI. Room ${code}.`, url: link() });
+      await navigator.share({ title: "Gully Club", text: `Play ${game} with me on Gully Club. Room ${code}.`, url: link() });
     } catch {
       // Closing the share sheet is not an error.
     }
