@@ -9,12 +9,13 @@ import { cn } from "@/lib/utils";
 export const NAV = [
   { href: "/", label: "Dashboard", short: "Home", icon: Home },
   { href: "/draft", label: "Draft Room", short: "Draft", icon: Dices },
-  { href: "/duel", label: "Versus", short: "Versus", icon: Swords },
+  { href: "/versus", label: "Versus", short: "Versus", icon: Swords },
   { href: "/xi", label: "My XI", short: "XI", icon: Shield },
 ] as const;
 
 const isActive = (pathname: string | null, href: string) =>
-  pathname !== null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  pathname !== null &&
+  (href === "/" ? pathname === "/" : pathname.startsWith(href) || (href === "/versus" && pathname.startsWith("/duel")));
 
 /** Navigation reads the URL, so it streams in; the static shell shows the same links without the active marker. */
 export function DesktopNav() {

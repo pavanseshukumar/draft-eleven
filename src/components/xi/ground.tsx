@@ -35,7 +35,7 @@ function Slot({ position, selection, onOpen, index }: { position: PositionDef; s
   const keyStat =
     position.zone === "attack"
       ? `${sp.season.bowl.wkts} wkts · econ ${num(sp.season.bowl.econ, 2)}`
-      : `${num(sp.season.bat.runs)} runs · SR ${num(sp.season.bat.sr, 1)}`;
+      : `${num(sp.season.bat.runs)} runs · ${sp.season.bat.sr === null ? `avg ${num(sp.season.bat.avg, 1)}` : `SR ${num(sp.season.bat.sr, 1)}`}`;
   return (
     <motion.button
       type="button"

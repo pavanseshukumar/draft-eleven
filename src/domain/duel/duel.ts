@@ -20,6 +20,7 @@ import {
   type DraftSession,
   type PoolEntry,
 } from "../draft/draft";
+import { cleanNames } from "../names";
 import { rateSeasonPlayer, teamStrength, type TeamStrength } from "../rating/rating";
 import { hashSeed } from "../rng";
 import { recordLabel, type Franchise, type SeasonPlayer, type TeamSeason } from "../types";
@@ -59,8 +60,6 @@ export interface DuelSession {
 
 export class DuelRuleError extends Error {}
 
-export const MAX_NAME_LENGTH = 24;
-
 /** Snake order. For three sides: slot 0 → A, 1 → B, 2 → C, 3 → C, 4 → B, 5 → A, 6 → A, … */
 export function sideForSlot(slot: number, sides: number): SideIndex {
   const round = Math.floor(slot / sides);
@@ -70,23 +69,6 @@ export function sideForSlot(slot: number, sides: number): SideIndex {
 
 const sideOpen = (duel: DuelSession, side: SideIndex) => duel.sides[side].draft.status === "in-progress";
 const anySideOpen = (duel: DuelSession) => duel.sides.some((_, i) => sideOpen(duel, i));
-
-export function cleanName(raw: string, fallback: string): string {
-  const name = raw.replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH);
-  return name || fallback;
-}
-
-/** Tidied names in pick order. Blanks become "Player n" and repeats get a number. */
-function uniqueNames(raw: string[]): string[] {
-  const used = new Set<string>();
-  return raw.map((r, i) => {
-    const base = cleanName(r, `Player ${i + 1}`);
-    let name = base;
-    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} (${n})`;
-    used.add(name.toLowerCase());
-    return name;
-  });
-}
 
 export interface DuelOptions {
   format?: Format;
@@ -105,7 +87,7 @@ export function createDuel(id: string, seed: number, names: string[], now: strin
     createdAt: now,
     updatedAt: now,
     status: "in-progress",
-    sides: uniqueNames(names).map((name, i) => ({
+    sides: cleanNames(names).map((name, i) => ({
       name,
       draft: createDraft(`${id}:${"abcdef"[i]}`, hashSeed(seed, "duel-side", i), now, { format }),
     })),

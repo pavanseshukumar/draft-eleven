@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Data & methodology" };
 
 function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="surface scroll-mt-20 p-5 sm:p-6">
+    <section id={id} className="surface min-w-0 scroll-mt-20 p-5 sm:p-6">
       <h2 className="mb-3 font-heading text-lg font-bold">{title}</h2>
       <div className="space-y-3 text-sm text-muted-foreground [&_strong]:text-foreground">{children}</div>
     </section>
@@ -37,7 +37,7 @@ export default function DataPage() {
       <PageHeader
         eyebrow="Data & methodology"
         title="Where the numbers come from"
-        description="Draft XI never invents historical records. Every player-team-season and statistic is derived from published ball-by-ball data; anything the sources cannot supply is marked as missing."
+        description="Draft XI never invents historical records. Every player-team-season and statistic comes from published ball-by-ball data or, for some international careers, Wikipedia; anything the sources cannot supply is marked as missing."
       />
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="IPL dataset">
@@ -88,34 +88,49 @@ export default function DataPage() {
 
         {international.length > 0 && (
           <Section title="ODI, Test and T20 datasets" id="international">
-            <table className="tnum w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs">
-                  <th scope="col" className="py-1.5 pr-3 font-normal">Format</th>
-                  <th scope="col" className="py-1.5 pr-3 font-normal">Years</th>
-                  <th scope="col" className="py-1.5 pr-3 text-right font-normal">Matches</th>
-                  <th scope="col" className="py-1.5 pr-3 text-right font-normal">Players</th>
-                  <th scope="col" className="py-1.5 text-right font-normal">Pace/spin curated by AI</th>
-                </tr>
-              </thead>
-              <tbody>
-                {international.map(({ id, label, data }) => (
-                  <tr key={id} className="border-t border-border">
-                    <th scope="row" className="py-1.5 pr-3 text-left font-semibold text-foreground">{label}</th>
-                    <td className="py-1.5 pr-3">{data.meta.years?.join("–")}</td>
-                    <td className="py-1.5 pr-3 text-right">{data.meta.counts.matches.toLocaleString()}</td>
-                    <td className="py-1.5 pr-3 text-right">{data.meta.counts.players}</td>
-                    <td className="py-1.5 text-right">{data.players.filter((p) => p.bowlingTypeSource === "enrichment:ai-curated").length}</td>
+            <div className="overflow-x-auto">
+              <table className="tnum w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs">
+                    <th scope="col" className="py-1.5 pr-3 font-normal">Format</th>
+                    <th scope="col" className="py-1.5 pr-3 font-normal">Years</th>
+                    <th scope="col" className="py-1.5 pr-3 text-right font-normal">Matches</th>
+                    <th scope="col" className="py-1.5 pr-3 text-right font-normal">Players</th>
+                    <th scope="col" className="py-1.5 pr-3 text-right font-normal">Totals from Wikipedia</th>
+                    <th scope="col" className="py-1.5 text-right font-normal">Pace/spin curated by AI</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {international.map(({ id, label, data }) => (
+                    <tr key={id} className="border-t border-border">
+                      <th scope="row" className="py-1.5 pr-3 text-left font-semibold text-foreground">{label}</th>
+                      <td className="py-1.5 pr-3">{data.meta.years?.join("–")}</td>
+                      <td className="py-1.5 pr-3 text-right">{data.meta.counts.matches.toLocaleString()}</td>
+                      <td className="py-1.5 pr-3 text-right">{data.meta.counts.players}</td>
+                      <td className="py-1.5 pr-3 text-right">{data.meta.counts.wikipediaTotals ?? 0}</td>
+                      <td className="py-1.5 text-right">{data.players.filter((p) => p.bowlingTypeSource === "enrichment:ai-curated").length}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <p>
               A roll is a country, with no year. Each player has one record per country, covering every match in the format. They need
               at least 10 ODIs, 10 T20 internationals or 5 Tests to be in the pool.
             </p>
             <ul className="list-disc space-y-1 pl-4">
-              <li>Ball-by-ball records start in 2001 for Tests, 2002 for ODIs and 2005 for T20 internationals, so earlier matches are missing from careers that began before then.</li>
+              <li>
+                Ball-by-ball records start in 2001 for Tests, 2002 for ODIs and 2005 for T20 internationals, and miss many matches
+                before about 2006. Where a player&apos;s{" "}
+                <a className="text-gold underline-offset-4 hover:underline" href="https://en.wikipedia.org/" target="_blank" rel="noreferrer">Wikipedia</a>{" "}
+                article counts more matches, its career totals are used instead (CC BY-SA 4.0). Each player&apos;s details link to the
+                article.
+              </li>
+              <li>
+                Wikipedia has no strike rates, fours or sixes. They come from ball-by-ball records when those cover at least 90% of the
+                career, and are otherwise left blank. Ratings then use the strike rate from the recorded matches.
+              </li>
+              <li>Players who retired before the records begin, or played only a few recorded matches, are not in the pools.</li>
               <li>The source has no Afghanistan matches, so Afghanistan can&apos;t be rolled. Ireland have played too few Tests to be in that format.</li>
               <li>Where no source gives a bowler&apos;s type, pace or spin was filled in by an AI model from general knowledge. Those entries are unverified.</li>
             </ul>

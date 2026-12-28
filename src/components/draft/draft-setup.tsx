@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { formatOf, type Format } from "@/domain/config/formats";
 import { POSITIONS } from "@/domain/config/game-config";
 import type { DraftSession } from "@/domain/draft/draft";
-import { MAX_NAME_LENGTH } from "@/domain/duel/duel";
+import { MAX_NAME_LENGTH } from "@/domain/names";
 import { FormatPicker } from "./format-picker";
 
 /** Choose a format and a team name, then go to the draft room. */

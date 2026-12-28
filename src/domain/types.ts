@@ -33,6 +33,17 @@ export interface BattingStats {
   phase: PhaseSplit;
 }
 
+/**
+ * Batting shown for a season or career. Career totals taken from Wikipedia have no innings or
+ * balls faced, and no fours, sixes or strike rate when too few of the matches were recorded.
+ */
+export type BattingLine = Omit<BattingStats, "inns" | "no" | "balls" | "fours" | "sixes" | "ducks"> & {
+  [K in "inns" | "no" | "balls" | "fours" | "sixes" | "ducks"]: number | null;
+} & {
+  /** Dismissals. Set only when innings are missing. */
+  outs?: number;
+};
+
 export interface BowlingStats {
   inns: number;
   balls: number;
@@ -50,6 +61,11 @@ export interface BowlingStats {
   phase: PhaseSplit;
 }
 
+/** Bowling shown for a season or career. Totals taken from Wikipedia lack some of the detail. */
+export type BowlingLine = Omit<BowlingStats, "inns" | "runs" | "maidens" | "dots" | "fourW"> & {
+  [K in "inns" | "runs" | "maidens" | "dots" | "fourW"]: number | null;
+};
+
 export interface FieldingStats {
   ct: number;
   st: number;
@@ -58,10 +74,16 @@ export interface FieldingStats {
 
 export interface StatLine {
   matches: number;
-  bat: BattingStats;
-  bowl: BowlingStats;
+  bat: BattingLine;
+  bowl: BowlingLine;
   fld: FieldingStats;
+  /** Set when the totals above come from Wikipedia: the part of the career recorded ball by ball. */
+  recorded?: { matches: number; bat: BattingStats; bowl: BowlingStats };
 }
+
+/** The ball-by-ball record behind a line, for anything totals cannot tell: positions, balls faced, phases. */
+export const recordedPart = (line: StatLine) =>
+  line.recorded ?? (line as { matches: number; bat: BattingStats; bowl: BowlingStats });
 
 export interface Player {
   id: string;
@@ -90,6 +112,10 @@ export interface PlayerSeason extends StatLine {
   season: number;
   /** Career records only: matches played in each calendar year. */
   years?: Record<string, number>;
+  /** First and last year of the career, when `years` covers only part of it. */
+  span?: [number, number];
+  /** The article and revision that career totals were taken from. */
+  wikipedia?: { title: string; revision: number };
   franchiseId: string;
   teamName: string;
 }
@@ -186,14 +212,14 @@ export const rollLabel = (r: { teamName: string; season: number }) =>
   r.season === CAREER_SEASON ? r.teamName : `${r.teamName} ${r.season}`;
 
 /** The years a record covers: "2020", or "2008–2024" for a career. */
-export function periodLabel(ps: Pick<PlayerSeason, "season" | "years">): string {
+export function periodLabel(ps: Pick<PlayerSeason, "season" | "years" | "span">): string {
   if (ps.season !== CAREER_SEASON) return String(ps.season);
   const years = Object.keys(ps.years ?? {}).map(Number);
   if (!years.length) return "";
-  const [from, to] = [Math.min(...years), Math.max(...years)];
+  const [from, to] = ps.span ?? [Math.min(...years), Math.max(...years)];
   return from === to ? String(from) : `${from}–${to}`;
 }
 
 /** "Mumbai Indians 2020" or "India 2008–2024". */
-export const recordLabel = (ps: Pick<PlayerSeason, "teamName" | "season" | "years">) =>
+export const recordLabel = (ps: Pick<PlayerSeason, "teamName" | "season" | "years" | "span">) =>
   `${ps.teamName} ${periodLabel(ps)}`.trim();

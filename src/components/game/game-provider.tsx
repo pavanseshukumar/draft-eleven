@@ -12,7 +12,7 @@ import {
   type DraftSession,
   type PoolEntry,
 } from "@/domain/draft/draft";
-import { cleanName } from "@/domain/duel/duel";
+import { cleanName } from "@/domain/names";
 import { activeDraft, type GameState } from "@/domain/game-state";
 import { randomSeed } from "@/domain/rng";
 import type { Franchise, SeasonPlayer, TeamSeason } from "@/domain/types";

@@ -74,6 +74,29 @@ export const RULES = {
 /** How many teams can share one device in a versus draft. */
 export const VERSUS = { minTeams: 2, maxTeams: 6 } as const;
 
+/** Trump Cards: see `src/domain/trumps/`. */
+export const TRUMPS = {
+  minPlayers: 2,
+  maxPlayers: 4,
+  /** Calls each player makes in the main game. At most 5: every card dealt has five stats that are never blank. */
+  callOptions: [3, 5],
+  maxSuperOvers: 3,
+  /** Cards are dealt from this many of the most experienced players. */
+  poolSize: 200,
+  /** Batting rates need this many innings and bowling rates this many balls, or the card shows a dash. */
+  minInnings: 10,
+  minBallsBowled: 120,
+} as const;
+
+/** Noughts & Crosses: see `src/domain/noughts/`. */
+export const NOUGHTS = {
+  steals: 1,
+  /** Every square has at least this many answers. Later numbers are fallbacks. */
+  minAnswers: [6, 3, 1],
+  /** Wrong answers and passes in a row, by both sides together, that end a stuck match. */
+  maxBlankTurns: 6,
+} as const;
+
 /**
  * Eligibility thresholds. Shares are fractions of batting innings by order of
  * arrival at the crease (derived from ball-by-ball data).

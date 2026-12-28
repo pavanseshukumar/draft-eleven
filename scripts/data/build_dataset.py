@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from franchises import FRANCHISES, HOME_COUNTRY, NAME_TO_FRANCHISE, NON_NATIONAL_TEAMS  # noqa: E402
+from wikipedia_infobox import article_for, article_name, load_infoboxes  # noqa: E402
 
 BOWLER_WICKET_KINDS = {"bowled", "caught", "lbw", "stumped", "caught and bowled", "hit wicket"}
 NOT_A_DISMISSAL = {"retired hurt", "retired not out"}
@@ -503,6 +504,7 @@ def build(raw: pathlib.Path, out: pathlib.Path, enrichment_dir: pathlib.Path) ->
     bowling_enrich = load_enrichment_csv(enrichment_dir / "bowling_types.csv")
     overseas_enrich = load_enrichment_csv(enrichment_dir / "overseas_overrides.csv")
     keeper_enrich = load_enrichment_csv(enrichment_dir / "keeper_overrides.csv")
+    infoboxes = load_infoboxes(raw)
 
     players_json = []
     missing = collections.defaultdict(list)
@@ -561,7 +563,7 @@ def build(raw: pathlib.Path, out: pathlib.Path, enrichment_dir: pathlib.Path) ->
         elif wd and any("wicket" in p for p in wd["positions"]):
             keeper, keeper_source = True, "wikidata"
 
-        full_name = wd["label"] if wd and wd["label"] else None
+        full_name = (wd and wd["label"]) or article_name(article_for(prow, infoboxes))
         if not full_name:
             missing["full_name"].append(short_name)
 

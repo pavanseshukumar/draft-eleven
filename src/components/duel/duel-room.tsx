@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeft, CircleSlash, Flag, Users } from "lucide-react";
+import { ArrowRightLeft, CircleSlash, Users } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { PlayerPool } from "@/components/draft/player-pool";
@@ -12,19 +12,9 @@ import { useRollPool } from "@/components/draft/use-roll-pool";
 import { PageSkeleton } from "@/components/shared/loading";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState, RatingDelta } from "@/components/shared/stat";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AbandonMatch } from "@/components/versus/abandon-match";
 import { FORMAT_IDS, formatOf, type Format } from "@/domain/config/formats";
 import { POSITIONS, RULES, VERSUS } from "@/domain/config/game-config";
 import { canRoll, filledPositionIds, pendingRoll, rerollsRemaining, rollsRemaining, type PoolEntry } from "@/domain/draft/draft";
@@ -46,7 +36,8 @@ import { ratingImpact } from "@/domain/rating/rating";
 import { randomSeed } from "@/domain/rng";
 import { displayName, type RollOptions } from "@/domain/types";
 import { cn } from "@/lib/utils";
-import { currentDuel, getDuels, getServerDuels, saveDuel, subscribeDuels } from "@/persistence/duel-store";
+import { duelStore } from "@/persistence/duel-store";
+import { currentMatch } from "@/persistence/match-store";
 import { newId } from "@/persistence/repository";
 import { DuelResultView } from "./duel-result";
 import { DuelScoreboard } from "./duel-scoreboard";
@@ -65,7 +56,7 @@ const setupOf = (duel: DuelSession): DuelSetupValues => ({
 const NOTHING: RollOptions = { franchises: [], teamSeasons: [] };
 
 export function DuelRoom({ options }: { options: Partial<Record<Format, RollOptions>> }) {
-  const duels = useSyncExternalStore(subscribeDuels, getDuels, getServerDuels);
+  const duels = useSyncExternalStore(duelStore.subscribe, duelStore.getAll, duelStore.getServer);
   const [setup, setSetup] = useState<DuelSetupValues | null>(null);
   const [animateKey, setAnimateKey] = useState<string | null>(null);
   const [selecting, setSelecting] = useState<PoolEntry | null>(null);
@@ -74,7 +65,7 @@ export function DuelRoom({ options }: { options: Partial<Record<Format, RollOpti
   /** Set when the turn passes to another player, until they tap to take the device. */
   const [handoff, setHandoff] = useState<SideIndex | null>(null);
 
-  const duel = duels ? currentDuel(duels) : null;
+  const duel = duels ? currentMatch(duels) : null;
   const format = formatOf(duel);
   const { franchises, teamSeasons } = options[format.id] ?? NOTHING;
   const side = duel ? activeSide(duel) : null;
@@ -89,8 +80,8 @@ export function DuelRoom({ options }: { options: Partial<Record<Format, RollOpti
   if (!duels) return <PageSkeleton />;
 
   const start = ({ format, names, hideRatings }: DuelSetupValues) => {
-    if (duel?.status === "in-progress") saveDuel(abandonDuel(duel, now()));
-    saveDuel(createDuel(newId(), randomSeed(), names, now(), { format, hideRatings }));
+    if (duel?.status === "in-progress") duelStore.save(abandonDuel(duel, now()));
+    duelStore.save(createDuel(newId(), randomSeed(), names, now(), { format, hideRatings }));
     setSetup(null);
   };
 
@@ -149,7 +140,7 @@ export function DuelRoom({ options }: { options: Partial<Record<Format, RollOpti
     setBusy(true);
     try {
       const next = f();
-      saveDuel(next);
+      duelStore.save(next);
       after?.(next);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : `${label} failed`);
@@ -195,32 +186,13 @@ export function DuelRoom({ options }: { options: Partial<Record<Format, RollOpti
   return (
     <>
       {header(
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button variant="outline" size="sm" aria-label="Abandon match">
-              <Flag /> <span className="max-sm:hidden">Abandon match</span>
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Abandon this match?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Every team&apos;s draft ends here and no result is recorded. You can then start a new match.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Keep playing</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  saveDuel(abandonDuel(duel, now()));
-                  setSetup(setupOf(duel));
-                }}
-              >
-                Abandon match
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>,
+        <AbandonMatch
+          description="Every team's draft ends here and no result is recorded. You can then start a new match."
+          onAbandon={() => {
+            duelStore.save(abandonDuel(duel, now()));
+            setSetup(setupOf(duel));
+          }}
+        />,
       )}
 
       <div

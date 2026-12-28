@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "data:fetch": "python -I scripts/data/fetch_sources.py",
+    "data:fetch": "python -I scripts/data/fetch_sources.py && python -I scripts/data/fetch_wikipedia.py",
     "data:build": "python -I scripts/data/build_dataset.py && python -I scripts/data/build_international.py",
     "data:demo": "python -I scripts/data/make_demo_dataset.py"
   },
