@@ -13,9 +13,9 @@ import { Button } from "@/components/ui/button";
 import { SideColors } from "@/components/ui/side-colors";
 import { freeColor } from "@/domain/colors";
 import type { Format } from "@/domain/config/formats";
-import { PARTY, POSITIONS, TRUMPS, VERSUS } from "@/domain/config/game-config";
+import { POSITIONS, TRUMPS, VERSUS, WHOAMI } from "@/domain/config/game-config";
 import { createDuel, duelReroll, duelRoll, duelSelect, duelSkip, type DuelSession } from "@/domain/duel/duel";
-import { historyEntry, sideNames, sideOnClock, type GameId, type Match } from "@/domain/match/match";
+import { GAMES, historyEntry, sideNames, sideOnClock, type GameId, type Match } from "@/domain/match/match";
 import { answer, createNoughts, pass, type NoughtsSession } from "@/domain/noughts/noughts";
 import { randomSeed } from "@/domain/rng";
 import { advance, callStat, createTrumps, type TrumpSession } from "@/domain/trumps/trumps";
@@ -59,7 +59,8 @@ async function newMatch(game: GameId, { format, names, hideRatings, callsEach }:
   if (game === "draft") return { game, session: createDuel(id, randomSeed(), names, now(), { format, hideRatings }) };
   const set = await loadCardSet(format);
   if (game === "trumps") return { game, session: createTrumps(id, randomSeed(), names, set.cards, now(), { format, callsEach }) };
-  return { game, session: createNoughts(id, randomSeed(), names, set, now(), format) };
+  if (game === "noughts") return { game, session: createNoughts(id, randomSeed(), names, set, now(), format) };
+  throw new Error("This game needs a phone each.");
 }
 
 /** Sets a game up, and plays it when everyone shares this phone. A party moves on to its room. */
@@ -84,13 +85,14 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
     colors: ANY_COLORS,
     hideRatings: false,
     callsEach: TRUMPS.callOptions[1],
-    turnSeconds: PARTY.defaultTurnSeconds,
+    rounds: WHOAMI.defaultRounds,
+    turnSeconds: GAMES[game].time.default,
   };
 
   const start = async (values: SetupValues) => {
     if (values.mode === "party") {
-      const { format, hideRatings, callsEach, turnSeconds } = values;
-      const code = await openRoom({ game, format, hideRatings, callsEach, turnSeconds }, account.name);
+      const { format, hideRatings, callsEach, rounds, turnSeconds } = values;
+      const code = await openRoom({ game, format, hideRatings, callsEach, rounds, turnSeconds }, account.name);
       saves.room.set(code);
       router.push(`/party/${code}`);
       return;
@@ -165,6 +167,9 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
     const play = (f: (s: NoughtsSession) => NoughtsSession) => move(() => ({ game: "noughts", session: f(match.session) }));
     return <SideColors value={match.colors ?? null}><NoughtsTable match={match.session} seat={seat} onAnswer={(cell, player) => play((s) => answer(s, cell, player, now()))} onPass={() => play((s) => pass(s, now()))} /></SideColors>;
   }
+
+  // The other games need a phone each, so none is ever kept here.
+  if (match.game !== "draft") return null;
 
   const duel = match.session;
   const { franchises, teamSeasons } = options[duel.format ?? "ipl"]!;

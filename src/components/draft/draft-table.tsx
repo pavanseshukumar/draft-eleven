@@ -195,7 +195,7 @@ export function DraftTable({
 }
 
 /** Every XI, one at a time. */
-function TeamsSheet({ duel, first, entries, clock, onClose }: { clock?: React.ReactNode; duel: DuelSession; first: number; entries: PoolEntry[] | null; onClose: () => void }) {
+export function TeamsSheet({ duel, first, entries, clock, left, onClose }: { /** What a side has left to spend. Rolls, unless told otherwise. */ left?: (side: number) => string; clock?: React.ReactNode; duel: DuelSession; first: number; entries: PoolEntry[] | null; onClose: () => void }) {
   const [side, setSide] = useState(first);
   const { name, draft } = duel.sides[side];
   const rating = duel.hideRatings ? null : latestRating(draft);
@@ -206,7 +206,7 @@ function TeamsSheet({ duel, first, entries, clock, onClose }: { clock?: React.Re
       side={side}
       clock={clock}
       title={`${name}'s XI`}
-      description={`${xiProgress(draft)}.${rating === null ? "" : ` Team rating ${rating}.`} ${pluralize(rollsRemaining(draft), "roll")} left.`}
+      description={`${xiProgress(draft)}.${rating === null ? "" : ` Team rating ${rating}.`} ${left ? left(side) : `${pluralize(rollsRemaining(draft), "roll")} left.`}`}
     >
       <div role="group" aria-label="Whose XI" className="sticky top-0 z-10 -mx-6 flex gap-1.5 overflow-x-auto bg-white px-6 pt-1 pb-3 [scrollbar-width:none]">
         {duel.sides.map((t, i) => (

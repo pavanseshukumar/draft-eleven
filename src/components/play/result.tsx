@@ -2,6 +2,7 @@
 
 import { ListOrdered } from "lucide-react";
 import { useMemo, useState } from "react";
+import { crores } from "@/components/auction/auction-table";
 import { bestAtPlace, XiColumn } from "@/components/draft/xi-list";
 import { Screen, Wordmark } from "@/components/layout/screen";
 import { Grid } from "@/components/noughts/grid";
@@ -10,6 +11,7 @@ import { Chip, ROW, RowText, SideDot, SideMark } from "@/components/ui/row";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { SideTint } from "@/components/ui/side-colors";
+import { asDuel, type Sale } from "@/domain/auction/auction";
 import { groupPlayers } from "@/domain/cards/cards";
 import { FORMATS } from "@/domain/config/formats";
 import { duelResult, type DuelSession } from "@/domain/duel/duel";
@@ -18,10 +20,11 @@ import { answersFor, cellCriteria, type NoughtsSession } from "@/domain/noughts/
 import { displayRating } from "@/domain/rating/display";
 import { trumpStat, type TrumpSession } from "@/domain/trumps/trumps";
 import { displayName, rollLabel } from "@/domain/types";
+import type { WhoSession } from "@/domain/whoami/whoami";
 import { cn } from "@/lib/utils";
 import { useCardSet } from "./use-card-set";
 
-const UNIT: Record<Match["game"], [one: string, many: string]> = { draft: ["rating", "rating"], trumps: ["point", "points"], noughts: ["square", "squares"] };
+const UNIT: Record<Match["game"], [one: string, many: string]> = { draft: ["rating", "rating"], auction: ["rating", "rating"], whoami: ["point", "points"], trumps: ["point", "points"], noughts: ["square", "squares"] };
 const PLACE = ["Winner", "2nd", "3rd", "4th", "5th", "6th"];
 
 /** A finished match, in the winner's colour. */
@@ -57,6 +60,10 @@ export function Result({ match, actions, note }: { match: Match; actions: React.
       </ol>
       {match.game === "draft" ? (
         <DraftDetails duel={match.session} order={players.map((p) => p.side)} />
+      ) : match.game === "auction" ? (
+        <DraftDetails duel={asDuel(match.session)} order={players.map((p) => p.side)} sales={match.session.sales} />
+      ) : match.game === "whoami" ? (
+        <Mysteries match={match.session} />
       ) : match.game === "trumps" ? (
         <Rounds match={match.session} />
       ) : (
@@ -73,7 +80,7 @@ const Section = ({ title, children, className }: { title: React.ReactNode; child
   </section>
 );
 
-function DraftDetails({ duel, order }: { duel: DuelSession; order: number[] }) {
+function DraftDetails({ duel, order, sales }: { duel: DuelSession; order: number[]; /** From an auction. */ sales?: Sale[] }) {
   const { scores } = useMemo(() => duelResult(duel), [duel]);
   const [log, setLog] = useState(false);
   const best = useMemo(() => bestAtPlace(duel.sides.map((s) => s.draft)), [duel]);
@@ -84,7 +91,7 @@ function DraftDetails({ duel, order }: { duel: DuelSession; order: number[] }) {
         title={
           <span className="flex items-center justify-between gap-3">
             Side by side
-            <Button variant="soft" className="h-11 px-4 text-sm" onClick={() => setLog(true)}><ListOrdered aria-hidden="true" /> Pick by pick</Button>
+            <Button variant="soft" className="h-11 px-4 text-sm" onClick={() => setLog(true)}><ListOrdered aria-hidden="true" /> {sales ? "Every sale" : "Pick by pick"}</Button>
           </span>
         }
       >
@@ -114,8 +121,18 @@ function DraftDetails({ duel, order }: { duel: DuelSession; order: number[] }) {
           </div>
         </div>
       </Section>
-      <Sheet open={log} onOpenChange={setLog} title="Pick by pick" description="Every turn, in the order it was played.">
+      <Sheet open={log} onOpenChange={setLog} title={sales ? "Every sale" : "Pick by pick"} description={sales ? "Every player who came up, in order." : "Every turn, in the order it was played."}>
         <ol>
+          {sales?.map((x, i) => (
+            <li key={i} className="flex items-baseline gap-3 py-1.5">
+              <span className="tnum w-6 shrink-0 text-right text-sm text-quiet">{i + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{displayName(x.player.player)}</span>
+                <span className="flex items-center gap-1.5 text-sm text-quiet">{x.side === null ? "Unsold" : <><SideDot side={x.side} /> {duel.sides[x.side].name}</>}</span>
+              </span>
+              {x.side !== null && <span className="tnum font-semibold">{crores(x.price)}</span>}
+            </li>
+          ))}
           {duel.turns.map((t, i) => {
             const { rolls, selections } = duel.sides[t.side].draft;
             const picked = selections.find((s) => s.rollIndex === t.rollIndex);
@@ -133,6 +150,26 @@ function DraftDetails({ duel, order }: { duel: DuelSession; order: number[] }) {
         </ol>
       </Sheet>
     </>
+  );
+}
+
+function Mysteries({ match }: { match: WhoSession }) {
+  return (
+    <Section title="Who they were">
+      <ol className="divide-y divide-line">
+        {match.rounds.map((r, i) => (
+          <li key={i} className="flex items-center justify-between gap-4 py-3">
+            <span className="min-w-0">
+              <span className="block font-semibold">{r.answer!.name}</span>
+              <span className="block text-sm text-quiet">{r.answer!.line}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5 text-sm">
+              {r.winner === null ? <span className="text-quiet">Nobody</span> : <><SideDot side={r.winner} /> <span className="max-w-24 truncate">{match.names[r.winner]}</span> <strong className="tnum font-semibold">{r.points}</strong></>}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </Section>
   );
 }
 

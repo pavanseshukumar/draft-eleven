@@ -41,6 +41,9 @@ const emulated = () => /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(databaseUr
 
 export const firebaseConfigured = () => databaseUrl() !== "" && (emulated() || firebaseCredentials() !== null);
 
+/** Something only this server knows, the same on every copy of it. Null when there is no service account. */
+export const serverSecret = () => (emulated() ? "emulator" : (firebaseCredentials()?.key ?? null));
+
 let client: JWT | null = null;
 
 async function accessToken() {

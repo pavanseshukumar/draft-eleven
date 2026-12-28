@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAccount } from "@/components/auth/auth-provider";
 import { DraftTable, rollKey } from "@/components/draft/draft-table";
+import { AuctionTable } from "@/components/auction/auction-table";
 import { AppScreen } from "@/components/layout/app-screen";
 import { Skeleton } from "@/components/layout/screen";
 import { NoughtsTable } from "@/components/noughts/noughts-table";
@@ -14,11 +15,14 @@ import { lastPickLine } from "@/components/play/last-pick";
 import { Result } from "@/components/play/result";
 import { Notice, type Seat } from "@/components/play/table";
 import { TrumpTable } from "@/components/trumps/trump-table";
+import { WhoTable } from "@/components/whoami/who-table";
 import { Button } from "@/components/ui/button";
 import { SideColors } from "@/components/ui/side-colors";
 import type { Format } from "@/domain/config/formats";
 import { PARTY } from "@/domain/config/game-config";
+import { GAMES } from "@/domain/match/match";
 import {
+  actionKey,
   applyMove,
   hostOf,
   isPlaying,
@@ -26,6 +30,7 @@ import {
   seatOf,
   seatOnClock,
   sideColors,
+  timeUpAt,
   turnDeadline,
   turnKey,
   type PartyAction,
@@ -35,13 +40,15 @@ import {
 } from "@/domain/party/party";
 import type { RollOptions } from "@/domain/types";
 import { cn } from "@/lib/utils";
-import { actInRoom } from "@/persistence/party-api";
+import { actInRoom, MoveRefusedError } from "@/persistence/party-api";
 import { forgetRoom, rememberRoom, savesFor } from "@/persistence/saves";
 import { Lobby } from "./lobby";
 import { SettingsSheet } from "./settings-sheet";
 import { usePartyRoom } from "./use-party-room";
 
 const HURRY_SECONDS = 10;
+/** Where the whole clock is only a few seconds long. */
+const SHORT_HURRY_SECONDS = 3;
 
 type Options = Partial<Record<Format, RollOptions>>;
 
@@ -108,9 +115,14 @@ function Room({ code, options }: { code: string; options: Options }) {
     if (state.status !== "open") return null;
     let { room, entries } = state;
     const waiting = sent.filter((s) => s.entries === null || s.entries > state.entries.length);
-    for (const { turn, moves, at } of waiting) {
-      if (!moves || turn !== turnKey(room)) continue;
-      room = moves.reduce((r, move) => applyMove(r, move, at, cards), room);
+    for (const { type, turn, moves, at } of waiting) {
+      if (!moves || (turn !== null && turn !== actionKey(room, type))) continue;
+      try {
+        room = moves.reduce((r, move) => applyMove(r, move, at, cards), room);
+      } catch {
+        // Someone else got in first. The server's answer is on its way.
+        continue;
+      }
       entries = [...entries, { at, moves }];
     }
     return {
@@ -155,7 +167,9 @@ function Room({ code, options }: { code: string; options: Options }) {
       (e: unknown) => {
         // Whatever was tapped after it was built on it.
         setSent((old) => old.filter((s) => s.id < id));
-        toast(e instanceof Error ? e.message : "Something went wrong. Try again.");
+        // Beaten to it: whoever was first is on the screen already, and a message would cover the clock.
+        const beaten = e instanceof MoveRefusedError && (action.type === "buzz" || action.type === "bid");
+        if (!beaten) toast(e instanceof Error ? e.message : "Something went wrong. Try again.");
         return false;
       },
     );
@@ -269,6 +283,10 @@ function LiveMatch({
   const match = room.match!;
   const turn = turnKey(room)!;
   const deadline = turnDeadline(room)!;
+  const up = timeUpAt(room)!;
+  /** Everyone plays at once. */
+  const together = GAMES[match.game].partyOnly;
+  const rank = room.seats.filter((s) => !s.left).findIndex((s) => s.id === uid);
   const me = seatOf(room, uid);
   const myTurn = me !== null && seatOnClock(room)?.id === me.id;
   const latest = entries.at(-1)!.moves;
@@ -292,24 +310,26 @@ function LiveMatch({
     const report = (delay: number) => {
       timer = setTimeout(() => {
         actInRoom(code, { type: "timeout", turn }, count).catch(() => {});
-        report(3_000);
+        report(together ? 2_000 : 3_000);
       }, delay);
     };
-    report(Math.max(0, deadline - Date.now() - clockOffset) + 300 + Math.random() * 700);
+    // Where the clock drives the game, one phone reports first and the rest only if that fails.
+    const wait = together ? 50 + rank * 700 : 300 + Math.random() * 700;
+    report(Math.max(0, up - Date.now() - clockOffset) + wait);
     return () => clearTimeout(timer);
-  }, [uid, code, turn, deadline, clockOffset, count]);
+  }, [uid, code, turn, up, clockOffset, count, together, rank]);
 
   const seat: Seat = {
     viewer: me ? room.order.indexOf(me.id) : null,
     busy,
-    clock: <Clock key={turn} deadline={deadline} heldUntil={Date.parse(room.clockHeldUntil)} stopped={rolling} clockOffset={clockOffset} mine={myTurn && !me.away} />,
+    clock: <Clock key={together ? match.game : turn} deadline={deadline} heldUntil={Date.parse(room.clockHeldUntil)} stopped={rolling} clockOffset={clockOffset} mine={myTurn && !me.away} hurryAt={together ? SHORT_HURRY_SECONDS : HURRY_SECONDS} />,
     notice: (
       <>
         {notice}
         {!me && <Notice icon={<Eye aria-hidden="true" />}>You&apos;re watching. You can join when this match is over.</Notice>}
         {me?.away && (
           <Notice>
-            <p><span className="font-semibold">{me.left ? "You left this match." : "You ran out of time."}</span> Your turns are being played for you.</p>
+            <p><span className="font-semibold">{me.left ? "You left this match." : "You ran out of time."}</span> {together ? "The others are playing on." : "Your turns are being played for you."}</p>
             <Button className="mt-3" disabled={busy} onClick={() => act({ type: "back" })}>I&apos;m back</Button>
           </Notice>
         )}
@@ -319,7 +339,7 @@ function LiveMatch({
       ? {
           label: "Leave",
           title: "Leave this match?",
-          description: "Your turns will be played for you so the others can finish. The same link brings you back.",
+          description: together ? "The others can carry on without you. The same link brings you back." : "Your turns will be played for you so the others can finish. The same link brings you back.",
           onExit: onLeave,
         }
       : { label: "Stop watching", title: "Stop watching?", description: "The same link brings you back.", onExit: onLeave },
@@ -334,6 +354,26 @@ function LiveMatch({
         seat={seat}
         onAnswer={(cell, { id }) => act({ type: "answer", turn, cell, playerId: id }, [{ type: "answer", cell, playerId: id }])}
         onPass={() => act({ type: "pass", turn }, [{ type: "pass" }])}
+      />
+    );
+
+  if (match.game === "whoami")
+    return (
+      <WhoTable
+        match={match.session}
+        seat={seat}
+        onBuzz={() => act({ type: "buzz", turn: actionKey(room, "buzz")! }, [{ type: "buzz", seat: me!.id }])}
+        onGuess={(player) => act({ type: "guess", turn, playerId: player.id })}
+      />
+    );
+  if (match.game === "auction")
+    return (
+      <AuctionTable
+        match={match.session}
+        seat={seat}
+        clockOffset={clockOffset}
+        onBid={(amount) => act({ type: "bid", turn: actionKey(room, "bid")!, amount }, [{ type: "bid", seat: me!.id, amount }])}
+        onDrop={() => act({ type: "drop", turn: actionKey(room, "drop")! }, [{ type: "drop", seat: me!.id }])}
       />
     );
 
@@ -356,13 +396,14 @@ function LiveMatch({
   );
 }
 
-/** Turns red for the last ten seconds, and blinks for the player it is waiting for. */
+/** Turns red for the last seconds, and blinks for the player it is waiting for. */
 function Clock({
   deadline,
   heldUntil,
   stopped,
   clockOffset,
   mine,
+  hurryAt,
 }: {
   deadline: number;
   /** It stands still until this time. */
@@ -371,6 +412,8 @@ function Clock({
   stopped: boolean;
   clockOffset: number;
   mine: boolean;
+  /** Turns red with this many seconds left. */
+  hurryAt: number;
 }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
@@ -381,13 +424,13 @@ function Clock({
     return () => clearInterval(id);
   }, [clockOffset, stopped]);
   const left = now === null ? null : Math.max(0, Math.ceil((deadline - Math.max(now, heldUntil)) / 1000));
-  const hurry = left !== null && left <= HURRY_SECONDS;
+  const hurry = left !== null && left <= hurryAt;
   useEffect(() => {
     if (hurry && mine && navigator.userActivation?.hasBeenActive) navigator.vibrate?.([80, 80, 80]);
   }, [hurry, mine]);
   return (
     <>
-      {mine && <span role="alert" className="sr-only">{hurry && `${HURRY_SECONDS} seconds left`}</span>}
+      {mine && <span role="alert" className="sr-only">{hurry && `${hurryAt} seconds left`}</span>}
       <span
         role="timer"
         aria-label="Time left"

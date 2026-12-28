@@ -23,6 +23,7 @@ const STALE_AFTER_MS = 5_000;
 
 async function listen(code: string, update: (change: (feed: Feed) => Feed) => void): Promise<() => void> {
   const { db, ref, onValue, goOffline, goOnline } = await firebaseDatabase();
+  const parsed = new Map<string, PartyEntry>();
   let offlineTimer: ReturnType<typeof setTimeout> | undefined;
   // Connect afresh on return, rather than wait for the old connection to be found dead.
   let hiddenAt: number | null = null;
@@ -42,7 +43,12 @@ async function listen(code: string, update: (change: (feed: Feed) => Feed) => vo
       ref(db, `rooms/${code}/log`),
       (snapshot) => {
         const log = (snapshot.val() ?? {}) as Record<string, string>;
-        const entries = Object.keys(log).sort().map((k) => JSON.parse(log[k]) as PartyEntry);
+        // Entries never change, so each is read once. That also lets the room carry on from the last one.
+        const entries = Object.keys(log).sort().map((k) => {
+          const entry = parsed.get(k) ?? (JSON.parse(log[k]) as PartyEntry);
+          parsed.set(k, entry);
+          return entry;
+        });
         update((feed) => ({ ...feed, entries, seen: feed.entries === null ? entries.length : feed.seen }));
       },
       () => update((feed) => ({ ...feed, failed: true })),

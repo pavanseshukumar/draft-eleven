@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { PARTY, POSITIONS } from "@/domain/config/game-config";
+import { auctionDraft, canBid, nextBid, type AuctionSession } from "@/domain/auction/auction";
+import { AUCTION, PARTY, POSITIONS, WHOAMI } from "@/domain/config/game-config";
 import { rerollsRemaining } from "@/domain/draft/draft";
 import { activeSide, duelEvaluate, duelResult } from "@/domain/duel/duel";
 import {
+  actionKey,
   cardFormats,
   hostOf,
   parseAction,
@@ -26,10 +28,12 @@ import type { DuelSession } from "@/domain/duel/duel";
 import { summarize, type HistoryEntry } from "@/domain/match/match";
 import { answersFor, canPlay, type NoughtsSession } from "@/domain/noughts/noughts";
 import { callBlocked, currentRound, TRUMP_STATS, type TrumpSession } from "@/domain/trumps/trumps";
-import { getCardSet, getDataset } from "@/server/dataset";
+import { whoPhase, whoRound, whoScores, type WhoSession } from "@/domain/whoami/whoami";
+import { getCardSet, getDataset, getMysteries } from "@/server/dataset";
+import { seal, unseal } from "@/server/seal";
 import { createPartyServer, RoomNotFoundError, type PartyLog } from "@/server/party";
 
-const SETTINGS: PartySettings = { game: "draft", format: "ipl", hideRatings: false, turnSeconds: 60, callsEach: 3 };
+const SETTINGS: PartySettings = { game: "draft", format: "ipl", hideRatings: false, turnSeconds: 60, callsEach: 3, rounds: 5 };
 
 /** A room log in memory that, like the database, stores text and lets only one writer win each number. */
 function memoryLog() {
@@ -521,5 +525,165 @@ describe("party noughts and crosses", () => {
     p.wait(PARTY.handoverSeconds + 60);
     await p.act("u0", { type: "timeout", turn });
     expect(session(await p.room()).turns.map((t) => t.result)).toEqual(["passed"]);
+  });
+});
+
+describe("party auction", () => {
+  const auctionOf = (r: PartyRoom) => r.match!.session as AuctionSession;
+  const SALE: PartySettings = { ...SETTINGS, game: "auction", turnSeconds: 10 };
+  const lotKey = (r: PartyRoom) => actionKey(r, "bid")!;
+
+  it.each([["ipl", 2], ["test", 3], ["t20", 6]] as const)("plays a whole %s auction with %i players", async (format, players) => {
+    const p = await setup(["A", "B", "C", "D", "E", "F"].slice(0, players), { ...SALE, format });
+    await p.act("u0", { type: "start" });
+    for (let guard = 0; guard < 2500; guard++) {
+      const r = await p.room();
+      const s = auctionOf(r);
+      if (s.status === "finished") break;
+      const bidder = s.sides.findIndex((_, i) => canBid(s, i) && (guard * 7 + i) % 3 > 0);
+      if (bidder >= 0 && (s.lot!.bid?.amount ?? 0) < 14) await p.act(r.order[bidder], { type: "bid", turn: lotKey(r), amount: nextBid(s.lot!) });
+      else {
+        p.wait(20);
+        await p.act("u0", { type: "timeout", turn: turnKey(r)! });
+      }
+    }
+    const done = await p.room();
+    const s = auctionOf(done);
+    expect(s.status).toBe("finished");
+    for (const [i, side] of s.sides.entries()) {
+      expect(validateTeam(auctionDraft(s, i).selections, POSITIONS, format).valid).toBe(true);
+      expect(side.purse).toBe(100 - side.picks.reduce((sum, x) => sum + x.price, 0));
+      expect(side.purse).toBeGreaterThanOrEqual(0);
+    }
+    const sold = s.sales.filter((x) => x.side !== null).map((x) => x.player.player.id);
+    expect(new Set(s.sales.map((x) => x.player.player.id)).size).toBe(s.sales.length);
+    expect(sold).toHaveLength(players * 11);
+    expect(p.history.u0[0].xis!.every((x) => x.picks.length === 11)).toBe(true);
+  });
+
+  it("ends by itself when nobody ever bids", async () => {
+    const p = await setup(["A", "B"], SALE);
+    await p.act("u0", { type: "start" });
+    let lots = 0;
+    for (; auctionOf(await p.room()).status === "in-progress" && lots < 100; lots++) {
+      p.wait(20);
+      await p.act("u1", { type: "timeout", turn: turnKey(await p.room())! });
+    }
+    expect(lots).toBe(AUCTION.unsoldPerPlayer * 2 + 22);
+  });
+
+  it("takes the first of two equal bids, a late one still on its way, and nothing after the hammer", async () => {
+    const p = await setup(["A", "B", "C"], SALE);
+    await p.act("u0", { type: "start" });
+    let r = await p.room();
+    const first = lotKey(r);
+    const able = r.order.filter((_, i) => canBid(auctionOf(r), i));
+    if (able.length < 3) return; // Everyone's XI is empty, so everyone can.
+    await p.act("u0", { type: "bid", turn: first, amount: 5 });
+    await expect(p.act("u1", { type: "bid", turn: first, amount: 5 })).rejects.toThrow("A got to 5 first");
+    await expect(p.act("u0", { type: "bid", turn: first, amount: 6 })).rejects.toThrow(/already have the highest/);
+    await expect(p.act("u1", { type: "bid", turn: first, amount: 91 })).rejects.toThrow("The most you can bid is 90");
+    // Opens after 3 seconds and runs for 10. The timer is not believed until the grace is over.
+    p.wait(13.5);
+    await p.act("u2", { type: "timeout", turn: turnKey(r = await p.room())! });
+    expect(auctionOf(await p.room()).sales).toHaveLength(0);
+    await p.act("u1", { type: "bid", turn: first, amount: 6 });
+    r = await p.room();
+    expect((turnDeadline(r)! - Date.parse(auctionOf(r).updatedAt)) / 1000).toBe(AUCTION.answerSeconds);
+    // Once the others have passed there is nothing to wait for.
+    await p.act("u0", { type: "drop", turn: first });
+    await p.act("u2", { type: "drop", turn: first });
+    r = await p.room();
+    expect(auctionOf(r).sales).toMatchObject([{ side: r.order.indexOf("u1"), price: 6 }]);
+    expect(auctionOf(r).lot).not.toBeNull();
+    await expect(p.act("u2", { type: "bid", turn: first, amount: 7 })).rejects.toThrow("The hammer has fallen");
+  });
+
+  it("fills the XIs of people who left once nobody else is buying", async () => {
+    const p = await setup(["A", "B"], SALE);
+    await p.act("u0", { type: "start" });
+    await p.act("u1", { type: "leave" });
+    for (let guard = 0; guard < 60; guard++) {
+      const r = await p.room();
+      if (!turnKey(r)) break;
+      await p.act("u0", { type: "bid", turn: lotKey(r), amount: 1 });
+    }
+    const s = auctionOf(await p.room());
+    expect(s.status).toBe("finished");
+    expect(s.sides.map((x) => x.picks.length)).toEqual([11, 11]);
+  });
+});
+
+describe("party who am I", () => {
+  const who = (r: PartyRoom) => r.match!.session as WhoSession;
+  const QUIZ: PartySettings = { ...SETTINGS, game: "whoami", turnSeconds: 8 };
+  const secret = (r: PartyRoom) => unseal(whoRound(who(r))!.sealed)!;
+  const tick = async (p: Party, seconds: number) => {
+    p.wait(seconds);
+    await p.act("u0", { type: "timeout", turn: turnKey(await p.room())! });
+  };
+
+  it("gives the points to the first to buzz with the right answer", async () => {
+    const p = await setup(["A", "B", "C"], QUIZ);
+    await p.act("u0", { type: "start" });
+    let r = await p.room();
+    const round = actionKey(r, "buzz")!;
+    await tick(p, 7);
+    expect(whoRound(who(await p.room()))!.clues).toHaveLength(1);
+    await tick(p, 1);
+    // A buzz that crosses with a clue still counts, and only the first of two does.
+    await p.act("u1", { type: "buzz", turn: round });
+    await expect(p.act("u2", { type: "buzz", turn: round })).rejects.toThrow("B buzzed first");
+    r = await p.room();
+    await expect(p.act("u2", { type: "guess", turn: turnKey(r)!, playerId: secret(r) })).rejects.toThrow("Buzz first");
+    const wrong = getMysteries("ipl").find((m) => m.playerId !== secret(r))!;
+    await p.act("u1", { type: "guess", turn: turnKey(r)!, playerId: wrong.playerId });
+    await expect(p.act("u1", { type: "buzz", turn: round })).rejects.toThrow(/out until the next round/);
+    await p.act("u2", { type: "buzz", turn: round });
+    r = await p.room();
+    await p.act("u2", { type: "guess", turn: turnKey(r)!, playerId: secret(r) });
+    r = await p.room();
+    expect(whoScores(who(r))[r.order.indexOf("u2")]).toBe(5);
+    expect(whoRound(who(r))!.answer!.playerId).toBe(secret(r));
+    await tick(p, WHOAMI.revealSeconds);
+    expect(who(await p.room()).rounds).toHaveLength(2);
+  });
+
+  it("ends a round when everyone has missed, or when the clues run out, and then the match", async () => {
+    const p = await setup(["A", "B"], QUIZ);
+    await p.act("u0", { type: "start" });
+    for (const id of p.ids) {
+      await p.act(id, { type: "buzz", turn: actionKey(await p.room(), "buzz")! });
+      await tick(p, WHOAMI.answerSeconds);
+    }
+    expect(whoPhase(who(await p.room()))).toBe("reveal");
+    let steps = 0;
+    for (; turnKey(await p.room()) && steps < 100; steps++) await tick(p, 8);
+    // The first reveal, then four rounds of six clues and a reveal.
+    expect(steps).toBe(1 + 4 * 7);
+    const r = await p.room();
+    expect(new Set(who(r).rounds.map((x) => x.answer!.playerId)).size).toBe(5);
+    expect(p.history.u1[0]).toMatchObject({ game: "whoami", headline: "It's a draw" });
+  });
+
+  it("keeps the answer out of what phones can read", async () => {
+    const p = await setup(["A", "B"], QUIZ);
+    await p.act("u0", { type: "start" });
+    const r = await p.room();
+    const id = secret(r);
+    expect(JSON.stringify(r)).not.toContain(id);
+    expect(unseal("AAAA")).toBeNull();
+    expect(seal(id)).not.toBe(seal(id));
+  });
+
+  it.each(["ipl", "odi", "test", "t20"] as const)("has six clues for every %s player, none of which name them", (format) => {
+    const all = getMysteries(format);
+    expect(all).toHaveLength(WHOAMI.poolSize);
+    expect(new Set(all.map((m) => m.playerId)).size).toBe(all.length);
+    for (const { name, clues } of all) {
+      expect(clues).toHaveLength(WHOAMI.clues);
+      expect(clues.join(" ")).not.toMatch(/undefined|null|NaN|—\./);
+      expect(clues.join(" ").toLowerCase()).not.toContain(name.split(" ").at(-1)!.toLowerCase() + " ");
+    }
   });
 });

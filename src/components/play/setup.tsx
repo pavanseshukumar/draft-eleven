@@ -11,7 +11,7 @@ import { SideMark } from "@/components/ui/row";
 import { ColorPicker } from "@/components/ui/side-colors";
 import { COLORS, swapColor } from "@/domain/colors";
 import { FORMATS, type Format } from "@/domain/config/formats";
-import { PARTY, TRUMPS } from "@/domain/config/game-config";
+import { TRUMPS, WHOAMI } from "@/domain/config/game-config";
 import { GAME_IDS, GAMES, playersLabel, type GameId, type MatchMode } from "@/domain/match/match";
 import { MAX_NAME_LENGTH } from "@/domain/names";
 import { Rules } from "./rules";
@@ -25,6 +25,8 @@ export interface SetupValues {
   colors: number[];
   hideRatings: boolean;
   callsEach: number;
+  /** Who Am I? only. */
+  rounds: number;
   /** Party only. */
   turnSeconds: number;
 }
@@ -36,24 +38,28 @@ const MODES = [
   { value: "pass" as const, label: "One phone", hint: "Pass & Play: this phone goes round the group." },
 ];
 
-type Options = Pick<SetupValues, "callsEach" | "turnSeconds" | "hideRatings">;
+type Options = Pick<SetupValues, "callsEach" | "turnSeconds" | "hideRatings" | "rounds">;
 
 /** The settings that depend on the game, and the turn time in a party. */
 export function GameOptions({ game, party, value, onChange }: { game: GameId; party: boolean; value: Options; onChange: (change: Partial<Options>) => void }) {
+  const { time } = GAMES[game];
   return (
     <>
       {game === "trumps" && (
         <Choice label="Calls each" value={value.callsEach} options={TRUMPS.callOptions.map((n) => ({ value: n as number, label: String(n) }))} onChange={(callsEach) => onChange({ callsEach })} />
       )}
+      {game === "whoami" && (
+        <Choice label="Players to name" value={value.rounds} options={WHOAMI.roundOptions.map((n) => ({ value: n as number, label: String(n) }))} onChange={(rounds) => onChange({ rounds })} />
+      )}
       {party && (
         <Choice
-          label="Time for each turn"
+          label={time.label}
           value={value.turnSeconds}
-          options={PARTY.turnSeconds.map((s) => ({ value: s as number, label: s < 60 ? `${s} sec` : `${s / 60} min` }))}
+          options={time.options.map((s) => ({ value: s, label: s < 60 ? `${s} sec` : `${s / 60} min` }))}
           onChange={(turnSeconds) => onChange({ turnSeconds })}
         />
       )}
-      {game === "draft" && (
+      {(game === "draft" || game === "auction") && (
         <Switch label="Hide ratings" hint="Go on what you know. Ratings appear at the end." checked={value.hideRatings} onChange={(hideRatings) => onChange({ hideRatings })} />
       )}
     </>
@@ -72,7 +78,7 @@ export function Setup({
   /** Rejects with a message to show when the match cannot be started. */
   onStart: (values: SetupValues) => Promise<void>;
 }) {
-  const { name, pitch, minPlayers, maxPlayers } = GAMES[game];
+  const { name, pitch, minPlayers, maxPlayers, partyOnly } = GAMES[game];
   const [v, setV] = useState(initial);
   const [count, setCount] = useState(Math.max(minPlayers, Math.min(maxPlayers, initial.names.length)));
   /** The player whose colour is being chosen. */
@@ -80,7 +86,7 @@ export function Setup({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (change: Partial<SetupValues>) => setV((old) => ({ ...old, ...change }));
-  const party = v.mode === "party";
+  const party = partyOnly || v.mode === "party";
 
   return (
     <Screen
@@ -95,7 +101,7 @@ export function Setup({
           setBusy(true);
           setError(null);
           try {
-            await onStart({ ...v, names: Array.from({ length: count }, (_, i) => v.names[i] ?? "") });
+            await onStart({ ...v, mode: party ? "party" : v.mode, names: Array.from({ length: count }, (_, i) => v.names[i] ?? "") });
           } catch (err) {
             setError(err instanceof Error ? err.message : "The match didn't start. Try again.");
           } finally {
@@ -104,7 +110,7 @@ export function Setup({
           }
         }}
       >
-        <Choice label="How are you playing?" value={v.mode} options={MODES} onChange={(mode) => set({ mode })} hint={`${MODES.find((m) => m.value === v.mode)!.hint} For ${playersLabel(GAMES[game])}.`} />
+        {partyOnly ? <p className="lg:col-span-2">A phone each, for {playersLabel(GAMES[game])}. Open a room and send friends the link.</p> : <Choice label="How are you playing?" value={v.mode} options={MODES} onChange={(mode) => set({ mode })} hint={`${MODES.find((m) => m.value === v.mode)!.hint} For ${playersLabel(GAMES[game])}.`} />}
         <Choice
           label="Format"
           value={v.format}

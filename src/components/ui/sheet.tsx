@@ -58,8 +58,8 @@ export function Sheet({
               </Dialog.Close>
             </div>
           </div>
-          {/* Only this part scrolls, so the scrollbar stays inside the rounded corners. */}
-          <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1 [scrollbar-color:var(--line)_transparent] [scrollbar-width:thin]", keyboard ? "pb-6" : "pb-[max(1.5rem,env(safe-area-inset-bottom))]")}>
+          {/* Only this part scrolls, so the scrollbar stays inside the rounded corners. `relative` keeps hidden radio buttons in it: focusing one would otherwise push the title out of view. */}
+          <div className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1 [scrollbar-color:var(--line)_transparent] [scrollbar-width:thin]", keyboard ? "pb-6" : "pb-[max(1.5rem,env(safe-area-inset-bottom))]")}>
             {children}
           </div>
         </Dialog.Content>

@@ -1,5 +1,5 @@
-import { NOUGHTS, PARTY, RULES } from "@/domain/config/game-config";
-import type { GameId } from "@/domain/match/match";
+import { AUCTION, NOUGHTS, PARTY, RULES, WHOAMI } from "@/domain/config/game-config";
+import { GAMES, type GameId } from "@/domain/match/match";
 import { pluralize } from "@/lib/format";
 
 const RULES_OF: Record<GameId, string[]> = {
@@ -11,6 +11,25 @@ const RULES_OF: Record<GameId, string[]> = {
     `You get ${RULES.maxRerolls} rerolls and ${RULES.maxRolls} rolls. You can skip only when nobody fits.`,
     "An IPL XI can have 4 overseas players. The other formats allow 3 players from one country.",
     "When every XI is full, the best team rating wins.",
+  ],
+  auction: [
+    `You each have ${AUCTION.purse} crore to buy an XI. Players come up one at a time, and everyone bids at once.`,
+    `The highest bid when the time runs out wins. Every bid leaves at least ${AUCTION.answerSeconds} seconds to answer it.`,
+    "Not interested? Pass. When everyone else has passed, the hammer falls at once.",
+    "Your players move between places by themselves to make room, but each has to have done the job in real matches.",
+    "You always keep enough to fill your XI, so there's a limit to what you can bid.",
+    "An IPL XI can have 4 overseas players. The other formats allow 3 players from one country.",
+    `After ${AUCTION.unsoldPerPlayer} unsold players for each of you, anyone nobody bids for goes to whoever has the most gaps.`,
+    "When every XI is full, the best team rating wins.",
+  ],
+  whoami: [
+    `Clues about a mystery player appear one by one, up to ${WHOAMI.clues}.`,
+    "Know who it is? Buzz. The clues stop, and nobody else can buzz.",
+    `You have ${WHOAMI.answerSeconds} seconds to name them.`,
+    `Right, and you score: ${WHOAMI.clues} points on the first clue, one fewer on each after that.`,
+    "Wrong or too slow, and you're out until the next player. The clues carry on for the others.",
+    `Mystery players are the ${WHOAMI.poolSize} with the most matches in the format.`,
+    "Most points at the end wins.",
   ],
   trumps: [
     "Each round, everyone is dealt a player with their career numbers.",
@@ -31,7 +50,7 @@ const RULES_OF: Record<GameId, string[]> = {
   ],
 };
 
-const TIMEOUT: Record<GameId, string> = {
+const TIMEOUT: Partial<Record<GameId, string>> = {
   draft: "the best player who fits is picked for you",
   trumps: "your card's strongest number is called for you",
   noughts: "you pass",
@@ -41,7 +60,7 @@ export function Rules({ game, party = true }: { game: GameId; party?: boolean })
   return (
     <ul className="max-w-prose space-y-2.5">
       {RULES_OF[game].map((r) => <li key={r}>{r}</li>)}
-      {party && <li>In a party, if your time runs out, {TIMEOUT[game]}. After that your turns take {PARTY.awaySeconds} seconds until you&apos;re back.</li>}
+      {party && !GAMES[game].partyOnly && <li>In a party, if your time runs out, {TIMEOUT[game]}. After that your turns take {PARTY.awaySeconds} seconds until you&apos;re back.</li>}
     </ul>
   );
 }

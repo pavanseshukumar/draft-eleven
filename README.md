@@ -1,12 +1,14 @@
 # Gully Club
 
-Cricket games to play with friends, built on real match records. Three games, for 2 to 6 people:
+Cricket games to play with friends, built on real match records. Five games, for 2 to 6 people:
 
 - **Snake Draft:** roll a team, pick a player who was in it, and build the strongest XI.
+- **Auction Room:** bid against each other for every player, and build the strongest XI from your purse. Party only.
+- **Who Am I?:** clues about a mystery player appear one by one. Buzz first and name them. Party only.
 - **Trump Cards:** call your card's best number. The top number wins the point.
 - **Noughts & Crosses:** name a player who fits the row and the column.
 
-Each can be played in IPL, ODI, Test or T20 records, in two ways:
+Each can be played in IPL, ODI, Test or T20 records. The ones that aren't party only can be played in two ways:
 
 - **Pass & Play:** one phone goes round the group.
 - **Party:** a phone each. One person opens a room and the others join with a link or a 5-letter code.
@@ -25,7 +27,7 @@ Sign-in, party rooms and history need a Firebase project; see [Set up Firebase](
 | Script | What it does |
 | --- | --- |
 | `npm run dev` / `build` / `start` | Next.js 16 (App Router, Turbopack, Cache Components) |
-| `npm test` | Vitest: eligibility, draft rules, ratings, the three games, party rooms, match results, sign-in tokens |
+| `npm test` | Vitest: eligibility, draft rules, ratings, the games, party rooms, match results, sign-in tokens |
 | `npm run lint` / `typecheck` | ESLint / `tsc --noEmit` |
 | `npm run data:fetch` | Download Cricsheet IPL + international archives, the people register, Wikidata names/styles and Wikipedia career totals into `data/raw/` |
 | `npm run data:build` | Rebuild the IPL, ODI, Test and T20 datasets in `data/processed/` and their reports |
@@ -66,18 +68,27 @@ The eleven positions are the same everywhere. Eligibility thresholds and rating 
   - A wrong answer or a pass ends the turn. A player can be used once per match. Each side has one steal, an attempt at a square the other side holds.
   - Three in a row wins. If the grid fills up, or 6 turns in a row go unanswered, whoever holds more squares wins.
   - Every square has at least 6 possible answers. Feats cover the whole career in the format, for any team. If a player's record is too incomplete to check, the answer is refused without costing the turn.
-- Settings for both are `TRUMPS` and `NOUGHTS` in `game-config.ts`, and the feats are in `src/domain/noughts/criteria.ts`.
+- **Auction Room:** 2 to 6 players with 100 crore each. Players come up one at a time and everyone bids at once.
+  - The highest bid wins when the time runs out. A bid leaves at least 6 seconds to answer it, and one already on its way when the clock stops still counts (`graceMs`). A lot ends early when nobody could or would bid higher.
+  - Winners join an XI under the same positions and team limits as a draft. Players move between places to make room. A bid must leave 1 crore for every place still open.
+  - Each lot fits a place that somebody needs. After 3 unsold players per person, one nobody bids for goes to whoever has the most gaps, so an auction always ends. XIs of people who left are filled at the end.
+  - The best team rating wins, as in Snake Draft. The server draws the lots in `src/server/lots.ts`.
+- **Who Am I?:** 2 to 6 players, and 5, 10 or 15 mystery players from the 150 with the most matches in the format.
+  - Six clues go from vague to obvious. The first to buzz stops them and has 15 seconds to answer: 6 points on the first clue, down to 1 on the last. A wrong answer, or none, puts them out until the next player.
+  - The first buzz to reach the server wins. Clues come from the records in `src/data/mysteries.ts`.
+  - Phones can read a room's log, so the answer is written there encrypted and each clue only when it is due (`src/server/seal.ts`).
+- Settings for these are `AUCTION`, `WHOAMI`, `TRUMPS` and `NOUGHTS` in `game-config.ts`, and the feats are in `src/domain/noughts/criteria.ts`.
 - **Team rating:** 0.45 × batting (mean of the best seven batting ratings) + 0.45 × bowling (mean of the best five bowling ratings) + 0.10 × balance. While drafting, each open position counts as a weak stand-in (`openPositionScore`), so a good pick never lowers the rating; a complete XI has none.
 
 ## Architecture
 
 ```
 src/domain/        pure TypeScript game logic (no React): config, eligibility, draft, team validation, ratings,
-                   the three games (duel, trumps, noughts), match results (match) and rooms (party)
+                   the games (duel, auction, whoami, trumps, noughts), match results (match) and rooms (party)
 src/data/          dataset indexing (pure)
 src/server/        server-only: dataset loading, sign-in checks, party rooms, Firebase access
 src/persistence/   what the browser keeps (matches in progress, last room), history and calls to the party API
-src/app/           routes: / (play), /play/{draft,trumps,noughts}, /party/[code], /history, /account, /data
+src/app/           routes: / (play), /play/{draft,auction,whoami,trumps,noughts}, /party/[code], /history, /account, /data
                    API: /api/pool, /api/cards, /api/party
 src/components/    UI (Tailwind, Radix primitives). The design system is described in DESIGN.md
 scripts/data/      Python import pipeline

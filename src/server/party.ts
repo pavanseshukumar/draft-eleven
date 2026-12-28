@@ -1,24 +1,27 @@
 import "server-only";
 
 import { randomInt } from "node:crypto";
-import { PARTY } from "@/domain/config/game-config";
+import { AuctionRuleError, canBid, isFull } from "@/domain/auction/auction";
+import { PARTY, WHOAMI } from "@/domain/config/game-config";
 import { DraftRuleError } from "@/domain/draft/draft";
 import { activeSide, DuelRuleError, duelCanSkip, duelEvaluate, duelReroll, duelRoll, pendingRollFor, type DuelSession } from "@/domain/duel/duel";
 import { cardsShown, historyEntry, type HistoryEntry } from "@/domain/match/match";
 import { NoughtsRuleError } from "@/domain/noughts/noughts";
 import {
+  actionKey,
   applyMove,
   hostOf,
   isPlaying,
   partyCode,
   partyRoll,
+  personIn,
   PartyRuleError,
   replay,
   sameSettings,
   seatOf,
   seatOnClock,
   settingsOf,
-  turnDeadline,
+  timeUpAt,
   turnKey,
   type PartyAction,
   type PartyEntry,
@@ -29,8 +32,11 @@ import {
 import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { callBlocked, currentRound, TRUMP_STATS, TrumpRuleError, type TrumpSession, type TrumpStatId } from "@/domain/trumps/trumps";
 import type { SeasonPlayer } from "@/domain/types";
-import { availableFormats, getCardSet, getDataset } from "./dataset";
+import { lockedOut, whoPhase, whoRound, WhoRuleError, type Mystery } from "@/domain/whoami/whoami";
+import { availableFormats, getCardSet, getDataset, getMysteries } from "./dataset";
 import { dbCreate, dbGet, dbUpdate, firebaseConfigured } from "./firebase";
+import { drawLot } from "./lots";
+import { seal, unseal } from "./seal";
 
 /** Where rooms are kept: a numbered list of entries per room. */
 export interface PartyLog {
@@ -47,7 +53,7 @@ export interface PartyLog {
 export class RoomNotFoundError extends Error {}
 
 export const isRuleError = (e: unknown): e is Error =>
-  [PartyRuleError, DuelRuleError, DraftRuleError, TrumpRuleError, NoughtsRuleError].some((type) => e instanceof type);
+  [PartyRuleError, DuelRuleError, DraftRuleError, TrumpRuleError, NoughtsRuleError, AuctionRuleError, WhoRuleError].some((type) => e instanceof type);
 
 const MAX_ATTEMPTS = 6;
 /** Rooms are remembered between requests to save a trip to the database, but not for long. */
@@ -183,9 +189,86 @@ function draftFor(room: PartyRoom, duel: DuelSession, at: string): PartyMove[] {
   return [...rolls, best ? { type: "pick", player: best.sp, positionId: best.openEligible[0].id, auto: true } : { type: "skip", auto: true }];
 }
 
+const after = (room: PartyRoom, moves: PartyMove[], at: string) => moves.reduce((r, move) => applyMove(r, move, at, getCardSet), room);
+
+/** The sides whose players are still in the room. */
+const present = (room: PartyRoom) => room.order.flatMap((id, side) => (seatOf(room, id)!.left ? [] : [side]));
+
+/** Brings up the next player for sale. Once only people who left have gaps, fills those at once. */
+function nextLot(room: PartyRoom, at: string): PartyMove[] {
+  const moves: PartyMove[] = [];
+  let r = room;
+  while (r.match?.game === "auction" && r.match.session.status === "in-progress") {
+    const s = r.match.session;
+    const here = present(r).filter((i) => !isFull(s.sides[i]));
+    const player = drawLot(s, here.length > 0 ? here : s.sides.map((_, i) => i));
+    const add: PartyMove[] = !player ? [{ type: "close" }] : here.length > 0 ? [{ type: "lot", player }] : [{ type: "lot", player }, { type: "hammer", give: true }];
+    moves.push(...add);
+    if (player && here.length > 0) break;
+    r = after(r, add, at);
+  }
+  return moves;
+}
+
+const sell = (room: PartyRoom, at: string): PartyMove[] => [{ type: "hammer" }, ...nextLot(after(room, [{ type: "hammer" }], at), at)];
+
+/** A move in an auction. The lot ends early when nobody could or would bid higher. */
+function inAuction(room: PartyRoom, moves: PartyMove[], at: string): PartyMove[] {
+  const next = after(room, moves, at);
+  const s = next.match!.game === "auction" ? next.match!.session : null;
+  return s && !present(next).some((side) => canBid(s, side)) ? [...moves, ...sell(next, at)] : moves;
+}
+
+function nextMystery(room: PartyRoom): PartyMove {
+  const all = getMysteries(room.settings.format);
+  const fresh = all.filter((m) => !room.asked.includes(m.playerId));
+  const pick = (fresh.length > 0 ? fresh : all)[randomInt(fresh.length || all.length)];
+  return { type: "mystery", sealed: seal(pick.playerId), clue: pick.clues[0] };
+}
+
+/** The answer to the round being played. */
+function mysteryOf(room: PartyRoom): { answer: Mystery; clues: string[] } {
+  const id = room.match?.game === "whoami" ? unseal(whoRound(room.match.session)!.sealed) : null;
+  const found = getMysteries(room.settings.format).find((m) => m.playerId === id);
+  if (!found) return { answer: { playerId: "", name: "Lost in the scorebook", line: "This round couldn't be finished." }, clues: [] };
+  const { playerId, name, line, clues } = found;
+  return { answer: { playerId, name, line }, clues };
+}
+
+/** Takes a wrong answer, or none in time. The round ends when nobody is left to try. */
+function missed(room: PartyRoom, name: string | null, at: string): PartyMove[] {
+  const wrong: PartyMove = { type: "guess", name };
+  const next = after(room, [wrong], at);
+  const round = next.match?.game === "whoami" ? whoRound(next.match.session)! : null;
+  return round && present(next).every((side) => lockedOut(round, side)) ? [wrong, { type: "reveal", answer: mysteryOf(room).answer }] : [wrong];
+}
+
+/** What happens by itself at the start of a match. */
+const opening = (room: PartyRoom, at: string): PartyMove[] =>
+  room.match?.game === "auction" ? nextLot(room, at) : room.match?.game === "whoami" ? [nextMystery(room)] : [];
+
+/** The next step of a round of Who Am I? when its time is up. */
+function whoTimeUp(room: PartyRoom, at: string): PartyMove[] {
+  if (room.match?.game !== "whoami") return [];
+  const s = room.match.session;
+  switch (whoPhase(s)) {
+    case "answering":
+      return missed(room, null, at);
+    case "reveal":
+      return s.rounds.length >= s.length ? [{ type: "finish" }] : [nextMystery(room)];
+    case "clues": {
+      const { answer, clues } = mysteryOf(room);
+      const shown = whoRound(s)!.clues.length;
+      return shown < Math.min(WHOAMI.clues, clues.length) ? [{ type: "clue", clue: clues[shown] }] : [{ type: "reveal", answer }];
+    }
+  }
+}
+
 /** Finish the turn of someone who ran out of time. */
 function playFor(room: PartyRoom, at: string): PartyMove[] {
   const match = room.match!;
+  if (match.game === "auction") return sell(room, at);
+  if (match.game === "whoami") return whoTimeUp(room, at);
   // Turning to the next round is not a decision, so nobody is marked away for leaving it.
   if (cardsShown(match)) return [{ type: "next" }];
   const seat = seatOnClock(room)!;
@@ -222,9 +305,11 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
       return [{ type: action.type, seat }];
     case "color":
       return me.color === action.color ? [] : [{ type: "color", seat, color: action.color }];
-    case "start":
+    case "start": {
       if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can start the match.");
-      return [{ type: "start", order: shuffled(room.seats.map((s) => s.id)), seed: randomInt(2 ** 32) }];
+      const start: PartyMove = { type: "start", order: shuffled(room.seats.map((s) => s.id)), seed: randomInt(2 ** 32) };
+      return [start, ...opening(after(room, [start], at), at)];
+    }
     case "lobby":
       if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can start another match.");
       return [{ type: "lobby" }];
@@ -235,15 +320,30 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
       if (room.match) return [{ type: "lobby" }, { type: "settings", settings: action.settings }];
       return sameSettings(room.settings, action.settings) ? [] : [{ type: "settings", settings: action.settings }];
     case "timeout": {
-      const deadline = turnDeadline(room);
-      return action.turn === turnKey(room) && deadline !== null && now >= deadline ? playFor(room, at) : [];
+      const up = timeUpAt(room);
+      return action.turn === turnKey(room) && up !== null && now >= up ? playFor(room, at) : [];
     }
+  }
+
+  // Someone who acts is clearly back, even if they never tapped the button.
+  const back: PartyMove[] = me.away ? [{ type: "back", seat }] : [];
+
+  // Games where everyone plays at once.
+  if (action.type === "buzz" || action.type === "guess" || action.type === "bid" || action.type === "drop") {
+    if (action.turn !== actionKey(room, action.type)) throw new PartyRuleError(room.match?.game === "auction" ? "The hammer has fallen." : "That round has moved on.");
+    const here = after(room, back, at);
+    if (action.type === "buzz") return [...back, { type: "buzz", seat }];
+    if (action.type === "bid") return [...back, ...inAuction(here, [{ type: "bid", seat, amount: action.amount }], at)];
+    if (action.type === "drop") return [...back, ...inAuction(here, [{ type: "drop", seat }], at)];
+    const s = here.match?.game === "whoami" ? here.match.session : null;
+    if (!s || whoRound(s)?.buzz !== here.order.indexOf(seat)) throw new PartyRuleError("Buzz first.");
+    const { name } = personIn(getCardSet(here.settings.format), action.playerId);
+    const { answer } = mysteryOf(here);
+    return [...back, ...(answer.playerId === action.playerId ? [{ type: "guess" as const, name, answer }] : missed(here, name, at))];
   }
 
   if (seatOnClock(room)?.id !== seat) throw new PartyRuleError("It's not your turn.");
   if (action.turn !== turnKey(room)) throw new PartyRuleError("That turn has moved on.");
-  // Someone who acts is clearly back, even if they never tapped the button.
-  const back: PartyMove[] = me.away ? [{ type: "back", seat }] : [];
 
   switch (action.type) {
     case "call":

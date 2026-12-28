@@ -3,6 +3,9 @@
 import type { PartyAction, PartySettings } from "@/domain/party/party";
 import { firebaseAuth } from "@/lib/firebase";
 
+/** The rules said no, or somebody else was quicker. */
+export class MoveRefusedError extends Error {}
+
 async function send<T>(method: "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -16,6 +19,7 @@ async function send<T>(method: "POST" | "DELETE", path: string, body?: unknown):
     throw new Error("No connection. Check your internet and try again.");
   }
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (res.status === 409) throw new MoveRefusedError(data.error);
   if (!res.ok) throw new Error(data.error ?? "Something went wrong. Try again.");
   return data;
 }

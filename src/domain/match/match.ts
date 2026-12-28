@@ -1,18 +1,22 @@
 /** What the three versus games have in common: whose turn it is, when it ends and how it went. */
 import type { Format } from "../config/formats";
-import { POSITIONS, TRUMPS, VERSUS } from "../config/game-config";
+import { asDuel, type AuctionSession } from "../auction/auction";
+import { AUCTION, PARTY, POSITIONS, TRUMPS, VERSUS, WHOAMI } from "../config/game-config";
 import { activeSide, duelResult, type DuelSession } from "../duel/duel";
 import { noughtsOutcome, sideToPlay, squaresHeld, type NoughtsSession } from "../noughts/noughts";
 import { displayRating, scaleRating } from "../rating/display";
 import { rateSeasonPlayer } from "../rating/rating";
 import { currentRound, nextStep, trumpScores, trumpWinners, type TrumpSession } from "../trumps/trumps";
 import { displayName, recordLabel } from "../types";
+import { whoScores, type WhoSession } from "../whoami/whoami";
 
-export type GameId = "draft" | "trumps" | "noughts";
+export type GameId = "draft" | "auction" | "whoami" | "trumps" | "noughts";
 
 /** `colors` holds the colour each side chose. Without it, sides take the colours in order. */
 export type Match = { colors?: number[] } & (
   | { game: "draft"; session: DuelSession }
+  | { game: "auction"; session: AuctionSession }
+  | { game: "whoami"; session: WhoSession }
   | { game: "trumps"; session: TrumpSession }
   | { game: "noughts"; session: NoughtsSession }
 );
@@ -24,7 +28,13 @@ export interface GameInfo {
   maxPlayers: number;
   /** One line that says how it is won. */
   pitch: string;
+  /** Everyone plays at once, so it needs a phone each. */
+  partyOnly: boolean;
+  /** What the clock in a party measures, and the times to choose from. */
+  time: { label: string; per: string; options: readonly number[]; default: number };
 }
+
+const TURN = { label: "Time for each turn", per: "a turn", options: PARTY.turnSeconds, default: PARTY.defaultTurnSeconds };
 
 export const GAMES: Record<GameId, GameInfo> = {
   draft: {
@@ -33,6 +43,26 @@ export const GAMES: Record<GameId, GameInfo> = {
     minPlayers: VERSUS.minTeams,
     maxPlayers: VERSUS.maxTeams,
     pitch: "Roll a team, pick a player who was in it, and build the strongest XI.",
+    partyOnly: false,
+    time: TURN,
+  },
+  auction: {
+    id: "auction",
+    name: "Auction Room",
+    minPlayers: AUCTION.minPlayers,
+    maxPlayers: AUCTION.maxPlayers,
+    pitch: "Bid against each other for every player. Spend well and build the strongest XI.",
+    partyOnly: true,
+    time: { label: "Time to open the bidding", per: "a player", options: AUCTION.lotSeconds, default: AUCTION.defaultLotSeconds },
+  },
+  whoami: {
+    id: "whoami",
+    name: "Who Am I?",
+    minPlayers: WHOAMI.minPlayers,
+    maxPlayers: WHOAMI.maxPlayers,
+    pitch: "Clues appear one by one. Buzz first and name the player.",
+    partyOnly: true,
+    time: { label: "Time for each clue", per: "a clue", options: WHOAMI.clueSeconds, default: WHOAMI.defaultClueSeconds },
   },
   trumps: {
     id: "trumps",
@@ -40,6 +70,8 @@ export const GAMES: Record<GameId, GameInfo> = {
     minPlayers: TRUMPS.minPlayers,
     maxPlayers: TRUMPS.maxPlayers,
     pitch: "Call your card's best number. The top number wins the point.",
+    partyOnly: false,
+    time: TURN,
   },
   noughts: {
     id: "noughts",
@@ -47,6 +79,8 @@ export const GAMES: Record<GameId, GameInfo> = {
     minPlayers: 2,
     maxPlayers: 2,
     pitch: "Name a player who fits the row and the column. Three in a row wins.",
+    partyOnly: false,
+    time: TURN,
   },
 };
 
@@ -55,14 +89,14 @@ export const isGame = (x: unknown): x is GameId => typeof x === "string" && Obje
 
 export const playersLabel = ({ minPlayers: a, maxPlayers: b }: GameInfo) => (a === b ? `${a} players` : `${a} to ${b} players`);
 
-export const sideNames = (m: Match): string[] => (m.game === "draft" ? m.session.sides.map((s) => s.name) : m.session.names);
+export const sideNames = (m: Match): string[] => (m.game === "draft" || m.game === "auction" ? m.session.sides.map((s) => s.name) : m.session.names);
 
 /** True while the cards of a round lie face up and the next round has yet to be dealt. */
 export const cardsShown = (m: Match) => m.game === "trumps" && m.session.status === "in-progress" && currentRound(m.session).stat !== null;
 
-/** The side that must act next, or null when the match is over. Whoever calls next deals the next round. */
+/** The side that must act next. Null when the match is over, and in games where everyone plays at once. Whoever calls next deals the next round. */
 export function sideOnClock(m: Match): number | null {
-  if (m.session.status !== "in-progress") return null;
+  if (m.session.status !== "in-progress" || m.game === "auction" || m.game === "whoami") return null;
   if (m.game === "draft") return activeSide(m.session);
   if (m.game === "noughts") return sideToPlay(m.session);
   if (!cardsShown(m)) return currentRound(m.session).caller;
@@ -154,9 +188,21 @@ function noughtsSummary(s: NoughtsSession): MatchSummary {
   };
 }
 
+function whoSummary(s: WhoSession): MatchSummary {
+  const scores = whoScores(s);
+  const players = ranked(s.names, scores);
+  const top = players.filter((p) => p.rank === 1);
+  const got = s.rounds.filter((r) => r.winner !== null).length;
+  if (top.length > 1)
+    return { headline: "It's a draw", detail: `${list(top.map((p) => p.name))} finished level on ${top[0].score}.`, winner: null, players };
+  return { headline: `${top[0].name} wins`, detail: `${top[0].score} points to ${players[1].score}. ${got} of ${s.rounds.length} players named.`, winner: top[0].side, players };
+}
+
 /** How a finished match went. */
 export function summarize(m: Match): MatchSummary {
   if (m.game === "draft") return draftSummary(m.session);
+  if (m.game === "auction") return draftSummary(asDuel(m.session));
+  if (m.game === "whoami") return whoSummary(m.session);
   return m.game === "trumps" ? trumpsSummary(m.session) : noughtsSummary(m.session);
 }
 
@@ -180,7 +226,7 @@ export interface HistoryEntry {
   players: { name: string; rank: number | null; score: string }[];
   /** Which of `players` the account holder was. Null on a shared device, where nobody in particular was. */
   me: number | null;
-  /** Snake Draft only, in the order of `players`. */
+  /** Snake Draft and Auction Room only, in the order of `players`. */
   xis?: HistoryXI[];
 }
 
@@ -197,7 +243,7 @@ export function historyEntry(m: Match, mode: MatchMode, mySide: number | null): 
     detail,
     players: players.map(({ name, rank, score }) => ({ name, rank, score })),
     me: mySide === null ? null : players.findIndex((p) => p.side === mySide),
-    ...(m.game === "draft" ? { xis: players.map((p) => xi(m.session, p.side)) } : {}),
+    ...(m.game === "draft" || m.game === "auction" ? { xis: players.map((p) => xi(m.game === "draft" ? m.session : asDuel(m.session), p.side)) } : {}),
   };
 }
 

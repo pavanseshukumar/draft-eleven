@@ -63,7 +63,7 @@ export function Lobby({
   onColor: (color: number) => void;
   onSettings: () => void;
 }) {
-  const { game, format, hideRatings, turnSeconds, callsEach } = room.settings;
+  const { game, format, hideRatings, turnSeconds, callsEach, rounds } = room.settings;
   const { name, minPlayers, maxPlayers } = GAMES[game];
   const host = hostOf(room);
   const isHost = me !== null && me.id === host?.id;
@@ -84,8 +84,8 @@ export function Lobby({
           <h1 className="text-lg font-medium">Room code<span className="sr-only"> {[...room.code].join(" ")}</span></h1>
           <p aria-hidden="true" className="-ml-0.5 text-[clamp(3rem,17vw,4.75rem)] leading-[1.1] font-semibold tracking-[0.02em]">{room.code}</p>
           <p className="mt-1">
-            {name}, {FORMATS[format].label}. {secondsLabel(turnSeconds)} a turn
-            {game === "trumps" && `, ${callsEach} calls each`}{game === "draft" && hideRatings && ", ratings hidden"}.
+            {name}, {FORMATS[format].label}. {secondsLabel(turnSeconds)} {GAMES[game].time.per}
+            {game === "trumps" && `, ${callsEach} calls each`}{game === "whoami" && `, ${rounds} players to name`}{(game === "draft" || game === "auction") && hideRatings && ", ratings hidden"}.
           </p>
           {isHost && <button type="button" className="link min-h-11 font-medium" disabled={busy} onClick={onSettings}>Change the game</button>}
           {me && <Invite code={room.code} game={name} />}
@@ -123,7 +123,7 @@ export function Lobby({
           </li>
         ))}
       </ul>
-      <p className="mt-3 max-w-prose text-sm text-quiet">The playing order is drawn when the match starts.</p>
+      <p className="mt-3 max-w-prose text-sm text-quiet">{GAMES[game].partyOnly ? "Everyone plays at once, so keep your phone ready." : "The playing order is drawn when the match starts."}</p>
     </Screen>
   );
 }

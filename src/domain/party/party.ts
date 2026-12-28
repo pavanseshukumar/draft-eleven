@@ -5,10 +5,11 @@
  * against the rules, then writes the next entry; every phone replays the same list to get the
  * same room. Two people acting at once compete for the same number, so only one of them succeeds.
  */
+import { closeAuction, createAuction, dropOut, hammer, openLot, placeBid, type AuctionSession } from "../auction/auction";
 import { groupPlayers, type CardPlayer, type CardSet } from "../cards/cards";
 import { COLORS, freeColor, isColor } from "../colors";
 import { isFormat, type Format } from "../config/formats";
-import { PARTY, TRUMPS } from "../config/game-config";
+import { AUCTION, PARTY, TRUMPS, WHOAMI } from "../config/game-config";
 import { pendingRoll, type RolledTeam } from "../draft/draft";
 import { activeSide, createDuel, duelRecordRoll, duelSelect, duelSkip, type DuelSession } from "../duel/duel";
 import { cardsShown, GAMES, isGame, sideOnClock, type GameId, type Match } from "../match/match";
@@ -16,15 +17,19 @@ import { cleanName } from "../names";
 import { answer, createNoughts, pass, type NoughtsSession } from "../noughts/noughts";
 import { advance, callStat, createTrumps, currentRound, TRUMP_STATS, type TrumpSession, type TrumpStatId } from "../trumps/trumps";
 import type { SeasonPlayer } from "../types";
+import { addClue, buzz, createWho, finishWho, guess, openRound, reveal, whoPhase, whoRound, type Mystery, type WhoSession } from "../whoami/whoami";
 
 export interface PartySettings {
   game: GameId;
   format: Format;
+  /** For a turn, a clue or the first bid: see `GAMES[game].time`. */
   turnSeconds: number;
-  /** Snake Draft only. */
+  /** Snake Draft and Auction Room only. */
   hideRatings: boolean;
   /** Trump Cards only. */
   callsEach: number;
+  /** Who Am I? only. */
+  rounds: number;
 }
 
 export interface PartySeat {
@@ -59,7 +64,23 @@ export type PartyMove =
   | { type: "next" }
   // Noughts & Crosses
   | { type: "answer"; cell: number; playerId: string }
-  | { type: "pass"; auto?: boolean };
+  | { type: "pass"; auto?: boolean }
+  // Auction Room
+  | { type: "lot"; player: SeasonPlayer }
+  | { type: "bid"; seat: string; amount: number }
+  | { type: "drop"; seat: string }
+  /** `give` hands the player out if nobody bid. */
+  | { type: "hammer"; give?: boolean }
+  /** The auction ran out of players anyone could use. */
+  | { type: "close" }
+  // Who Am I?
+  | { type: "mystery"; sealed: string; clue: string }
+  | { type: "clue"; clue: string }
+  | { type: "buzz"; seat: string }
+  /** `answer` is there when the guess is right. `name` is null when time ran out. */
+  | { type: "guess"; name: string | null; answer?: Mystery }
+  | { type: "reveal"; answer: Mystery }
+  | { type: "finish" };
 
 export interface PartyEntry {
   /** Server time. */
@@ -82,9 +103,11 @@ export interface PartyRoom {
   clockHeldUntil: string;
   /** How many matches this room has started. */
   matches: number;
+  /** Who has been the mystery player in this room, so nobody comes up twice. */
+  asked: string[];
 }
 
-/** What a phone may ask the server to do. `turn` is the `turnKey` the player was looking at. */
+/** What a phone may ask the server to do. `turn` is the `actionKey` the player was looking at. */
 export type PartyAction =
   | { type: "start" | "leave" | "back" | "lobby" }
   | { type: "join"; name: string }
@@ -93,11 +116,15 @@ export type PartyAction =
   | { type: "roll" | "reroll" | "skip" | "next" | "pass" | "timeout"; turn: string }
   | { type: "pick"; turn: string; playerKey: string; positionId: string }
   | { type: "call"; turn: string; stat: TrumpStatId }
-  | { type: "answer"; turn: string; cell: number; playerId: string };
+  | { type: "answer"; turn: string; cell: number; playerId: string }
+  | { type: "buzz"; turn: string }
+  | { type: "drop"; turn: string }
+  | { type: "bid"; turn: string; amount: number }
+  | { type: "guess"; turn: string; playerId: string };
 
 export function parseAction(raw: unknown): PartyAction | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { type, turn, name, playerKey, positionId, stat, cell, playerId, color, settings } = raw as Record<string, unknown>;
+  const { type, turn, name, playerKey, positionId, stat, cell, playerId, color, settings, amount } = raw as Record<string, unknown>;
   if (type === "start" || type === "leave" || type === "back" || type === "lobby") return { type };
   if (type === "join") return typeof name === "string" ? { type, name } : null;
   if (type === "color") return isColor(color) ? { type, color } : null;
@@ -113,7 +140,13 @@ export function parseAction(raw: unknown): PartyAction | null {
     case "next":
     case "pass":
     case "timeout":
+    case "buzz":
+    case "drop":
       return { type, turn };
+    case "bid":
+      return Number.isInteger(amount) ? { type, turn, amount: amount as number } : null;
+    case "guess":
+      return typeof playerId === "string" ? { type, turn, playerId } : null;
     case "pick":
       return typeof playerKey === "string" && typeof positionId === "string" ? { type, turn, playerKey, positionId } : null;
     case "call": {
@@ -145,11 +178,13 @@ export function parseCode(raw: string): string | null {
 
 export function parseSettings(raw: unknown): PartySettings | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { game, format, hideRatings, turnSeconds, callsEach } = raw as Record<string, unknown>;
+  const { game, format, hideRatings, turnSeconds, callsEach, rounds: rawRounds } = raw as Record<string, unknown>;
   if (!isGame(game) || !isFormat(format) || typeof hideRatings !== "boolean") return null;
-  const seconds = PARTY.turnSeconds.find((s) => s === turnSeconds);
+  const seconds = GAMES[game].time.options.find((s) => s === turnSeconds);
+  // Rooms opened before Who Am I? existed don't say.
+  const rounds = WHOAMI.roundOptions.find((n) => n === (rawRounds ?? WHOAMI.defaultRounds));
   const calls = TRUMPS.callOptions.find((n) => n === callsEach);
-  return seconds && calls ? { game, format, hideRatings, turnSeconds: seconds, callsEach: calls } : null;
+  return seconds && calls && rounds ? { game, format, hideRatings, turnSeconds: seconds, callsEach: calls, rounds } : null;
 }
 
 export const seatOf = (room: PartyRoom, id: string | null) => room.seats.find((s) => s.id === id) ?? null;
@@ -170,10 +205,19 @@ export function seatOnClock(room: PartyRoom): PartySeat | null {
 
 /** When the current turn runs out, in milliseconds since 1970. Null when nothing is being played. */
 export function turnDeadline(room: PartyRoom): number | null {
+  if (!isPlaying(room)) return null;
+  if (room.match!.game === "whoami") return Date.parse(room.match!.session.endsAt);
+  if (room.match!.game === "auction") return room.match!.session.lot && Date.parse(room.match!.session.lot.closesAt);
   const seat = seatOnClock(room);
   if (!room.match || !seat) return null;
   const seconds = seat.away ? PARTY.awaySeconds : cardsShown(room.match) ? PARTY.revealSeconds : room.settings.turnSeconds;
   return Date.parse(room.turnStartedAt) + seconds * 1000;
+}
+
+/** When the server will act on the clock running out. A bid that left in time may still be on its way. */
+export function timeUpAt(room: PartyRoom): number | null {
+  const deadline = turnDeadline(room);
+  return deadline !== null && room.match?.game === "auction" ? deadline + AUCTION.graceMs : deadline;
 }
 
 const later = (at: string, seconds: number) => new Date(Date.parse(at) + seconds * 1000).toISOString();
@@ -202,8 +246,26 @@ export function turnKey(room: PartyRoom): string | null {
   const { match, matches } = room;
   if (!match || !isPlaying(room)) return null;
   if (match.game === "noughts") return `${matches}:${match.session.turns.length}`;
+  if (match.game === "auction") return `${matches}:${match.session.sales.length}:${match.session.lot?.bids ?? "none"}`;
+  if (match.game === "whoami") {
+    const round = whoRound(match.session);
+    return `${matches}:${match.session.rounds.length}:${round?.clues.length}:${round?.wrong.length}:${whoPhase(match.session)}`;
+  }
   if (match.game === "trumps") return `${matches}:${match.session.rounds.length}:${currentRound(match.session).stat ? "shown" : "call"}`;
   return `${matches}:${match.session.turns.length}:${match.session.sides[activeSide(match.session)!].draft.rolls.length}`;
+}
+
+/**
+ * The decision an action belongs to. Buzzing, bidding and passing on a player stand for the whole
+ * round, because a clue or someone else's bid may cross with them.
+ */
+export function actionKey(room: PartyRoom, type: PartyAction["type"]): string | null {
+  const { match, matches } = room;
+  if (match && isPlaying(room)) {
+    if (type === "buzz" && match.game === "whoami") return `${matches}:${match.session.rounds.length}`;
+    if ((type === "bid" || type === "drop") && match.game === "auction") return `${matches}:${match.session.sales.length}`;
+  }
+  return turnKey(room);
 }
 
 const WRONG_GAME = "That move belongs to another game.";
@@ -220,8 +282,23 @@ const noughtsOf = (room: PartyRoom): NoughtsSession => {
   return room.match.session;
 };
 
+const auctionOf = (room: PartyRoom): AuctionSession => {
+  if (room.match?.game !== "auction") throw new PartyRuleError(WRONG_GAME);
+  return room.match.session;
+};
+const whoOf = (room: PartyRoom): WhoSession => {
+  if (room.match?.game !== "whoami") throw new PartyRuleError(WRONG_GAME);
+  return room.match.session;
+};
+const sideOf = (room: PartyRoom, seat: string): number => {
+  const side = room.order.indexOf(seat);
+  if (side < 0) throw new PartyRuleError("You're not in this match.");
+  return side;
+};
+
 const people = new WeakMap<CardSet, Map<string, CardPlayer>>();
-function personIn(set: CardSet, id: string): CardPlayer {
+/** Someone in a card set, by id. */
+export function personIn(set: CardSet, id: string): CardPlayer {
   let byId = people.get(set);
   if (!byId) {
     byId = new Map(groupPlayers(set.cards).map((p) => [p.id, p]));
@@ -232,8 +309,8 @@ function personIn(set: CardSet, id: string): CardPlayer {
   return person;
 }
 
-/** The career cards, which Trump Cards and Noughts & Crosses are played with. */
-export const needsCards = (settings: PartySettings) => settings.game !== "draft";
+/** The career cards, which every game but the two drafts is played with. */
+export const needsCards = ({ game }: PartySettings) => game !== "draft" && game !== "auction";
 /** Where to find the cards of a format. A room can change format between matches. Null while they load. */
 export type CardSource = (format: Format) => CardSet | null;
 const cardsOf = (room: PartyRoom, cards: CardSource): CardSet => {
@@ -270,9 +347,11 @@ function freeName(room: PartyRoom, raw: string): string {
 }
 
 function startMatch(room: PartyRoom, id: string, seed: number, names: string[], at: string, cards: CardSource): Match {
-  const { game, format, hideRatings, callsEach } = room.settings;
+  const { game, format, hideRatings, callsEach, rounds, turnSeconds } = room.settings;
   // The server draws every roll and records it, so a draft never uses its seed.
   if (game === "draft") return { game, session: createDuel(id, 0, names, at, { format, hideRatings }) };
+  if (game === "auction") return { game, session: createAuction(id, names, at, { format, hideRatings }) };
+  if (game === "whoami") return { game, session: createWho(id, names, at, { format, rounds, clueSeconds: turnSeconds }) };
   if (game === "trumps") return { game, session: createTrumps(id, seed, names, cardsOf(room, cards).cards, at, { format, callsEach }) };
   return { game, session: createNoughts(id, seed, names, cardsOf(room, cards), at, format) };
 }
@@ -280,6 +359,8 @@ function startMatch(room: PartyRoom, id: string, seed: number, names: string[], 
 /** Throws a rule error when the move is not allowed. */
 export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: CardSource = () => null): PartyRoom {
   const draft = (session: DuelSession): PartyRoom => ({ ...room, match: { game: "draft", session } });
+  const auction = (session: AuctionSession): PartyRoom => ({ ...room, match: { game: "auction", session }, clockHeldUntil: session.lot?.opensAt ?? at });
+  const who = (session: WhoSession, answer?: Mystery): PartyRoom => ({ ...room, match: { game: "whoami", session }, clockHeldUntil: at, asked: answer ? [...room.asked, answer.playerId] : room.asked });
   switch (move.type) {
     case "open":
       throw new PartyRuleError("This room is already open.");
@@ -345,6 +426,28 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
     }
     case "pass":
       return beginTurn({ ...room, match: { game: "noughts", session: pass(noughtsOf(room), at) } }, at);
+    case "lot":
+      return auction(openLot(auctionOf(room), move.player, room.settings.turnSeconds, at));
+    case "bid":
+      return auction(placeBid(auctionOf(room), sideOf(room, move.seat), move.amount, at));
+    case "drop":
+      return auction(dropOut(auctionOf(room), sideOf(room, move.seat), at));
+    case "hammer":
+      return auction(hammer(auctionOf(room), at, move.give));
+    case "close":
+      return auction(closeAuction(auctionOf(room), at));
+    case "mystery":
+      return who(openRound(whoOf(room), move.sealed, move.clue, at));
+    case "clue":
+      return who(addClue(whoOf(room), move.clue, at));
+    case "buzz":
+      return who(buzz(whoOf(room), sideOf(room, move.seat), at));
+    case "guess":
+      return who(guess(whoOf(room), move.name, move.answer ?? null, at), move.answer);
+    case "reveal":
+      return who(reveal(whoOf(room), move.answer, at), move.answer);
+    case "finish":
+      return who(finishWho(whoOf(room), at));
   }
 }
 
@@ -354,16 +457,26 @@ export function settingsOf(entries: PartyEntry[]): PartySettings | null {
   return open?.type === "open" ? parseSettings(open.settings) : null;
 }
 
+/**
+ * The room as it was after an entry. A long match has hundreds, so each new one is played on top of
+ * the last instead of starting over. It works as long as the caller keeps the entries it has seen.
+ */
+const after = new WeakMap<PartyEntry, PartyRoom>();
+
 /** The room after every entry so far. */
 export function replay(code: string, entries: PartyEntry[], cards: CardSource = () => null): PartyRoom {
   const settings = settingsOf(entries);
   if (!settings) throw new PartyRuleError("This room can't be read.");
-  const [first, ...rest] = entries;
-  const empty: PartyRoom = { code, settings, seats: [], match: null, order: [], turnStartedAt: first.at, clockHeldUntil: first.at, matches: 0 };
-  return [{ at: first.at, moves: first.moves.slice(1) }, ...rest].reduce(
-    (room, entry) => entry.moves.reduce((r, move) => applyMove(r, move, entry.at, cards), room),
-    empty,
-  );
+  const last = entries.findLastIndex((e) => after.get(e)?.code === code);
+  const [first] = entries;
+  const empty: PartyRoom = { code, settings, seats: [], match: null, order: [], turnStartedAt: first.at, clockHeldUntil: first.at, matches: 0, asked: [] };
+  let room = last < 0 ? empty : after.get(entries[last])!;
+  for (let i = last + 1; i < entries.length; i++) {
+    const { at, moves } = entries[i];
+    room = (i === 0 ? moves.slice(1) : moves).reduce((r, move) => applyMove(r, move, at, cards), room);
+    after.set(entries[i], room);
+  }
+  return room;
 }
 
 /** The roll waiting for the player on the clock, if any. */

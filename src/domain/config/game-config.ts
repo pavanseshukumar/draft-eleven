@@ -116,6 +116,48 @@ export const NOUGHTS = {
   maxBlankTurns: 6,
 } as const;
 
+/** Who Am I?: see `src/domain/whoami/`. */
+export const WHOAMI = {
+  minPlayers: 2,
+  maxPlayers: 6,
+  /** Clues in a round. A right answer is worth this many points on the first clue and 1 on the last. */
+  clues: 6,
+  clueSeconds: [5, 8, 12],
+  defaultClueSeconds: 8,
+  roundOptions: [5, 10, 15],
+  defaultRounds: 10,
+  /** To name the player after buzzing. */
+  answerSeconds: 15,
+  /** After a wrong answer, the next clue waits at least this long. */
+  resumeSeconds: 3,
+  /** How long the answer stays up before the next round. */
+  revealSeconds: 6,
+  /** Mystery players are the most experienced in the format. */
+  poolSize: 150,
+} as const;
+
+/** Auction Room: see `src/domain/auction/`. Money is in whole crores. */
+export const AUCTION = {
+  minPlayers: 2,
+  maxPlayers: 6,
+  purse: 100,
+  basePrice: 1,
+  /** Time for the first bid on a player. */
+  lotSeconds: [10, 15, 20],
+  defaultLotSeconds: 15,
+  /** Every bid leaves at least this long for someone to answer it. */
+  answerSeconds: 6,
+  /** How long a sale stays up before the next player. */
+  soldSeconds: 3,
+  /** A bid that was on its way when the clock ran out still counts this much later. */
+  graceMs: 800,
+  /** Unsold players allowed, per person. After that, one nobody bids for is handed out. */
+  unsoldPerPlayer: 3,
+  /** Only players with enough matches in the season (IPL) or the career come up. */
+  minSeasonMatches: 7,
+  minCareerMatches: 20,
+} as const;
+
 /**
  * Eligibility thresholds. Shares are fractions of batting innings by order of
  * arrival at the crease (derived from ball-by-ball data).

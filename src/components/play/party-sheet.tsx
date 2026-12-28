@@ -9,7 +9,7 @@ import { Choice, FormError } from "@/components/ui/field";
 import { RowText, TAP_ROW } from "@/components/ui/row";
 import { Sheet } from "@/components/ui/sheet";
 import { FORMATS, type Format } from "@/domain/config/formats";
-import { PARTY, TRUMPS } from "@/domain/config/game-config";
+import { PARTY, TRUMPS, WHOAMI } from "@/domain/config/game-config";
 import { GAME_IDS, GAMES, playersLabel, type GameId } from "@/domain/match/match";
 import { openRoom } from "@/persistence/party-api";
 import { savesFor } from "@/persistence/saves";
@@ -27,7 +27,9 @@ export function PartySheet({ formats, onClose }: { formats: Format[]; onClose: (
     setOpening(game);
     setError(null);
     try {
-      const code = await openRoom({ game, format, turnSeconds, hideRatings: false, callsEach: TRUMPS.callOptions[1] }, account.name);
+      // Games where everyone plays at once have a pace of their own.
+      const { time, partyOnly } = GAMES[game];
+      const code = await openRoom({ game, format, turnSeconds: partyOnly ? time.default : turnSeconds, hideRatings: false, callsEach: TRUMPS.callOptions[1], rounds: WHOAMI.defaultRounds }, account.name);
       savesFor(account.uid).room.set(code);
       // The sheet stays up until the room is there, and is closed for coming back.
       startTransition(() => {
@@ -49,6 +51,7 @@ export function PartySheet({ formats, onClose }: { formats: Format[]; onClose: (
           value={turnSeconds}
           options={PARTY.turnSeconds.map((s) => ({ value: s as number, label: s < 60 ? `${s} sec` : `${s / 60} min` }))}
           onChange={setTurnSeconds}
+          hint="Auction Room and Who Am I? set their own pace. You can change it in the room."
         />
       </div>
       <ul className="mt-4">

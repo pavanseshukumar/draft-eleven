@@ -3,6 +3,7 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import { indexDataset, type DatasetIndex } from "@/data/dataset-index";
+import { buildMysteries, type MysteryPlayer } from "@/data/mysteries";
 import { buildCardSet } from "@/data/stat-cards";
 import type { CardSet } from "@/domain/cards/cards";
 import { FORMAT_IDS, type Format } from "@/domain/config/formats";
@@ -43,6 +44,18 @@ export function rollOptions(): Partial<Record<Format, RollOptions>> {
       return [f, { franchises, teamSeasons }];
     }),
   );
+}
+
+const mysteries = new Map<Format, MysteryPlayer[]>();
+
+/** Who can come up in Who Am I?, with their clues. These must never reach a browser. */
+export function getMysteries(format: Format): MysteryPlayer[] {
+  let list = mysteries.get(format);
+  if (!list) {
+    list = buildMysteries(getDataset(format).dataset, format);
+    mysteries.set(format, list);
+  }
+  return list;
 }
 
 const cardSets = new Map<Format, CardSet>();

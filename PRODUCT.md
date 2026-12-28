@@ -26,7 +26,7 @@ Every team, player and number comes from real match records. A roll gives a real
 
 ## Capabilities and Constraints
 
-- Three versus games: Snake Draft (2 to 6 players), Trump Cards (2 to 4) and Noughts & Crosses (2).
+- Five versus games: Snake Draft (2 to 6 players), Auction Room (2 to 6, party only), Who Am I? (2 to 6, party only), Trump Cards (2 to 4) and Noughts & Crosses (2).
 - Four formats: IPL (franchise and season), ODI, Test and T20 (country, whole career).
 - Everyone signs in before playing, with Google or with email and password.
 - Match history belongs to the account and follows it across devices.
