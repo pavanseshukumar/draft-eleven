@@ -112,6 +112,7 @@ On a host such as Netlify, set the four public variables plus `FIREBASE_CLIENT_E
 ## How accounts, rooms and history work
 
 - The browser signs in with Firebase and sends its ID token with every party request. `src/server/auth.ts` checks the token's signature, project and expiry. A player's seat is their account, so a refresh or a second device keeps it.
+- A sign-in lasts until the player signs out. It is kept in local storage rather than Firebase's default, IndexedDB, because a sleeping tab can lock that, and Firebase then shows the sign-in page to someone who is signed in.
 - A room is a numbered list of entries in `rooms/<code>/log` that is only ever added to. Phones listen to it and replay it with the rules in `src/domain/party/`.
 - Phones never write to a room. They ask `/api/party`, which checks the move against the rules, draws the rolls and deals, and writes the next entry. The write only succeeds if that number is still free, so two simultaneous taps can't both count.
 - Between matches the host can change the game, format, turn time and other options. The room, its code and everyone in it stay, as long as the new game has enough places.
