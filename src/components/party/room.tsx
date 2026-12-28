@@ -205,7 +205,7 @@ function Room({ code, options }: { code: string; options: Options }) {
         actions={
           <>
             {isHost && <Button disabled={busy} onClick={() => act({ type: "lobby" })}>Play again</Button>}
-            {isHost && <Button variant="white" disabled={busy} onClick={() => setChanging(true)}>Change the game</Button>}
+            {isHost && <Button variant="white" disabled={busy} onClick={() => setChanging(true)}>Change game</Button>}
             <Button asChild variant="white"><Link href="/">Home</Link></Button>
           </>
         }

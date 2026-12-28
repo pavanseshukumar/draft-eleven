@@ -40,7 +40,8 @@ export function Result({ match, actions, note }: { match: Match; actions: React.
         <>
           <h1 className="text-3xl break-words" aria-live="polite">{headline}</h1>
           <p className="mt-2 max-w-prose text-lg">{detail}</p>
-          <div className="mt-6 flex flex-wrap gap-2">{actions}</div>
+          {/* Always one row: on phones the buttons share the width. */}
+          <div className="mt-6 flex gap-1.5 sm:gap-2 max-sm:*:not-only:flex-auto max-sm:*:not-only:px-2 max-[350px]:*:text-sm">{actions}</div>
           {note && <p className="mt-3 text-sm">{note}</p>}
         </>
       }

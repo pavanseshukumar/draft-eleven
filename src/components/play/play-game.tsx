@@ -118,7 +118,7 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
             >
               Play again
             </Button>
-            <Button variant="white" onClick={() => { store.set(null); setSetup(again); }}>Change the setup</Button>
+            <Button variant="white" onClick={() => { store.set(null); setSetup(again); }}>Change setup</Button>
             <Button asChild variant="white"><Link href="/">Home</Link></Button>
           </>
         }
