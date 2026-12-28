@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Ellipsis } from "lucide-react";
+import { ArrowLeftRight, Ellipsis, Pause } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Screen } from "@/components/layout/screen";
@@ -19,6 +19,8 @@ export interface Seat {
   busy: boolean;
   /** Time left, in party mode. */
   clock?: React.ReactNode;
+  /** Stops the match for everyone. */
+  onPause?: () => void;
   /** A line about something the player should know, such as being marked away. */
   notice?: React.ReactNode;
   exit: Exit;
@@ -68,6 +70,7 @@ export function Table({
           <h1 className="min-w-0 truncate text-lg font-semibold" aria-live="polite">{title}</h1>
           <div className="flex shrink-0 items-center gap-2">
             {seat.clock}
+            {seat.onPause && <Button variant="white" size="icon" aria-label="Pause" onClick={seat.onPause}><Pause /></Button>}
             <Button variant="white" size="icon" aria-label="Rules and leaving" onClick={() => setMenu(true)}><Ellipsis /></Button>
           </div>
         </>

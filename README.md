@@ -116,6 +116,7 @@ On a host such as Netlify, set the four public variables plus `FIREBASE_CLIENT_E
 - Phones never write to a room. They ask `/api/party`, which checks the move against the rules, draws the rolls and deals, and writes the next entry. The write only succeeds if that number is still free, so two simultaneous taps can't both count.
 - Between matches the host can change the game, format, turn time and other options. The room, its code and everyone in it stay, as long as the new game has enough places.
 - The clock waits 3 seconds at each handover, so the next player doesn't pay for the time their turn takes to reach them. It also stops for 3 seconds per roll. Both are in `PARTY` in `src/domain/config/game-config.ts`.
+- Anyone playing a Snake Draft can pause it, and anyone can resume it. The turn keeps the time it had left, nothing is played for anybody, and the players on offer are hidden until it resumes.
 - Every move goes from the phone to the server, on to the database, and from there to the other phones. Handovers are quickest when the server's functions and the database are in the same region, close to the players. A database's location can't be changed after it is created.
 - When a turn's time runs out, the server plays the turn and marks that player as away. Away players get 5 seconds per turn until they come back.
 - Rooms are deleted two calendar days after they were opened, when someone next opens a room.

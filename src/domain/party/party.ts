@@ -50,6 +50,8 @@ export type PartyMove =
   | { type: "join"; seat: string; name: string }
   | { type: "color"; seat: string; color: number }
   | { type: "leave" | "away" | "back"; seat: string }
+  /** Snake Draft only. Anyone playing can do either. */
+  | { type: "pause" | "resume"; seat: string }
   /** Seat ids in playing order. The seed deals the cards or draws the grid. */
   | { type: "start"; order: string[]; seed: number }
   | { type: "lobby" }
@@ -101,6 +103,8 @@ export interface PartyRoom {
   turnStartedAt: string;
   /** The clock stands still until then, so nobody pays for the time a turn or a roll takes to reach them. */
   clockHeldUntil: string;
+  /** Who stopped the match, and when. Nobody can play until somebody resumes it. */
+  paused: { seat: string; at: string } | null;
   /** How many matches this room has started. */
   matches: number;
   /** Who has been the mystery player in this room, so nobody comes up twice. */
@@ -110,6 +114,8 @@ export interface PartyRoom {
 /** What a phone may ask the server to do. `turn` is the `actionKey` the player was looking at. */
 export type PartyAction =
   | { type: "start" | "leave" | "back" | "lobby" }
+  | { type: "pause" }
+  | { type: "resume" }
   | { type: "join"; name: string }
   | { type: "color"; color: number }
   | { type: "settings"; settings: PartySettings }
@@ -125,7 +131,7 @@ export type PartyAction =
 export function parseAction(raw: unknown): PartyAction | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { type, turn, name, playerKey, positionId, stat, cell, playerId, color, settings, amount } = raw as Record<string, unknown>;
-  if (type === "start" || type === "leave" || type === "back" || type === "lobby") return { type };
+  if (type === "start" || type === "leave" || type === "back" || type === "lobby" || type === "pause" || type === "resume") return { type };
   if (type === "join") return typeof name === "string" ? { type, name } : null;
   if (type === "color") return isColor(color) ? { type, color } : null;
   if (type === "settings") {
@@ -214,8 +220,9 @@ export function turnDeadline(room: PartyRoom): number | null {
   return Date.parse(room.turnStartedAt) + seconds * 1000;
 }
 
-/** When the server will act on the clock running out. A bid that left in time may still be on its way. */
+/** When the server will act on the clock running out. Never while the match is paused. A bid that left in time may still be on its way. */
 export function timeUpAt(room: PartyRoom): number | null {
+  if (room.paused) return null;
   const deadline = turnDeadline(room);
   return deadline !== null && room.match?.game === "auction" ? deadline + AUCTION.graceMs : deadline;
 }
@@ -236,6 +243,13 @@ function holdForRoll(room: PartyRoom, at: string): PartyRoom {
   const from = Math.max(Date.parse(at), Date.parse(room.clockHeldUntil));
   const until = Math.max(from, Date.parse(at) + PARTY.rollSeconds * 1000);
   return { ...room, turnStartedAt: later(room.turnStartedAt, (until - from) / 1000), clockHeldUntil: new Date(until).toISOString() };
+}
+
+/** What was on the clock when the match was paused is still on it, after a moment for everyone to look up. */
+function resume(room: PartyRoom, at: string): PartyRoom {
+  const used = Math.max(Date.parse(room.paused!.at), Date.parse(room.clockHeldUntil)) - Date.parse(room.turnStartedAt);
+  const start = later(at, PARTY.handoverSeconds);
+  return { ...room, paused: null, turnStartedAt: later(start, -used / 1000), clockHeldUntil: start };
 }
 
 /**
@@ -361,6 +375,7 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
   const draft = (session: DuelSession): PartyRoom => ({ ...room, match: { game: "draft", session } });
   const auction = (session: AuctionSession): PartyRoom => ({ ...room, match: { game: "auction", session }, clockHeldUntil: session.lot?.opensAt ?? at });
   const who = (session: WhoSession, answer?: Mystery): PartyRoom => ({ ...room, match: { game: "whoami", session }, clockHeldUntil: at, asked: answer ? [...room.asked, answer.playerId] : room.asked });
+  if (room.paused && (move.type === "roll" || move.type === "reroll" || move.type === "pick" || move.type === "skip")) throw new PartyRuleError("The draft is paused.");
   switch (move.type) {
     case "open":
       throw new PartyRuleError("This room is already open.");
@@ -408,6 +423,16 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
       if (room.seats.length > maxPlayers) throw new PartyRuleError(`${name} is for up to ${maxPlayers} players, and there are ${room.seats.length} of you.`);
       return { ...room, settings: move.settings };
     }
+    case "pause":
+      draftOf(room);
+      if (!isPlaying(room)) throw new PartyRuleError("This match is over.");
+      if (room.paused) throw new PartyRuleError("The draft is already paused.");
+      sideOf(room, move.seat);
+      return { ...room, paused: { seat: move.seat, at } };
+    case "resume":
+      if (!room.paused) throw new PartyRuleError("The draft isn't paused.");
+      sideOf(room, move.seat);
+      return resume(room, at);
     case "roll":
     case "reroll":
       return holdForRoll(draft(duelRecordRoll(draftOf(room), move, at, move.type === "reroll")), at);
@@ -469,7 +494,7 @@ export function replay(code: string, entries: PartyEntry[], cards: CardSource = 
   if (!settings) throw new PartyRuleError("This room can't be read.");
   const last = entries.findLastIndex((e) => after.get(e)?.code === code);
   const [first] = entries;
-  const empty: PartyRoom = { code, settings, seats: [], match: null, order: [], turnStartedAt: first.at, clockHeldUntil: first.at, matches: 0, asked: [] };
+  const empty: PartyRoom = { code, settings, seats: [], match: null, order: [], turnStartedAt: first.at, clockHeldUntil: first.at, paused: null, matches: 0, asked: [] };
   let room = last < 0 ? empty : after.get(entries[last])!;
   for (let i = last + 1; i < entries.length; i++) {
     const { at, moves } = entries[i];

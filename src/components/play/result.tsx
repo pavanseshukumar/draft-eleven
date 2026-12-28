@@ -95,8 +95,8 @@ function DraftDetails({ duel, order, sales }: { duel: DuelSession; order: number
           </span>
         }
       >
-        {/* Two teams share a phone's width. More than that slide sideways. */}
-        <div className="-mx-6 overflow-x-auto px-6 pb-2 [scrollbar-color:var(--line)_transparent] [scrollbar-width:thin]">
+        {/* Two teams share a phone's width. More than that slide sideways. `relative` keeps the hidden labels in here: they would otherwise make the whole page slide. */}
+        <div className="relative -mx-6 overflow-x-auto px-6 pb-2 [scrollbar-color:var(--line)_transparent] [scrollbar-width:thin]">
           <div className="grid gap-2 sm:gap-4" style={{ gridTemplateColumns: `repeat(${order.length}, minmax(${order.length > 2 ? "9.5rem" : "0"}, 1fr))` }}>
             {order.map((side) => {
               const { strength, complete } = scores[side];

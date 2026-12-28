@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAccount } from "@/components/auth/auth-provider";
 import { DraftTable, rollKey } from "@/components/draft/draft-table";
+import { PausedDraft } from "@/components/draft/paused-draft";
 import { AuctionTable } from "@/components/auction/auction-table";
 import { AppScreen } from "@/components/layout/app-screen";
 import { Skeleton } from "@/components/layout/screen";
@@ -283,7 +284,9 @@ function LiveMatch({
   const match = room.match!;
   const turn = turnKey(room)!;
   const deadline = turnDeadline(room)!;
-  const up = timeUpAt(room)!;
+  /** Null while the match is paused. */
+  const up = timeUpAt(room);
+  const { paused } = room;
   /** Everyone plays at once. */
   const together = GAMES[match.game].partyOnly;
   const rank = room.seats.filter((s) => !s.left).findIndex((s) => s.id === uid);
@@ -305,7 +308,7 @@ function LiveMatch({
 
   // Any phone in the room may report that time is up. The server checks, and plays the turn once.
   useEffect(() => {
-    if (!uid) return;
+    if (!uid || up === null) return;
     let timer: ReturnType<typeof setTimeout>;
     const report = (delay: number) => {
       timer = setTimeout(() => {
@@ -322,7 +325,8 @@ function LiveMatch({
   const seat: Seat = {
     viewer: me ? room.order.indexOf(me.id) : null,
     busy,
-    clock: <Clock key={together ? match.game : turn} deadline={deadline} heldUntil={Date.parse(room.clockHeldUntil)} stopped={rolling} clockOffset={clockOffset} mine={myTurn && !me.away} hurryAt={together ? SHORT_HURRY_SECONDS : HURRY_SECONDS} />,
+    clock: <Clock key={together ? match.game : turn} deadline={deadline} heldUntil={Date.parse(room.clockHeldUntil)} pausedAt={paused && Date.parse(paused.at)} stopped={rolling} clockOffset={clockOffset} mine={myTurn && !me.away && !paused} hurryAt={together ? SHORT_HURRY_SECONDS : HURRY_SECONDS} />,
+    onPause: me && match.game === "draft" && !paused ? () => act({ type: "pause" }, [{ type: "pause", seat: me.id }]) : undefined,
     notice: (
       <>
         {notice}
@@ -378,6 +382,9 @@ function LiveMatch({
     );
 
   const duel = match.session;
+  if (paused)
+    return <PausedDraft duel={duel} seat={seat} by={paused.seat === uid ? null : seatOf(room, paused.seat)!.name} onResume={() => act({ type: "resume" }, [{ type: "resume", seat: me!.id }])} />;
+
   const justRolled = live && latest.some((m) => m.type === "roll" || m.type === "reroll");
   const lastMove = entries.flatMap((e) => e.moves).findLast((m) => m.type === "pick" || m.type === "skip");
   return (
@@ -400,6 +407,7 @@ function LiveMatch({
 function Clock({
   deadline,
   heldUntil,
+  pausedAt,
   stopped,
   clockOffset,
   mine,
@@ -408,6 +416,8 @@ function Clock({
   deadline: number;
   /** It stands still until this time. */
   heldUntil: number;
+  /** Shows what was left at this time. */
+  pausedAt: number | null;
   /** It stands still while a roll is on its way. */
   stopped: boolean;
   clockOffset: number;
@@ -423,7 +433,7 @@ function Clock({
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
   }, [clockOffset, stopped]);
-  const left = now === null ? null : Math.max(0, Math.ceil((deadline - Math.max(now, heldUntil)) / 1000));
+  const left = now === null ? null : Math.max(0, Math.ceil((deadline - Math.max(pausedAt ?? now, heldUntil)) / 1000));
   const hurry = left !== null && left <= hurryAt;
   useEffect(() => {
     if (hurry && mine && navigator.userActivation?.hasBeenActive) navigator.vibrate?.([80, 80, 80]);

@@ -99,7 +99,8 @@ export function DraftTable({
     <Table
       game="draft"
       side={s}
-      title={turnTitle(seat, s, name)}
+      // Your own name would not fit beside the clock and the pause button on a small phone.
+      title={seat.viewer === s ? "Your turn" : turnTitle(seat, s, name)}
       seat={seat}
       header={
         <RollHeader

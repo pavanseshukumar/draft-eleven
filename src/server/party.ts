@@ -328,6 +328,10 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
   // Someone who acts is clearly back, even if they never tapped the button.
   const back: PartyMove[] = me.away ? [{ type: "back", seat }] : [];
 
+  // Two people reaching for it at once want the same thing.
+  if (action.type === "pause") return room.paused ? [] : [...back, { type: "pause", seat }];
+  if (action.type === "resume") return room.paused ? [...back, { type: "resume", seat }] : [];
+
   // Games where everyone plays at once.
   if (action.type === "buzz" || action.type === "guess" || action.type === "bid" || action.type === "drop") {
     if (action.turn !== actionKey(room, action.type)) throw new PartyRuleError(room.match?.game === "auction" ? "The hammer has fallen." : "That round has moved on.");

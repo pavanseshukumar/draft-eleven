@@ -15,6 +15,7 @@ import {
   replay,
   seatOnClock,
   sideColors,
+  timeUpAt,
   turnDeadline,
   turnKey,
   type PartyAction,
@@ -80,6 +81,7 @@ async function setup(names: string[], settings = SETTINGS) {
     join,
     room,
     clashes,
+    now: () => now,
     wait: (seconds: number) => (now += seconds * 1000),
     act: (id: string, action: PartyAction) => server.act(code, id, action),
     /** Whoever is on the clock, and the turn they see. */
@@ -685,5 +687,53 @@ describe("party who am I", () => {
       expect(clues.join(" ")).not.toMatch(/undefined|null|NaN|—\./);
       expect(clues.join(" ").toLowerCase()).not.toContain(name.split(" ").at(-1)!.toLowerCase() + " ");
     }
+  });
+});
+
+describe("pausing a party draft", () => {
+  const left = (r: PartyRoom, p: Party) => (turnDeadline(r)! - Math.max(p.now(), Date.parse(r.clockHeldUntil))) / 1000;
+
+  it("stops the clock and all play, until anyone resumes", async () => {
+    const p = await setup(["A", "B", "C"]);
+    await p.act("u0", { type: "start" });
+    let r = await p.room();
+    const [first, second] = r.order;
+    const turn = turnKey(r)!;
+    p.wait(PARTY.handoverSeconds + 20);
+    expect(left(await p.room(), p)).toBe(40);
+    await p.act(second, { type: "pause" });
+    // Someone else pausing at the same moment changes nothing.
+    await p.act(first, { type: "pause" });
+    r = await p.room();
+    expect(r.paused!.seat).toBe(second);
+    expect(timeUpAt(r)).toBeNull();
+    p.wait(600);
+    await p.act(second, { type: "timeout", turn });
+    await expect(p.act(first, { type: "roll", turn })).rejects.toThrow("The draft is paused");
+    r = await p.room();
+    expect(turnKey(r)).toBe(turn);
+    expect(r.seats.some((s) => s.away)).toBe(false);
+    await p.act(first, { type: "resume" });
+    await p.act(second, { type: "resume" });
+    r = await p.room();
+    expect(r.paused).toBeNull();
+    expect(left(r, p)).toBe(40);
+    // A second pause, straight away, gives nobody more time.
+    await p.act(first, { type: "pause" });
+    p.wait(60);
+    await p.act(first, { type: "resume" });
+    p.wait(PARTY.handoverSeconds);
+    expect(left(await p.room(), p)).toBe(40);
+    await p.act(first, { type: "roll", turn });
+  });
+
+  it("is only for people playing a draft", async () => {
+    const p = await setup(["A", "B"]);
+    await expect(p.act("u0", { type: "pause" })).rejects.toThrow();
+    await p.act("u0", { type: "start" });
+    await expect(p.act("stranger", { type: "pause" })).rejects.toThrow(/not in this room/);
+    const other = await setup(["A", "B"], { ...SETTINGS, game: "noughts" });
+    await other.act("u0", { type: "start" });
+    await expect(other.act("u0", { type: "pause" })).rejects.toThrow(/another game/);
   });
 });

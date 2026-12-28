@@ -60,6 +60,7 @@ export function Rules({ game, party = true }: { game: GameId; party?: boolean })
   return (
     <ul className="max-w-prose space-y-2.5">
       {RULES_OF[game].map((r) => <li key={r}>{r}</li>)}
+      {party && game === "draft" && <li>In a party, anyone can pause the draft and anyone can resume it. The clock stops, and the players on offer are hidden.</li>}
       {party && !GAMES[game].partyOnly && <li>In a party, if your time runs out, {TIMEOUT[game]}. After that your turns take {PARTY.awaySeconds} seconds until you&apos;re back.</li>}
     </ul>
   );
