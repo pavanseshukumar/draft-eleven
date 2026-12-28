@@ -55,6 +55,8 @@ export type PartyMove =
   /** Seat ids in playing order. The seed deals the cards or draws the grid. */
   | { type: "start"; order: string[]; seed: number }
   | { type: "lobby" }
+  /** The host ended a match early, for everyone. It has no result. */
+  | { type: "stop"; seat: string }
   /** The game, format or turn time for the matches from here on. */
   | { type: "settings"; settings: PartySettings }
   // Snake Draft
@@ -114,6 +116,7 @@ export interface PartyRoom {
 /** What a phone may ask the server to do. `turn` is the `actionKey` the player was looking at. */
 export type PartyAction =
   | { type: "start" | "leave" | "back" | "lobby" }
+  | { type: "stop" }
   | { type: "pause" }
   | { type: "resume" }
   | { type: "join"; name: string }
@@ -131,7 +134,7 @@ export type PartyAction =
 export function parseAction(raw: unknown): PartyAction | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { type, turn, name, playerKey, positionId, stat, cell, playerId, color, settings, amount } = raw as Record<string, unknown>;
-  if (type === "start" || type === "leave" || type === "back" || type === "lobby" || type === "pause" || type === "resume") return { type };
+  if (type === "start" || type === "leave" || type === "back" || type === "lobby" || type === "stop" || type === "pause" || type === "resume") return { type };
   if (type === "join") return typeof name === "string" ? { type, name } : null;
   if (type === "color") return isColor(color) ? { type, color } : null;
   if (type === "settings") {
@@ -370,6 +373,14 @@ function startMatch(room: PartyRoom, id: string, seed: number, names: string[], 
   return { game, session: createNoughts(id, seed, names, cardsOf(room, cards), at, format) };
 }
 
+const toLobby = (room: PartyRoom): PartyRoom => ({
+  ...room,
+  match: null,
+  order: [],
+  paused: null,
+  seats: room.seats.filter((s) => !s.left).map((s) => ({ ...s, away: false })),
+});
+
 /** Throws a rule error when the move is not allowed. */
 export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: CardSource = () => null): PartyRoom {
   const draft = (session: DuelSession): PartyRoom => ({ ...room, match: { game: "draft", session } });
@@ -416,7 +427,10 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
     }
     case "lobby":
       if (!room.match || isPlaying(room)) throw new PartyRuleError("Finish this match first.");
-      return { ...room, match: null, order: [], seats: room.seats.filter((s) => !s.left).map((s) => ({ ...s, away: false })) };
+      return toLobby(room);
+    case "stop":
+      if (!isPlaying(room)) throw new PartyRuleError("This match is already over.");
+      return toLobby(room);
     case "settings": {
       if (room.match) throw new PartyRuleError("You can change the game before the next match.");
       const { name, maxPlayers } = GAMES[move.settings.game];

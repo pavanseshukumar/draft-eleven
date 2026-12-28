@@ -221,6 +221,9 @@ A finished draft puts the teams in columns, each in its own colour, with the pla
 ### Player colours
 Twelve, numbered 0 to 11 in `COLORS` and `data-side`. Players choose one in the lobby or the setup page, and no two in a match share one. Inside a match `SideColors` turns a side into its colour.
 
+### Match menu
+The same in every game. The ways out come first, in one row: leaving or finishing later, and ending the match. The rules are under them.
+
 ### Room code
 Five white boxes with one invisible field over them, so typing, pasting and deleting work as usual.
 

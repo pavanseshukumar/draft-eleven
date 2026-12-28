@@ -107,11 +107,12 @@ export function createPartyServer(log: PartyLog, clock: () => number = Date.now)
       const entry: PartyEntry = { at, moves };
       if (await log.append(code, entries.length, entry)) {
         remember(code, [...entries, entry]);
-        if (isPlaying(room) && !isPlaying(next)) {
-          const { match, order } = next;
+        // A match that was stopped has no result to keep.
+        const { match, order } = next;
+        if (match && isPlaying(room) && !isPlaying(next)) {
           // The match is over either way, so a failure here must not look like a failed move.
           await log
-            .record(Object.fromEntries(order.map((id, side) => [id, historyEntry(match!, "party", side)])))
+            .record(Object.fromEntries(order.map((id, side) => [id, historyEntry(match, "party", side)])))
             .catch((e: Error) => console.error("Could not save a party result:", e.message));
         }
         return entries.length + 1;
@@ -313,6 +314,9 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
     case "lobby":
       if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can start another match.");
       return [{ type: "lobby" }];
+    case "stop":
+      if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can end the match.");
+      return [{ type: "stop", seat }];
     case "settings":
       if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can change the game.");
       if (!availableFormats().includes(action.settings.format)) throw new PartyRuleError("That format isn't available.");

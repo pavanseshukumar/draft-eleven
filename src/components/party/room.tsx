@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/layout/screen";
 import { NoughtsTable } from "@/components/noughts/noughts-table";
 import { lastPickLine } from "@/components/play/last-pick";
 import { Result } from "@/components/play/result";
-import { Notice, type Seat } from "@/components/play/table";
+import { END_MATCH, Notice, type Seat } from "@/components/play/table";
 import { TrumpTable } from "@/components/trumps/trump-table";
 import { WhoTable } from "@/components/whoami/who-table";
 import { Button } from "@/components/ui/button";
@@ -203,13 +203,17 @@ function Room({ code, options }: { code: string; options: Options }) {
   );
 
   // One wrapper for both, so the sheet stays put while the result gives way to the lobby.
-  if (!room.match)
+  if (!room.match) {
+    const stopped = entries.at(-1)!.moves.find((m) => m.type === "stop");
+    const who = stopped && stopped.seat !== account.uid && seatOf(room, stopped.seat)?.name;
+    const notice = <>{offline}{who && <Notice>{who} ended the match. It has no result.</Notice>}</>;
     return (
       <>
-        <Lobby room={room} me={me} busy={busy} notice={offline} onJoin={join} onStart={() => act({ type: "start" })} onLeave={leave} onColor={(color) => act({ type: "color", color }, [{ type: "color", seat: me!.id, color }])} onSettings={() => setChanging(true)} />
+        <Lobby room={room} me={me} busy={busy} notice={notice} onJoin={join} onStart={() => act({ type: "start" })} onLeave={leave} onColor={(color) => act({ type: "color", color }, [{ type: "color", seat: me!.id, color }])} onSettings={() => setChanging(true)} />
         {settingsSheet}
       </>
     );
+  }
 
   if (!isPlaying(room))
     return (
@@ -347,6 +351,17 @@ function LiveMatch({
           onExit: onLeave,
         }
       : { label: "Stop watching", title: "Stop watching?", description: "The same link brings you back.", onExit: onLeave },
+    end:
+      me && hostOf(room)?.id === me.id
+        ? {
+            ...END_MATCH,
+            description: "It stops for everyone, with no result, and you all go back to the room together.",
+            onExit: () => {
+              window.scrollTo({ top: 0 });
+              act({ type: "stop" }, [{ type: "stop", seat: me.id }]);
+            },
+          }
+        : undefined,
   };
 
   if (match.game === "trumps")

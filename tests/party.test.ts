@@ -26,7 +26,7 @@ import {
 import { validateTeam } from "@/domain/team/validation";
 import { groupPlayers } from "@/domain/cards/cards";
 import type { DuelSession } from "@/domain/duel/duel";
-import { summarize, type HistoryEntry } from "@/domain/match/match";
+import { GAMES, summarize, type HistoryEntry } from "@/domain/match/match";
 import { answersFor, canPlay, type NoughtsSession } from "@/domain/noughts/noughts";
 import { callBlocked, currentRound, TRUMP_STATS, type TrumpSession } from "@/domain/trumps/trumps";
 import { whoPhase, whoRound, whoScores, type WhoSession } from "@/domain/whoami/whoami";
@@ -735,5 +735,35 @@ describe("pausing a party draft", () => {
     const other = await setup(["A", "B"], { ...SETTINGS, game: "noughts" });
     await other.act("u0", { type: "start" });
     await expect(other.act("u0", { type: "pause" })).rejects.toThrow(/another game/);
+  });
+});
+
+describe("ending a party match early", () => {
+  it.each(["draft", "auction", "whoami", "trumps", "noughts"] as const)("takes everyone in %s back to the lobby without a result", async (game) => {
+    const time = GAMES[game].time.default;
+    const p = await setup(["A", "B"], { ...SETTINGS, game, turnSeconds: time });
+    await expect(p.act("u0", { type: "stop" })).rejects.toThrow(/already over/);
+    await p.act("u0", { type: "start" });
+    if (game === "draft") await p.act("u1", { type: "pause" });
+    const turn = turnKey(await p.room())!;
+    await expect(p.act("u1", { type: "stop" })).rejects.toThrow(/Only the host/);
+    await p.act("u0", { type: "stop" });
+    const r = await p.room();
+    expect(r).toMatchObject({ match: null, order: [], paused: null });
+    expect(r.seats.map((s) => s.name)).toEqual(["A", "B"]);
+    // Someone's timer going off afterwards does nothing.
+    p.wait(600);
+    await p.act("u1", { type: "timeout", turn });
+    expect(p.history).toEqual({});
+    await p.act("u0", { type: "start" });
+    expect((await p.room()).match?.game).toBe(game);
+  });
+
+  it("passes to the next person when the host has left, and drops whoever did", async () => {
+    const p = await setup(["A", "B", "C"]);
+    await p.act("u0", { type: "start" });
+    await p.act("u0", { type: "leave" });
+    await p.act("u1", { type: "stop" });
+    expect((await p.room()).seats.map((s) => s.name)).toEqual(["B", "C"]);
   });
 });

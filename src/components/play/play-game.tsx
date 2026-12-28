@@ -27,7 +27,7 @@ import { savesFor } from "@/persistence/saves";
 import { lastPickLine } from "./last-pick";
 import { Result } from "./result";
 import { Setup, type SetupValues } from "./setup";
-import { PassPhone, type Seat } from "./table";
+import { END_MATCH, PassPhone, type Seat } from "./table";
 import { loadCardSet } from "./use-card-set";
 
 const now = () => new Date().toISOString();
@@ -133,8 +133,7 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
   const seat: Seat = {
     busy: false,
     exit: {
-      label: "End match",
-      title: "End this match?",
+      ...END_MATCH,
       description: "It stops here with no result, and it won't be in your history.",
       saved: true,
       onExit: () => {

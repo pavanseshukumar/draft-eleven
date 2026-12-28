@@ -24,7 +24,12 @@ export interface Seat {
   /** A line about something the player should know, such as being marked away. */
   notice?: React.ReactNode;
   exit: Exit;
+  /** Ends the match for everyone in a party. Only the host has it. */
+  end?: Exit;
 }
+
+/** What "End match" says, in a party and on a shared phone. */
+export const END_MATCH = { label: "End match", title: "End this match?" };
 
 export interface Exit {
   label: string;
@@ -71,7 +76,7 @@ export function Table({
           <div className="flex shrink-0 items-center gap-2">
             {seat.clock}
             {seat.onPause && <Button variant="white" size="icon" aria-label="Pause" onClick={seat.onPause}><Pause /></Button>}
-            <Button variant="white" size="icon" aria-label="Rules and leaving" onClick={() => setMenu(true)}><Ellipsis /></Button>
+            <Button variant="white" size="icon" aria-label="Menu" onClick={() => setMenu(true)}><Ellipsis /></Button>
           </div>
         </>
       }
@@ -80,22 +85,27 @@ export function Table({
     >
       {seat.notice}
       {children}
-      <Sheet open={menu} onOpenChange={setMenu} side={side} clock={seat.clock} title="How to play">
-        <Rules game={game} />
-        <div className="mt-7 flex flex-wrap gap-2">
+      <Sheet open={menu} onOpenChange={setMenu} side={side} clock={seat.clock} title="Menu">
+        {/* Always one row. */}
+        <div className="flex gap-2 *:min-w-0 *:flex-1 *:px-3">
           {exit.saved && <Button asChild variant="soft"><Link href="/">Finish it later</Link></Button>}
-          <Confirm
-            trigger={<Button variant="soft" className="text-bad">{exit.label}</Button>}
-            title={exit.title}
-            description={exit.description}
-            action={exit.label}
-            cancel="Keep playing"
-            onConfirm={() => {
-              setMenu(false);
-              exit.onExit();
-            }}
-          />
+          {[exit, seat.end].map((way) => way && (
+            <Confirm
+              key={way.label}
+              trigger={<Button variant="soft" className="text-bad">{way.label}</Button>}
+              title={way.title}
+              description={way.description}
+              action={way.label}
+              cancel="Keep playing"
+              onConfirm={() => {
+                setMenu(false);
+                way.onExit();
+              }}
+            />
+          ))}
         </div>
+        <h3 className="mt-6 mb-2 text-lg">How to play</h3>
+        <Rules game={game} />
       </Sheet>
     </Screen>
   );
