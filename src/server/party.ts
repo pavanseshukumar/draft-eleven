@@ -73,11 +73,13 @@ export function createPartyServer(log: PartyLog, clock: () => number = Date.now)
   /**
    * Check, then write the next entry. If someone else wrote it first, look again and decide afresh.
    * A remembered room can only be behind, never wrong: a write on top of an old one fails, and any
-   * other answer it gives is checked against the database before it counts.
+   * other answer it gives is checked against the database before it counts. When the phone has already
+   * `seen` more entries than we remember, we skip the write that would be bound to fail.
    */
-  async function commit(code: string, decide: (room: PartyRoom, now: number) => PartyMove[]): Promise<number> {
+  async function commit(code: string, seen: number, decide: (room: PartyRoom, now: number) => PartyMove[]): Promise<number> {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      const old = recall(code);
+      const last = recall(code);
+      const old = last && last.length >= seen ? last : null;
       const entries = old ?? (await log.read(code));
       const settings = entries && settingsOf(entries);
       if (!settings) throw new RoomNotFoundError("There is no room with that code. It may have closed.");
@@ -143,8 +145,8 @@ export function createPartyServer(log: PartyLog, clock: () => number = Date.now)
       return true;
     },
 
-    /** Returns how many entries the room has afterwards. */
-    act: (code: string, seat: string, action: PartyAction) => commit(code, (room, now) => movesFor(room, seat, action, now)),
+    /** Returns how many entries the room has afterwards. `seen` is how many the phone knew of. */
+    act: (code: string, seat: string, action: PartyAction, seen = 0) => commit(code, seen, (room, now) => movesFor(room, seat, action, now)),
   };
 }
 

@@ -228,7 +228,7 @@ A cricket ball spins wherever something is on its way: a roll, a room opening, a
 New content fades in over 0.28s; a rolled name rises into place over 0.32s. The header keeps one height through a roll, so the sheet never jumps. Waiting is drawn as the shape of what is coming, never a blank.
 
 ### Clock
-A white pill beside the turn, with tabular numerals. From 10 seconds it turns red for everyone, and blinks for the player whose turn it is. With reduced motion it stays red and still.
+A white pill beside the turn, with tabular numerals. From 10 seconds it turns red for everyone, and blinks for the player whose turn it is. With reduced motion it stays red and still. It stands still for a moment when a turn begins and while a roll is on its way or being shown.
 
 ### What stays on screen
 During a game the turn and clock stay at the top, with the search and filters under them, while the list scrolls. Taps answer at once: the roll starts spinning and a pick shows before the server replies. If the server refuses, the move is taken back with a message.

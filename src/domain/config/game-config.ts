@@ -80,6 +80,10 @@ export const PARTY = {
   /** Time for a whole turn. In a draft that is rolling and choosing. */
   turnSeconds: [30, 60, 120, 300],
   defaultTurnSeconds: 60,
+  /** The clock waits this long at the start of a turn, while word of it reaches the next phone. */
+  handoverSeconds: 3,
+  /** The clock stops this long for each roll, while the names spin and the players load. */
+  rollSeconds: 3,
   /** A player who has stopped responding only holds the others up this long. */
   awaySeconds: 5,
   /** How long the turned-over cards stay up in Trump Cards before the next round is dealt. */

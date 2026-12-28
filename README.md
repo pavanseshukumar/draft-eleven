@@ -103,6 +103,8 @@ On a host such as Netlify, set the four public variables plus `FIREBASE_CLIENT_E
 - The browser signs in with Firebase and sends its ID token with every party request. `src/server/auth.ts` checks the token's signature, project and expiry. A player's seat is their account, so a refresh or a second device keeps it.
 - A room is a numbered list of entries in `rooms/<code>/log` that is only ever added to. Phones listen to it and replay it with the rules in `src/domain/party/`.
 - Phones never write to a room. They ask `/api/party`, which checks the move against the rules, draws the rolls and deals, and writes the next entry. The write only succeeds if that number is still free, so two simultaneous taps can't both count.
+- The clock waits 3 seconds at each handover, so the next player doesn't pay for the time their turn takes to reach them. It also stops for 3 seconds per roll. Both are in `PARTY` in `src/domain/config/game-config.ts`.
+- Every move goes from the phone to the server, on to the database, and from there to the other phones. Handovers are quickest when the server's functions and the database are in the same region, close to the players. A database's location can't be changed after it is created.
 - When a turn's time runs out, the server plays the turn and marks that player as away. Away players get 5 seconds per turn until they come back.
 - Rooms are deleted two calendar days after they were opened, when someone next opens a room.
 - Matches are saved under `users/<uid>/history`, which only that account can read. The server writes party matches for every player. A Pass & Play match is written by the phone it was played on, and waits there if the connection is down.

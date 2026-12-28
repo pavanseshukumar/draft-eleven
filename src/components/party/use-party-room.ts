@@ -18,10 +18,25 @@ interface Feed {
 
 const START: Feed = { entries: null, seen: 0, online: true, clockOffset: 0, failed: false };
 const OFFLINE_NOTICE_MS = 2_000;
+/** A phone that was locked or in another app this long may have lost its connection without noticing. */
+const STALE_AFTER_MS = 5_000;
 
 async function listen(code: string, update: (change: (feed: Feed) => Feed) => void): Promise<() => void> {
-  const { db, ref, onValue } = await firebaseDatabase();
+  const { db, ref, onValue, goOffline, goOnline } = await firebaseDatabase();
   let offlineTimer: ReturnType<typeof setTimeout> | undefined;
+  // Connect afresh on return, rather than wait for the old connection to be found dead.
+  let hiddenAt: number | null = null;
+  const onVisibility = () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (hiddenAt !== null) {
+      if (Date.now() - hiddenAt >= STALE_AFTER_MS) {
+        goOffline(db);
+        goOnline(db);
+      }
+      hiddenAt = null;
+    }
+  };
+  document.addEventListener("visibilitychange", onVisibility);
   const stops = [
     onValue(
       ref(db, `rooms/${code}/log`),
@@ -42,6 +57,7 @@ async function listen(code: string, update: (change: (feed: Feed) => Feed) => vo
   ];
   return () => {
     clearTimeout(offlineTimer);
+    document.removeEventListener("visibilitychange", onVisibility);
     for (const stop of stops) stop();
   };
 }

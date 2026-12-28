@@ -83,6 +83,12 @@ function Room({ code, options }: { code: string; options: Options }) {
   /** Actions go one at a time, in the order they were tapped. */
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const gone = state.status === "missing";
+  /** The most entries the room is known to have, from the database or from an answer. */
+  const known = useRef(0);
+  const count = state.status === "open" ? state.entries.length : 0;
+  useEffect(() => {
+    known.current = Math.max(known.current, count);
+  }, [count]);
 
   useEffect(() => {
     if (gone) forgetRoom(account.uid, code);
@@ -132,13 +138,16 @@ function Room({ code, options }: { code: string; options: Options }) {
       toast((e as Error).message);
       return false;
     }
-    const known = state.status === "open" ? state.entries.length : 0;
-    setSent((old) => [...old.filter((s) => s.entries === null || s.entries > known), { id, type: action.type, turn, moves: all ?? null, at, entries: null }]);
-    const answer = queue.current.then(() => actInRoom(code, action));
+    setSent((old) => [...old.filter((s) => s.entries === null || s.entries > count), { id, type: action.type, turn, moves: all ?? null, at, entries: null }]);
+    const answer = queue.current.then(async () => {
+      const total = await actInRoom(code, action, known.current);
+      known.current = Math.max(known.current, total);
+      return total;
+    });
     queue.current = answer.catch(() => {});
     const done = answer.then(
-      (count) => {
-        setSent((old) => old.map((s) => (s.id === id ? { ...s, entries: count } : s)));
+      (total) => {
+        setSent((old) => old.map((s) => (s.id === id ? { ...s, entries: total } : s)));
         return true;
       },
       (e: unknown) => {
@@ -187,6 +196,7 @@ function Room({ code, options }: { code: string; options: Options }) {
     <LiveMatch
       room={room}
       entries={entries}
+      count={count}
       live={entries.length > seen}
       uid={me && account.uid}
       options={options[room.settings.format]!}
@@ -204,6 +214,7 @@ function Room({ code, options }: { code: string; options: Options }) {
 function LiveMatch({
   room,
   entries,
+  count,
   live,
   uid,
   options,
@@ -216,6 +227,8 @@ function LiveMatch({
 }: {
   room: PartyRoom;
   entries: PartyEntry[];
+  /** How many of them the server has confirmed. */
+  count: number;
   /** True once something has happened while this page was open. */
   live: boolean;
   /** Null when only watching. */
@@ -253,18 +266,18 @@ function LiveMatch({
     let timer: ReturnType<typeof setTimeout>;
     const report = (delay: number) => {
       timer = setTimeout(() => {
-        actInRoom(code, { type: "timeout", turn }).catch(() => {});
+        actInRoom(code, { type: "timeout", turn }, count).catch(() => {});
         report(3_000);
       }, delay);
     };
     report(Math.max(0, deadline - Date.now() - clockOffset) + 300 + Math.random() * 700);
     return () => clearTimeout(timer);
-  }, [uid, code, turn, deadline, clockOffset]);
+  }, [uid, code, turn, deadline, clockOffset, count]);
 
   const seat: Seat = {
     viewer: me ? room.order.indexOf(me.id) : null,
     busy,
-    clock: <Clock key={turn} deadline={deadline} clockOffset={clockOffset} mine={myTurn && !me.away} />,
+    clock: <Clock key={turn} deadline={deadline} heldUntil={Date.parse(room.clockHeldUntil)} stopped={rolling} clockOffset={clockOffset} mine={myTurn && !me.away} />,
     notice: (
       <>
         {notice}
@@ -319,15 +332,30 @@ function LiveMatch({
 }
 
 /** Turns red for the last ten seconds, and blinks for the player it is waiting for. */
-function Clock({ deadline, clockOffset, mine }: { deadline: number; clockOffset: number; mine: boolean }) {
+function Clock({
+  deadline,
+  heldUntil,
+  stopped,
+  clockOffset,
+  mine,
+}: {
+  deadline: number;
+  /** It stands still until this time. */
+  heldUntil: number;
+  /** It stands still while a roll is on its way. */
+  stopped: boolean;
+  clockOffset: number;
+  mine: boolean;
+}) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
+    if (stopped) return;
     const tick = () => setNow(Date.now() + clockOffset);
     tick();
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [clockOffset]);
-  const left = now === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
+  }, [clockOffset, stopped]);
+  const left = now === null ? null : Math.max(0, Math.ceil((deadline - Math.max(now, heldUntil)) / 1000));
   const hurry = left !== null && left <= HURRY_SECONDS;
   useEffect(() => {
     if (hurry && mine && navigator.userActivation?.hasBeenActive) navigator.vibrate?.([80, 80, 80]);

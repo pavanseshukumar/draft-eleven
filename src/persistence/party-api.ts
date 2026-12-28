@@ -24,9 +24,9 @@ async function send<T>(method: "POST" | "DELETE", path: string, body?: unknown):
 export const openRoom = async (settings: PartySettings, name: string) =>
   (await send<{ code: string }>("POST", "/api/party", { settings, name })).code;
 
-/** Returns how many entries the room has once the action is in. */
-export const actInRoom = async (code: string, action: PartyAction) =>
-  (await send<{ entries: number }>("POST", `/api/party/${code}`, { action })).entries;
+/** Returns how many entries the room has once the action is in. `seen` is how many this phone knows of. */
+export const actInRoom = async (code: string, action: PartyAction, seen: number) =>
+  (await send<{ entries: number }>("POST", `/api/party/${code}`, { action, seen })).entries;
 
 /** Closes the room for everyone if this account hosts it. Otherwise it changes nothing. */
 export const deleteRoom = (code: string) => send<{ deleted: boolean }>("DELETE", `/api/party/${code}`);

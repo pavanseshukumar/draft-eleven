@@ -140,7 +140,7 @@ describe("two copies of the server", () => {
     await one.act(code, id, { type: "reroll", turn: turnKey(await room())! });
     expect(rerollsRemaining(duelOf(await room()).sides[0].draft)).toBe(1);
     // A timer reported to the copy that is behind still ends the turn.
-    now += 60_000;
+    now += (PARTY.handoverSeconds + PARTY.rollSeconds * 2 + 60) * 1000;
     await two.act(code, "u1", { type: "timeout", turn: turnKey(await room())! });
     expect(duelOf(await room()).turns).toHaveLength(1);
     // Asking the same copy twice costs no second look at the database.
@@ -148,6 +148,45 @@ describe("two copies of the server", () => {
     reads = 0;
     await two.act(code, seatOnClock(again)!.id, { type: "roll", turn: turnKey(again)! });
     expect(reads).toBe(0);
+  });
+});
+
+describe("the clock at a handover", () => {
+  it("waits for the turn to reach the next phone, and while a roll is shown", async () => {
+    const p = await setup(["Asha", "Ben"]);
+    const start = Date.parse("2026-01-01T00:00:00Z");
+    const seconds = async () => (turnDeadline(await p.room())! - start) / 1000;
+    await p.act("u0", { type: "start" });
+    expect(await seconds()).toBe(63);
+    // Rolling at once: the waits overlap instead of adding up.
+    p.wait(1);
+    const { id, turn } = await p.onClock();
+    await p.act(id, { type: "roll", turn });
+    expect(await seconds()).toBe(64);
+    expect(Date.parse((await p.room()).clockHeldUntil) - start).toBe(4_000);
+    // Rolling again with the clock running stops it for the whole wait.
+    p.wait(19);
+    await p.act(id, { type: "reroll", turn: (await p.onClock()).turn });
+    expect(await seconds()).toBe(67);
+    // The next player gets a full turn, counted from when they can see it.
+    p.wait(10);
+    const pick = (await p.options()).find((e) => e.available)!;
+    await p.act(id, { type: "pick", turn: (await p.onClock()).turn, playerKey: pick.sp.key, positionId: pick.openEligible[0].id });
+    expect((await p.onClock()).id).not.toBe(id);
+    expect(await seconds()).toBe(30 + PARTY.handoverSeconds + 60);
+  });
+
+  it("does not try to write on top of a room it knows is out of date", async () => {
+    const { log, clashes } = memoryLog();
+    const [one, two] = [createPartyServer(log), createPartyServer(log)];
+    const code = await one.open(SETTINGS, "u0", "Asha");
+    await two.act(code, "u1", { type: "join", name: "Ben" });
+    await one.act(code, "u2", { type: "join", name: "Cy" }, 2);
+    await two.act(code, "u3", { type: "join", name: "Di" }, 3);
+    expect(clashes()).toBe(0);
+    // Without the hint it still gets there, by way of a failed write.
+    await one.act(code, "u4", { type: "join", name: "Ed" });
+    expect(clashes()).toBe(1);
   });
 });
 
@@ -317,7 +356,7 @@ describe("party draft", () => {
     const p = await setup(["Asha", "Ben", "Cy"]);
     await p.act(p.ids[0], { type: "start" });
     const { id, turn } = await p.onClock();
-    p.wait(59);
+    p.wait(PARTY.handoverSeconds + 59);
     await p.act(p.ids[1], { type: "timeout", turn });
     expect(turnKey(await p.room())).toBe(turn);
     p.wait(1);
@@ -332,7 +371,7 @@ describe("party draft", () => {
     const p = await setup(["Asha", "Ben"]);
     await p.act(p.ids[0], { type: "start" });
     const { id: first, turn } = await p.onClock();
-    p.wait(60);
+    p.wait(PARTY.handoverSeconds + 60);
     await p.act(first, { type: "timeout", turn });
     await playTurn(p);
     await playTurn(p);
@@ -405,7 +444,7 @@ describe("party trump cards", () => {
     const p = await setup(["A", "B"], { ...SETTINGS, game: "trumps" });
     await p.act("u0", { type: "start" });
     const { id, turn } = await p.onClock();
-    p.wait(60);
+    p.wait(PARTY.handoverSeconds + 60);
     await p.act("u0", { type: "timeout", turn });
     let r = await p.room();
     expect(currentRound(session(r)).stat).not.toBeNull();
@@ -446,7 +485,7 @@ describe("party noughts and crosses", () => {
     await p.act("u0", { type: "start" });
     const { id, turn } = await p.onClock();
     await expect(p.act(id, { type: "answer", turn, cell: 0, playerId: "nobody" })).rejects.toThrow(/Unknown player/);
-    p.wait(60);
+    p.wait(PARTY.handoverSeconds + 60);
     await p.act("u0", { type: "timeout", turn });
     expect(session(await p.room()).turns.map((t) => t.result)).toEqual(["passed"]);
   });

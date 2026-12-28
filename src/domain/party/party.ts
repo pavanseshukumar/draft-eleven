@@ -74,8 +74,10 @@ export interface PartyRoom {
   match: Match | null;
   /** The seat playing each side of `match`. */
   order: string[];
-  /** When the current turn began. Rolling does not restart it. */
+  /** When the clock started on the current turn, not counting time it was stopped. Rolling does not restart it. */
   turnStartedAt: string;
+  /** The clock stands still until then, so nobody pays for the time a turn or a roll takes to reach them. */
+  clockHeldUntil: string;
   /** How many matches this room has started. */
   matches: number;
 }
@@ -165,6 +167,24 @@ export function turnDeadline(room: PartyRoom): number | null {
   if (!room.match || !seat) return null;
   const seconds = seat.away ? PARTY.awaySeconds : cardsShown(room.match) ? PARTY.revealSeconds : room.settings.turnSeconds;
   return Date.parse(room.turnStartedAt) + seconds * 1000;
+}
+
+const later = (at: string, seconds: number) => new Date(Date.parse(at) + seconds * 1000).toISOString();
+
+/** Starts the clock on a new turn, once it has had time to reach the player's phone. */
+function beginTurn(room: PartyRoom, at: string): PartyRoom {
+  const seat = seatOnClock(room);
+  // Nobody is waiting to act for an away player, and turned-over cards are only there to be read.
+  const wait = seat && !seat.away && !cardsShown(room.match!);
+  const start = wait ? later(at, PARTY.handoverSeconds) : at;
+  return { ...room, turnStartedAt: start, clockHeldUntil: start };
+}
+
+/** Stops the clock while a roll is shown. What was left on it stays the same. */
+function holdForRoll(room: PartyRoom, at: string): PartyRoom {
+  const from = Math.max(Date.parse(at), Date.parse(room.clockHeldUntil));
+  const until = Math.max(from, Date.parse(at) + PARTY.rollSeconds * 1000);
+  return { ...room, turnStartedAt: later(room.turnStartedAt, (until - from) / 1000), clockHeldUntil: new Date(until).toISOString() };
 }
 
 /**
@@ -261,7 +281,8 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
     case "back": {
       if (!seatOf(room, move.seat)?.away) throw new PartyRuleError("You're already back.");
       const mine = seatOnClock(room)?.id === move.seat;
-      return { ...mapSeat(room, move.seat, { away: false, left: false }), turnStartedAt: mine ? at : room.turnStartedAt };
+      const back = mapSeat(room, move.seat, { away: false, left: false });
+      return mine ? beginTurn(back, at) : back;
     }
     case "start": {
       if (room.match) throw new PartyRuleError("The match has already started.");
@@ -272,29 +293,29 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
       if (seats.length < minPlayers) throw new PartyRuleError(`You need at least ${minPlayers} players.`);
       const matches = room.matches + 1;
       const match = startMatch(room, `${room.code}-${matches}`, move.seed, seats.map((s) => s!.name), at, cards);
-      return { ...room, match, order: move.order, turnStartedAt: at, matches };
+      return beginTurn({ ...room, match, order: move.order, matches }, at);
     }
     case "lobby":
       if (!room.match || isPlaying(room)) throw new PartyRuleError("Finish this match first.");
       return { ...room, match: null, order: [], seats: room.seats.filter((s) => !s.left).map((s) => ({ ...s, away: false })) };
     case "roll":
     case "reroll":
-      return draft(duelRecordRoll(draftOf(room), move, at, move.type === "reroll"));
+      return holdForRoll(draft(duelRecordRoll(draftOf(room), move, at, move.type === "reroll")), at);
     case "pick":
-      return { ...draft(duelSelect(draftOf(room), move.player, move.positionId, at)), turnStartedAt: at };
+      return beginTurn(draft(duelSelect(draftOf(room), move.player, move.positionId, at)), at);
     case "skip":
       // The server only records a skip after checking that nobody in the pool fits.
-      return { ...draft(duelSkip(draftOf(room), [], at)), turnStartedAt: at };
+      return beginTurn(draft(duelSkip(draftOf(room), [], at)), at);
     case "call":
-      return { ...room, match: { game: "trumps", session: callStat(trumpsOf(room), move.stat, at) }, turnStartedAt: at };
+      return beginTurn({ ...room, match: { game: "trumps", session: callStat(trumpsOf(room), move.stat, at) } }, at);
     case "next":
-      return { ...room, match: { game: "trumps", session: advance(trumpsOf(room), at) }, turnStartedAt: at };
+      return beginTurn({ ...room, match: { game: "trumps", session: advance(trumpsOf(room), at) } }, at);
     case "answer": {
       const session = answer(noughtsOf(room), move.cell, personIn(requireCards(cards), move.playerId), at);
-      return { ...room, match: { game: "noughts", session }, turnStartedAt: at };
+      return beginTurn({ ...room, match: { game: "noughts", session } }, at);
     }
     case "pass":
-      return { ...room, match: { game: "noughts", session: pass(noughtsOf(room), at) }, turnStartedAt: at };
+      return beginTurn({ ...room, match: { game: "noughts", session: pass(noughtsOf(room), at) } }, at);
   }
 }
 
@@ -309,7 +330,7 @@ export function replay(code: string, entries: PartyEntry[], cards: CardSet | nul
   const settings = settingsOf(entries);
   if (!settings) throw new PartyRuleError("This room can't be read.");
   const [first, ...rest] = entries;
-  const empty: PartyRoom = { code, settings, seats: [], match: null, order: [], turnStartedAt: first.at, matches: 0 };
+  const empty: PartyRoom = { code, settings, seats: [], match: null, order: [], turnStartedAt: first.at, clockHeldUntil: first.at, matches: 0 };
   return [{ at: first.at, moves: first.moves.slice(1) }, ...rest].reduce(
     (room, entry) => entry.moves.reduce((r, move) => applyMove(r, move, entry.at, cards), room),
     empty,

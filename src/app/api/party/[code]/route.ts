@@ -1,12 +1,14 @@
 import { parseAction, parseCode } from "@/domain/party/party";
 import { badRequest, partyResponse, readBody } from "@/server/party-response";
 
-/** Join a room, or act in it, with `{ action }`. */
+/** Join a room, or act in it, with `{ action, seen }`, where `seen` is how many entries the phone has. */
 export async function POST(request: Request, { params }: RouteContext<"/api/party/[code]">) {
   const code = parseCode((await params).code);
-  const action = parseAction((await readBody(request))?.action);
+  const body = await readBody(request);
+  const action = parseAction(body?.action);
+  const seen = typeof body?.seen === "number" ? body.seen : 0;
   if (!code || !action) return badRequest();
-  return partyResponse(request, async (server, uid) => ({ entries: await server.act(code, uid, action) }));
+  return partyResponse(request, async (server, uid) => ({ entries: await server.act(code, uid, action, seen) }));
 }
 
 /** Delete a room. Only its host can; for anyone else nothing happens. */
