@@ -1,10 +1,17 @@
-# Draft XI
+# Gully Club
 
-**Build your XI. Chase the top rating.**
+Cricket games to play with friends, built on real match records. Three games, for 2 to 6 people:
 
-Draft XI is a strategy game about building a team from cricket history. It is not fantasy cricket. Pick a format (IPL, ODI, Test or T20) and name your team. Each ROLL draws an IPL franchise and season, or a country in the other formats, and you pick one player who played for them into one open position. Positions are never rolled and nothing can be replaced. Once all eleven positions are filled, your XI gets a final team rating out of 99, built from its batting, bowling and balance.
+- **Snake Draft:** roll a team, pick a player who was in it, and build the strongest XI.
+- **Trump Cards:** call your card's best number. The top number wins the point.
+- **Noughts & Crosses:** name a player who fits the row and the column.
 
-The **Versus** page (`/versus`) has three games for people sharing one device: the snake draft, Trump Cards and Noughts & Crosses.
+Each can be played in IPL, ODI, Test or T20 records, in two ways:
+
+- **Pass & Play:** one phone goes round the group.
+- **Party:** a phone each. One person opens a room and the others join with a link or a 5-letter code.
+
+Everyone signs in first, with Google or with an email and password. Finished matches are kept in each account's history.
 
 ## Quick start
 
@@ -13,15 +20,15 @@ npm install
 npm run dev          # http://localhost:3000
 ```
 
-No credentials are needed. Without Supabase variables, progress is saved in the browser (localStorage), and the header shows which storage is in use.
+Sign-in, party rooms and history need a Firebase project; see [Set up Firebase](#set-up-firebase). Until it is set up, the app opens on a page that says sign-in isn't ready.
 
 | Script | What it does |
 | --- | --- |
 | `npm run dev` / `build` / `start` | Next.js 16 (App Router, Turbopack, Cache Components) |
-| `npm test` | Vitest: eligibility, draft rules, ratings, versus drafts, Trump Cards, Noughts & Crosses, persistence, SQL migrations (PGlite) |
+| `npm test` | Vitest: eligibility, draft rules, ratings, the three games, party rooms, match results, sign-in tokens |
 | `npm run lint` / `typecheck` | ESLint / `tsc --noEmit` |
 | `npm run data:fetch` | Download Cricsheet IPL + international archives, the people register, Wikidata names/styles and Wikipedia career totals into `data/raw/` |
-| `npm run data:build` | Rebuild the IPL, ODI, Test and T20 datasets in `data/processed/`, their reports and Supabase seed CSVs |
+| `npm run data:build` | Rebuild the IPL, ODI, Test and T20 datasets in `data/processed/` and their reports |
 | `npm run data:demo` | Rebuild the fictional demo dataset |
 
 The data scripts need Python 3.10+ and only the standard library.
@@ -45,54 +52,61 @@ The eleven positions are the same everywhere. Eligibility thresholds and rating 
   - Each team gets 2 rerolls per draft (`maxRerolls`). A reroll swaps the pending franchise and season for a new one. It does not use up a roll, and it never brings back a team-season you rerolled away.
   - If no available player fits an open position, you may skip, and the reason is recorded. Voluntary skips and replacements are off.
   - There are at most 25 rolls. If they run out before the XI is complete, the draft is exhausted.
-- **Versus snake draft (`/duel`):** 2 to 6 teams share one device and pick in snake order (for three teams: A, B, C, C, B, A, A, …).
+- **Snake Draft:** 2 to 6 players pick in snake order (for three teams: A, B, C, C, B, A, A, …).
   - Each turn is one ROLL for the team on the clock, which fills one of its own eleven positions under the rules above. Each team has its own 2 rerolls, and a reroll keeps the turn.
   - A player drafted by any team, in any season, is off the board for everyone.
   - Ratings can be hidden for the whole draft. They are revealed with the final standings.
   - When every XI is done, the highest team rating wins. Level ratings go to the higher total of player ratings, then a draw. A team that runs out of rolls forfeits and ranks below every complete XI.
-  - Duels are saved in the browser's localStorage. Logic lives in `src/domain/duel/`.
-- **Trump Cards (`/versus/trumps`):** 2 to 4 players. Each round deals everyone one career card, from the 200 most experienced players in the format.
+  - Logic lives in `src/domain/duel/`.
+- **Trump Cards:** 2 to 4 players. Each round deals everyone one career card, from the 200 most experienced players in the format.
   - The player on the call sees only their own card and names a stat. The best number wins a point: the highest, or the lowest for bowling average and economy. A shared best number scores nothing.
   - Players call in turn, 3 or 5 times each, and may call each stat once. The match ends early when a lead cannot be caught.
   - Level leaders play a Super Over of one more call each, up to 3 times, then it is a draw.
-- **Noughts & Crosses (`/versus/noughts`):** 2 players and a 3×3 grid. Rows are teams; columns are career feats, or sometimes a second franchise in the IPL. Name a player who fits both to claim a square.
+- **Noughts & Crosses:** 2 players and a 3×3 grid. Rows are teams; columns are career feats, or sometimes a second franchise in the IPL. Name a player who fits both to claim a square.
   - A wrong answer or a pass ends the turn. A player can be used once per match. Each side has one steal, an attempt at a square the other side holds.
   - Three in a row wins. If the grid fills up, or 6 turns in a row go unanswered, whoever holds more squares wins.
   - Every square has at least 6 possible answers. Feats cover the whole career in the format, for any team. If a player's record is too incomplete to check, the answer is refused without costing the turn.
-- Settings for both are `TRUMPS` and `NOUGHTS` in `game-config.ts`, and the feats are in `src/domain/noughts/criteria.ts`. Matches are saved in the browser's localStorage.
-- **Team rating:** 0.45 × batting (mean of the best seven batting ratings) + 0.45 × bowling (mean of the best five bowling ratings) + 0.10 × balance. While drafting, each open position counts as a weak stand-in (`openPositionScore`), so a good pick never lowers the rating; a complete XI has none. It is shown on `/xi` and in the draft room once the XI is complete.
+- Settings for both are `TRUMPS` and `NOUGHTS` in `game-config.ts`, and the feats are in `src/domain/noughts/criteria.ts`.
+- **Team rating:** 0.45 × batting (mean of the best seven batting ratings) + 0.45 × bowling (mean of the best five bowling ratings) + 0.10 × balance. While drafting, each open position counts as a weak stand-in (`openPositionScore`), so a good pick never lowers the rating; a complete XI has none.
 
 ## Architecture
 
 ```
-src/domain/        pure TypeScript game logic (no React): config, eligibility, draft, team validation,
-                   rating model, versus games (duel, trumps, noughts)
+src/domain/        pure TypeScript game logic (no React): config, eligibility, draft, team validation, ratings,
+                   the three games (duel, trumps, noughts), match results (match) and rooms (party)
 src/data/          dataset indexing (pure)
-src/server/        server-only dataset loading
-src/persistence/   GameRepository: local (localStorage) and Supabase implementations
-src/app/           routes: / (dashboard), /draft, /draft/new, /versus, /duel, /xi, /data; API: /api/pool, /api/cards
-src/components/    UI (shadcn/ui + Tailwind, Framer Motion for the roll reveal)
+src/server/        server-only: dataset loading, sign-in checks, party rooms, Firebase access
+src/persistence/   what the browser keeps (matches in progress, last room), history and calls to the party API
+src/app/           routes: / (play), /play/{draft,trumps,noughts}, /party/[code], /history, /account, /data
+                   API: /api/pool, /api/cards, /api/party
+src/components/    UI (Tailwind, Radix primitives). The design system is described in DESIGN.md
 scripts/data/      Python import pipeline
-supabase/          migrations + reference-data seed
 ```
 
-**Rating model:** batting and bowling indices are relative to each season's league averages, which keeps eras comparable. Small samples are shrunk toward career figures and then toward a below-average prior. The formulas are on the `/data` page. The model scores a league-average player 50; `src/domain/rating/display.ts` stretches ratings for the screen only (an average side shows about 70, an outstanding draft about 90), and versus results use the underlying scores.
+**Rating model:** batting and bowling indices are relative to each season's league averages, which keeps eras comparable. Small samples are shrunk toward career figures and then toward a below-average prior. The formulas are on the `/data` page. The model scores a league-average player 50; `src/domain/rating/display.ts` stretches ratings for the screen only (an average side shows about 70, an outstanding draft about 90), and results use the underlying scores.
 
-## Supabase (optional)
+## Set up Firebase
 
-1. Create a project, then apply the migrations in `supabase/migrations/` (with `supabase db push` or the SQL editor).
-2. Run `npm run data:build`, then load the reference data: `psql "$DATABASE_URL" -f supabase/seed_reference_data.sql`. Run psql from the repo root, because it uses `\copy` from `data/processed/seed/`.
-3. Enable **Anonymous sign-ins** under Authentication.
-4. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+The free plan is enough.
 
-The database enforces the core rules itself:
-- no duplicate player or position in a draft
-- a selection's player must have played for the rolled team-season
-- at most 4 overseas players in an IPL draft, and 3 from one country in the others
-- at most 25 rolls and 2 rerolls per draft
-- selections cannot be changed or deleted
+1. In the [Firebase console](https://console.firebase.google.com), create a project and a Realtime Database.
+2. Under Authentication, Sign-in method, turn on **Google** and **Email/Password**.
+3. Under Realtime Database, Rules, paste [`database.rules.json`](database.rules.json) and publish.
+4. Under Project settings, General, Your apps, add a **Web app**. Its `apiKey`, `authDomain`, `projectId` and `databaseURL` are public and go in the four `NEXT_PUBLIC_FIREBASE_…` variables.
+5. Under Project settings, Service accounts, generate a private key. Keep the file **outside this folder**: it gives full access to the database.
+6. Copy `.env.example` to `.env.local` and fill it in. `FIREBASE_KEY_FILE` is the full path to the key file, in quotes if it contains spaces.
 
-Row-level security limits game data to its owner.
+On a host such as Netlify, set the four public variables plus `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY`, and mark the private key as secret. Add the site's domain under Authentication, Settings, Authorized domains, then redeploy.
+
+## How accounts, rooms and history work
+
+- The browser signs in with Firebase and sends its ID token with every party request. `src/server/auth.ts` checks the token's signature, project and expiry. A player's seat is their account, so a refresh or a second device keeps it.
+- A room is a numbered list of entries in `rooms/<code>/log` that is only ever added to. Phones listen to it and replay it with the rules in `src/domain/party/`.
+- Phones never write to a room. They ask `/api/party`, which checks the move against the rules, draws the rolls and deals, and writes the next entry. The write only succeeds if that number is still free, so two simultaneous taps can't both count.
+- When a turn's time runs out, the server plays the turn and marks that player as away. Away players get 5 seconds per turn until they come back.
+- Rooms are deleted two calendar days after they were opened, when someone next opens a room.
+- Matches are saved under `users/<uid>/history`, which only that account can read. The server writes party matches for every player. A Pass & Play match is written by the phone it was played on, and waits there if the connection is down.
+- Deleting an account deletes its history.
 
 ## Data, licensing and limitations
 
@@ -104,6 +118,6 @@ See [data/README.md](data/README.md) and `data/processed/validation_report.md`.
 - ODI, Test and T20 pools cover India, Australia, England, Pakistan, South Africa, New Zealand, Sri Lanka, West Indies, Bangladesh and Zimbabwe, plus Ireland outside Tests. Cricsheet has no Afghanistan matches. Its records start in 2001 (Tests), 2002 (ODIs) and 2005 (T20Is) and miss many matches before about 2006. Where a player's Wikipedia infobox counts more matches, its career totals are used. Strike rate, fours and sixes are blank when under 90% of a career has ball-by-ball data. Players who retired before the records begin are not included.
 - 338 international bowling types in `data/enrichment/international_bowling_types.csv` were filled in by an AI model and are **unverified**.
 - There are no player photos or team logos. Neutral monograms are used until licensed assets are available.
-- The Supabase repository is covered by the migration tests but has not been run against a live project.
+- A room is readable by anyone who is signed in and knows its code, including the names the players typed.
 
-Draft XI is not affiliated with the IPL, BCCI or any franchise. Team names are used only to identify historical records.
+Gully Club is not affiliated with the IPL, BCCI or any franchise. Team names are used only to identify historical records.

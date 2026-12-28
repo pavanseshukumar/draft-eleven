@@ -1,0 +1,454 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-28T10:59:16+00:00",
+  "title": "Design System: Gully Club",
+  "extensions": {
+    "colorMeta": {
+      "blue-tint": {
+        "role": "primary",
+        "displayName": "Blue Tint",
+        "canonical": "#dcebfa",
+        "tonalRamp": [
+          "#dcebfa",
+          "#a9d3fb",
+          "#3b82c4",
+          "#12355b"
+        ]
+      },
+      "blue-ink": {
+        "role": "primary",
+        "displayName": "Blue Ink",
+        "canonical": "#12355b",
+        "tonalRamp": [
+          "#dcebfa",
+          "#a9d3fb",
+          "#3b82c4",
+          "#12355b"
+        ]
+      },
+      "blue-bright": {
+        "role": "primary",
+        "displayName": "Blue Bright",
+        "canonical": "#a9d3fb",
+        "tonalRamp": [
+          "#dcebfa",
+          "#a9d3fb",
+          "#3b82c4",
+          "#12355b"
+        ]
+      },
+      "blue-mark": {
+        "role": "primary",
+        "displayName": "Blue Mark",
+        "canonical": "#3b82c4",
+        "tonalRamp": [
+          "#dcebfa",
+          "#a9d3fb",
+          "#3b82c4",
+          "#12355b"
+        ]
+      },
+      "peach-tint": {
+        "role": "player 2",
+        "displayName": "Peach Tint",
+        "canonical": "#fbe3d6",
+        "tonalRamp": [
+          "#fbe3d6",
+          "#f9c2a5",
+          "#d06a35",
+          "#6b2b12"
+        ]
+      },
+      "peach-ink": {
+        "role": "player 2",
+        "displayName": "Peach Ink",
+        "canonical": "#6b2b12",
+        "tonalRamp": [
+          "#fbe3d6",
+          "#f9c2a5",
+          "#d06a35",
+          "#6b2b12"
+        ]
+      },
+      "peach-bright": {
+        "role": "player 2",
+        "displayName": "Peach Bright",
+        "canonical": "#f9c2a5",
+        "tonalRamp": [
+          "#fbe3d6",
+          "#f9c2a5",
+          "#d06a35",
+          "#6b2b12"
+        ]
+      },
+      "peach-mark": {
+        "role": "player 2",
+        "displayName": "Peach Mark",
+        "canonical": "#d06a35",
+        "tonalRamp": [
+          "#fbe3d6",
+          "#f9c2a5",
+          "#d06a35",
+          "#6b2b12"
+        ]
+      },
+      "green-tint": {
+        "role": "player 3",
+        "displayName": "Green Tint",
+        "canonical": "#ddf0e1",
+        "tonalRamp": [
+          "#ddf0e1",
+          "#a4ddb4",
+          "#388e54",
+          "#17482b"
+        ]
+      },
+      "green-ink": {
+        "role": "player 3",
+        "displayName": "Green Ink",
+        "canonical": "#17482b",
+        "tonalRamp": [
+          "#ddf0e1",
+          "#a4ddb4",
+          "#388e54",
+          "#17482b"
+        ]
+      },
+      "green-bright": {
+        "role": "player 3",
+        "displayName": "Green Bright",
+        "canonical": "#a4ddb4",
+        "tonalRamp": [
+          "#ddf0e1",
+          "#a4ddb4",
+          "#388e54",
+          "#17482b"
+        ]
+      },
+      "green-mark": {
+        "role": "player 3",
+        "displayName": "Green Mark",
+        "canonical": "#388e54",
+        "tonalRamp": [
+          "#ddf0e1",
+          "#a4ddb4",
+          "#388e54",
+          "#17482b"
+        ]
+      },
+      "lilac-tint": {
+        "role": "player 4",
+        "displayName": "Lilac Tint",
+        "canonical": "#e9e3fa",
+        "tonalRamp": [
+          "#e9e3fa",
+          "#cabbf7",
+          "#7c63d1",
+          "#3d2a78"
+        ]
+      },
+      "lilac-ink": {
+        "role": "player 4",
+        "displayName": "Lilac Ink",
+        "canonical": "#3d2a78",
+        "tonalRamp": [
+          "#e9e3fa",
+          "#cabbf7",
+          "#7c63d1",
+          "#3d2a78"
+        ]
+      },
+      "lilac-bright": {
+        "role": "player 4",
+        "displayName": "Lilac Bright",
+        "canonical": "#cabbf7",
+        "tonalRamp": [
+          "#e9e3fa",
+          "#cabbf7",
+          "#7c63d1",
+          "#3d2a78"
+        ]
+      },
+      "lilac-mark": {
+        "role": "player 4",
+        "displayName": "Lilac Mark",
+        "canonical": "#7c63d1",
+        "tonalRamp": [
+          "#e9e3fa",
+          "#cabbf7",
+          "#7c63d1",
+          "#3d2a78"
+        ]
+      },
+      "butter-tint": {
+        "role": "player 5",
+        "displayName": "Butter Tint",
+        "canonical": "#faefc4",
+        "tonalRamp": [
+          "#faefc4",
+          "#f0d468",
+          "#a98207",
+          "#574300"
+        ]
+      },
+      "butter-ink": {
+        "role": "player 5",
+        "displayName": "Butter Ink",
+        "canonical": "#574300",
+        "tonalRamp": [
+          "#faefc4",
+          "#f0d468",
+          "#a98207",
+          "#574300"
+        ]
+      },
+      "butter-bright": {
+        "role": "player 5",
+        "displayName": "Butter Bright",
+        "canonical": "#f0d468",
+        "tonalRamp": [
+          "#faefc4",
+          "#f0d468",
+          "#a98207",
+          "#574300"
+        ]
+      },
+      "butter-mark": {
+        "role": "player 5",
+        "displayName": "Butter Mark",
+        "canonical": "#a98207",
+        "tonalRamp": [
+          "#faefc4",
+          "#f0d468",
+          "#a98207",
+          "#574300"
+        ]
+      },
+      "rose-tint": {
+        "role": "player 6",
+        "displayName": "Rose Tint",
+        "canonical": "#fbdfea",
+        "tonalRamp": [
+          "#fbdfea",
+          "#f6b3ce",
+          "#cc4a81",
+          "#6e1840"
+        ]
+      },
+      "rose-ink": {
+        "role": "player 6",
+        "displayName": "Rose Ink",
+        "canonical": "#6e1840",
+        "tonalRamp": [
+          "#fbdfea",
+          "#f6b3ce",
+          "#cc4a81",
+          "#6e1840"
+        ]
+      },
+      "rose-bright": {
+        "role": "player 6",
+        "displayName": "Rose Bright",
+        "canonical": "#f6b3ce",
+        "tonalRamp": [
+          "#fbdfea",
+          "#f6b3ce",
+          "#cc4a81",
+          "#6e1840"
+        ]
+      },
+      "rose-mark": {
+        "role": "player 6",
+        "displayName": "Rose Mark",
+        "canonical": "#cc4a81",
+        "tonalRamp": [
+          "#fbdfea",
+          "#f6b3ce",
+          "#cc4a81",
+          "#6e1840"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "canonical": "#ffffff"
+      },
+      "bad": {
+        "role": "status",
+        "displayName": "Bad",
+        "canonical": "#b3261e"
+      }
+    },
+    "typographyMeta": {
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "The season or country just rolled."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The one fact on the tint."
+      },
+      "subhead": {
+        "displayName": "Subhead",
+        "purpose": "Longer sentences on the tint, and called numbers."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Sections and sheet titles."
+      },
+      "row": {
+        "displayName": "Row",
+        "purpose": "Names in lists."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Text."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Small print and field labels."
+      },
+      "unit": {
+        "displayName": "Unit",
+        "purpose": "The word under a number."
+      }
+    },
+    "shadows": [
+      {
+        "name": "bar",
+        "value": "0 10px 28px -10px rgb(0 0 0 / 0.45)",
+        "purpose": "The floating bar, because rows scroll under it."
+      },
+      {
+        "name": "toast",
+        "value": "0 8px 24px -8px rgb(0 0 0 / 0.35)",
+        "purpose": "Short messages."
+      }
+    ],
+    "motion": [
+      {
+        "name": "handover",
+        "value": "250ms ease-out",
+        "purpose": "All four player colours cross-fade when the turn changes."
+      },
+      {
+        "name": "press",
+        "value": "150ms",
+        "purpose": "Buttons and rows."
+      },
+      {
+        "name": "sheet",
+        "value": "200ms ease-out",
+        "purpose": "Sheets and dialogs."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Solid Button",
+      "kind": "button",
+      "refersTo": "button-solid",
+      "description": "The next thing to do. One per screen.",
+      "html": "<button class=\"ds-solid\">Play again</button>",
+      "css": ".ds-solid{font-family:Onest,ui-sans-serif,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 20px;border:0;border-radius:9999px;background:#12355b;color:#fff;font-size:16px;font-weight:600;cursor:pointer;transition:background-color .15s,scale .15s}.ds-solid:hover{background:rgb(18 53 91 / .9)}.ds-solid:active{scale:.98}.ds-solid:focus-visible{outline:2.5px solid #12355b;outline-offset:2px}"
+    },
+    {
+      "name": "White Button",
+      "kind": "button",
+      "refersTo": "button-white",
+      "description": "A second action on the tint.",
+      "html": "<div class=\"ds-ground\"><button class=\"ds-white\">Reroll</button></div>",
+      "css": ".ds-ground{background:#dcebfa;padding:16px}.ds-white{font-family:Onest,ui-sans-serif,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 20px;border:0;border-radius:9999px;background:#fff;color:#12355b;font-size:16px;font-weight:600;cursor:pointer;transition:background-color .15s,scale .15s}.ds-white:hover{background:rgb(255 255 255 / .75)}.ds-white:active{scale:.98}.ds-white:focus-visible{outline:2.5px solid #12355b;outline-offset:2px}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Ends or deletes something, after a question.",
+      "html": "<button class=\"ds-danger\">End match</button>",
+      "css": ".ds-danger{font-family:Onest,ui-sans-serif,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 20px;border:0;border-radius:9999px;background:#b3261e;color:#fff;font-size:16px;font-weight:600;cursor:pointer;transition:background-color .15s,scale .15s}.ds-danger:hover{background:rgb(179 38 30 / .9)}.ds-danger:active{scale:.98}.ds-danger:focus-visible{outline:2.5px solid #12355b;outline-offset:2px}"
+    },
+    {
+      "name": "Player Row",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Name, small print and one number.",
+      "html": "<div class=\"ds-row\"><div><b>Adam Gilchrist</b><small>Average 30.9, strike rate 152</small></div><span class=\"ds-chip\"><b>495</b>runs</span></div>",
+      "css": ".ds-row{font-family:Onest,ui-sans-serif,system-ui,sans-serif;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:76px;color:#12355b}.ds-row b{display:block;font-size:17.5px;font-weight:600}.ds-row small{font-size:14.5px;color:#436180}.ds-chip{display:flex;flex-direction:column;align-items:center;justify-content:center;width:76px;height:52px;border-radius:14px;background:#edf5fd;font-size:13px;line-height:1.25}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "No border until focus.",
+      "html": "<input class=\"ds-input\" aria-label=\"Email\" placeholder=\"Email\">",
+      "css": ".ds-input{font-family:Onest,ui-sans-serif,system-ui,sans-serif;box-sizing:border-box;width:100%;height:52px;padding:0 16px;border:1px solid transparent;border-radius:16px;background:#edf5fd;color:#12355b;font-size:16px}.ds-input:focus{background:#fff;border-color:#12355b;outline:none}"
+    },
+    {
+      "name": "Bottom Bar",
+      "kind": "nav",
+      "refersTo": "bar",
+      "description": "Navigation, the score or the next step.",
+      "html": "<nav class=\"ds-bar\"><a class=\"ds-on\">Play</a><a>History</a><a>Account</a></nav>",
+      "css": ".ds-bar{font-family:Onest,ui-sans-serif,system-ui,sans-serif;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-width:448px;padding:6px;border-radius:24px;background:#12355b;color:#fff;font-size:13px;font-weight:600;text-align:center;box-shadow:0 10px 28px -10px rgb(0 0 0 / .45)}.ds-bar a{padding:18px 0;border-radius:18px}.ds-bar .ds-on{background:#a9d3fb;color:#12355b}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Whose turn is it?",
+    "overview": "One soft colour fills the screen and belongs to whoever is playing now. When the turn passes, the whole screen changes to the next player's colour. Everything else stays quiet: one typeface, flat colour, a white sheet of rows, and one dark bar at the bottom.",
+    "keyCharacteristics": [
+      "Six players, six pairs of pale tint and deep ink of the same hue.",
+      "One big fact on the tint; rows on the white sheet.",
+      "A floating ink bar holds navigation, the score or the next step.",
+      "Phones first: 390px is the design width and 320px has to work."
+    ],
+    "rules": [
+      {
+        "name": "The Turn Rule",
+        "body": "The screen's colour says whose turn it is. Never use a player's colour for decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Named Colour Rule",
+        "body": "A colour never stands alone: the player's name, or a cross or nought, is always beside it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Column Rule",
+        "body": "Use tabular numerals only where numbers line up in a column or change in place.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Do set data-side and use the tint, ink, mist and quiet tokens, never a fixed hue.",
+      "Do put one fact on the tint and everything else on the sheet.",
+      "Do allow for a name of 24 characters on a 320px screen.",
+      "Do show a missing figure as a dash."
+    ],
+    "donts": [
+      "Don't put cards inside the sheet; use rows and space.",
+      "Don't use team logos, player photos or franchise colours.",
+      "Don't cover the headline with messages.",
+      "Don't add a second typeface, gradients or glass effects."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "3e2e30deb0be99176518e92fdd56911e34c4cc21040ed49264cd9baaaab562db"
+  }
+}

@@ -1,5 +1,5 @@
 /**
- * Core domain models for Draft XI.
+ * Core domain models for Gully Club.
  *
  * These types mirror `data/processed/*_dataset.json`, produced by
  * `scripts/data/build_dataset.py` (IPL) and `build_international.py` (ODI, Test, T20). Statistics are always derived from source

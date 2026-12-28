@@ -1,4 +1,4 @@
-"""Build the Draft XI historical IPL dataset from raw sources.
+"""Build the Gully Club historical IPL dataset from raw sources.
 
 Every player-team-season association and every statistic is derived from
 Cricsheet ball-by-ball data. Nothing is estimated or filled in. Fields that the
@@ -10,7 +10,6 @@ Usage:
 Outputs:
     <out>/ipl_dataset.json        dataset consumed by the app (committed)
     <out>/validation_report.md    import validation report (committed)
-    <out>/seed/*.csv              normalized tables for seeding Supabase (git-ignored)
 """
 
 from __future__ import annotations
@@ -661,7 +660,7 @@ def build(raw: pathlib.Path, out: pathlib.Path, enrichment_dir: pathlib.Path) ->
                  "license": "ODC-BY 1.0", "use": "Identifier cross-references"},
                 {"name": "Wikidata", "url": "https://www.wikidata.org/", "license": "CC0 1.0",
                  "use": "Full names, bowling style, playing position where available"},
-                {"name": "Draft XI enrichment files", "url": "data/enrichment/",
+                {"name": "Gully Club enrichment files", "url": "data/enrichment/",
                  "license": "Project licence", "use": "Curated bowling type / overseas / keeper overrides; each row carries its own source and verification status"},
             ],
         },
@@ -675,53 +674,8 @@ def build(raw: pathlib.Path, out: pathlib.Path, enrichment_dir: pathlib.Path) ->
     with open(out / "ipl_dataset.json", "w", encoding="utf-8") as fh:
         json.dump(dataset, fh, separators=(",", ":"), ensure_ascii=False)
 
-    write_seed(out / "seed", dataset, matches, match_lines)
     write_report(out / "validation_report.md", dataset, matches, team_seasons, missing, warnings, readme)
     print(f"Wrote {out / 'ipl_dataset.json'}: {dataset['meta']['counts']}")
-
-
-def write_seed(seed: pathlib.Path, dataset: dict, matches: list[dict], match_lines: list[dict]) -> None:
-    seed.mkdir(parents=True, exist_ok=True)
-
-    def dump(name: str, header: list[str], rows) -> None:
-        with open(seed / name, "w", newline="", encoding="utf-8") as fh:
-            w = csv.writer(fh)
-            w.writerow(header)
-            w.writerows(rows)
-
-    dump("teams.csv", ["id", "short_name", "primary_color", "secondary_color"],
-         [(f["id"], f["short"], f["primary"], f["secondary"]) for f in dataset["franchises"]])
-    dump("seasons.csv", ["year"], [(s,) for s in dataset["meta"]["seasons"]])
-    dump("team_seasons.csv", ["team_id", "season", "name", "matches", "wins", "losses", "no_result"],
-         [(t["franchiseId"], t["season"], t["name"], t["matches"], t["wins"], t["losses"], t["noResult"])
-          for t in dataset["teamSeasons"]])
-    dump("players.csv", ["id", "name", "full_name", "country", "overseas_status", "bowling_type", "bowling_style",
-                         "is_wicketkeeper", "bowling_type_source", "nationality_source"],
-         [(p["id"], p["name"], p["fullName"], p["country"], p["overseas"], p["bowlingType"], p["bowlingStyle"],
-           p["wicketkeeper"], p["bowlingTypeSource"], p["nationalitySource"]) for p in dataset["players"]])
-    dump("matches.csv", ["id", "season", "match_date", "venue", "city", "stage", "team1", "team2", "winner", "result"],
-         [(m["id"], m["season"], m["date"], m["venue"], m["city"], m["stage"],
-           NAME_TO_FRANCHISE[m["team1"]], NAME_TO_FRANCHISE[m["team2"]],
-           NAME_TO_FRANCHISE.get(m["winner"]) if m["winner"] else None, m["result"]) for m in matches])
-    dump("player_seasons.csv", ["player_id", "team_id", "season", "matches"],
-         [(p["playerId"], p["franchiseId"], p["season"], p["matches"]) for p in dataset["playerSeasons"]])
-    dump("player_season_stats.csv",
-         ["player_id", "team_id", "season", "innings", "runs", "balls_faced", "not_outs", "batting_average",
-          "strike_rate", "highest_score", "fours", "sixes", "hundreds", "fifties", "balls_bowled", "runs_conceded",
-          "wickets", "bowling_average", "economy", "bowling_strike_rate", "best_bowling", "maidens", "catches",
-          "stumpings"],
-         [(p["playerId"], p["franchiseId"], p["season"], p["bat"]["inns"], p["bat"]["runs"], p["bat"]["balls"],
-           p["bat"]["no"], p["bat"]["avg"], p["bat"]["sr"], p["bat"]["hs"], p["bat"]["fours"], p["bat"]["sixes"],
-           p["bat"]["hundreds"], p["bat"]["fifties"], p["bowl"]["balls"], p["bowl"]["runs"], p["bowl"]["wkts"],
-           p["bowl"]["avg"], p["bowl"]["econ"], p["bowl"]["sr"], p["bowl"]["best"], p["bowl"]["maidens"],
-           p["fld"]["ct"], p["fld"]["st"]) for p in dataset["playerSeasons"]])
-    dump("player_match_stats.csv",
-         ["match_id", "player_id", "team_id", "season", "batted", "batting_position", "runs", "balls_faced",
-          "fours", "sixes", "dismissed", "dismissal_kind", "balls_bowled", "runs_conceded", "wickets", "maidens",
-          "catches", "stumpings", "run_outs"],
-         [(ln["match_id"], ln["player_id"], ln["franchise"], ln["season"], ln["batted"], ln["position"], ln["runs"],
-           ln["balls"], ln["fours"], ln["sixes"], ln["out"], ln["dismissal"], ln["bowl_balls"], ln["bowl_runs"],
-           ln["wickets"], ln["maidens"], ln["catches"], ln["stumpings"], ln["run_outs"]) for ln in match_lines])
 
 
 def write_report(path: pathlib.Path, dataset: dict, matches: list[dict], team_seasons: dict,
@@ -750,7 +704,7 @@ def write_report(path: pathlib.Path, dataset: dict, matches: list[dict], team_se
     ts_by_season = collections.Counter(s for (_, s) in team_seasons)
     ps_by_season = collections.Counter(p["season"] for p in ps)
 
-    lines = ["# Draft XI — Import Validation Report", "",
+    lines = ["# Gully Club — Import Validation Report", "",
              f"Generated: {dataset['meta']['generatedAt']}", "",
              "This report is regenerated by `scripts/data/build_dataset.py`. It lists what was imported, "
              "what was checked and which fields the sources could not supply.", "",
@@ -789,7 +743,7 @@ def write_report(path: pathlib.Path, dataset: dict, matches: list[dict], team_se
               "and currently contain no Afghanistan men's matches, so some capped players appear uncapped. "
               "`data/enrichment/overseas_overrides.csv` corrects the known cases (curated, unverified).",
               "- **Overseas status for uncapped players** cannot be derived (they have no international record). "
-              "Draft XI treats `uncapped` players as *not* counting towards the overseas limit and flags them in the UI. "
+              "Gully Club treats `uncapped` players as *not* counting towards the overseas limit and flags them in the UI. "
               "Add rows to `data/enrichment/overseas_overrides.csv` to correct known uncapped overseas players.",
               "- **Bowling type** (pace/spin) is absent from Cricsheet. Players with unknown type can only fill generic bowling positions.",
               "- **Player images** are not imported; the UI uses neutral placeholders.",

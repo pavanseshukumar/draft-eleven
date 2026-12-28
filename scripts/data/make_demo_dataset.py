@@ -158,7 +158,7 @@ def main() -> None:
             "seasonContext": {str(s): CONTEXT for s in SEASONS},
             "counts": {"matches": 0, "players": len(players), "playerSeasons": len(player_seasons),
                        "teamSeasons": len(team_seasons)},
-            "sources": [{"name": "Draft XI demo generator", "url": "scripts/data/make_demo_dataset.py",
+            "sources": [{"name": "Gully Club demo generator", "url": "scripts/data/make_demo_dataset.py",
                          "license": "Project licence", "use": "FICTIONAL data for UI development only"}],
         },
         "franchises": [{"id": fid, "short": short, "primary": p, "secondary": s,

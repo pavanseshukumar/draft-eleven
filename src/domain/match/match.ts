@@ -1,0 +1,222 @@
+/** What the three versus games have in common: whose turn it is, when it ends and how it went. */
+import type { Format } from "../config/formats";
+import { POSITIONS, TRUMPS, VERSUS } from "../config/game-config";
+import { activeSide, duelResult, type DuelSession } from "../duel/duel";
+import { noughtsOutcome, sideToPlay, squaresHeld, type NoughtsSession } from "../noughts/noughts";
+import { displayRating, scaleRating } from "../rating/display";
+import { rateSeasonPlayer } from "../rating/rating";
+import { currentRound, nextStep, trumpScores, trumpWinners, type TrumpSession } from "../trumps/trumps";
+import { displayName, recordLabel } from "../types";
+
+export type GameId = "draft" | "trumps" | "noughts";
+
+export type Match =
+  | { game: "draft"; session: DuelSession }
+  | { game: "trumps"; session: TrumpSession }
+  | { game: "noughts"; session: NoughtsSession };
+
+export interface GameInfo {
+  id: GameId;
+  name: string;
+  minPlayers: number;
+  maxPlayers: number;
+  /** One line that says how it is won. */
+  pitch: string;
+}
+
+export const GAMES: Record<GameId, GameInfo> = {
+  draft: {
+    id: "draft",
+    name: "Snake Draft",
+    minPlayers: VERSUS.minTeams,
+    maxPlayers: VERSUS.maxTeams,
+    pitch: "Roll a team, pick a player who was in it, and build the strongest XI.",
+  },
+  trumps: {
+    id: "trumps",
+    name: "Trump Cards",
+    minPlayers: TRUMPS.minPlayers,
+    maxPlayers: TRUMPS.maxPlayers,
+    pitch: "Call your card's best number. The top number wins the point.",
+  },
+  noughts: {
+    id: "noughts",
+    name: "Noughts & Crosses",
+    minPlayers: 2,
+    maxPlayers: 2,
+    pitch: "Name a player who fits the row and the column. Three in a row wins.",
+  },
+};
+
+export const GAME_IDS = Object.keys(GAMES) as GameId[];
+export const isGame = (x: unknown): x is GameId => typeof x === "string" && Object.hasOwn(GAMES, x);
+
+export const playersLabel = ({ minPlayers: a, maxPlayers: b }: GameInfo) => (a === b ? `${a} players` : `${a} to ${b} players`);
+
+export const sideNames = (m: Match): string[] => (m.game === "draft" ? m.session.sides.map((s) => s.name) : m.session.names);
+
+/** True while the cards of a round lie face up and the next round has yet to be dealt. */
+export const cardsShown = (m: Match) => m.game === "trumps" && m.session.status === "in-progress" && currentRound(m.session).stat !== null;
+
+/** The side that must act next, or null when the match is over. Whoever calls next deals the next round. */
+export function sideOnClock(m: Match): number | null {
+  if (m.session.status !== "in-progress") return null;
+  if (m.game === "draft") return activeSide(m.session);
+  if (m.game === "noughts") return sideToPlay(m.session);
+  if (!cardsShown(m)) return currentRound(m.session).caller;
+  const next = nextStep(m.session);
+  return next.kind === "round" ? next.caller : currentRound(m.session).caller;
+}
+
+export interface PlayerResult {
+  side: number;
+  name: string;
+  /** 1 is the winner; level players share a rank. Null when an XI was never completed. */
+  rank: number | null;
+  score: string;
+}
+
+export interface MatchSummary {
+  headline: string;
+  detail: string;
+  /** Null for a draw or no result. */
+  winner: number | null;
+  /** Best first. */
+  players: PlayerResult[];
+}
+
+const list = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/** The average player rating on the display scale. Averaging first keeps the order of the totals that break a tie. */
+export const tieBreakScore = (ratingSum: number) => scaleRating(ratingSum / POSITIONS.length).toFixed(2);
+
+function draftSummary(s: DuelSession): MatchSummary {
+  const { scores, standings, outcome } = duelResult(s);
+  const name = (side: number) => s.sides[side].name;
+  const rating = (side: number) => displayRating(scores[side].strength.overall);
+  const players = standings.map(({ side, rank }) => ({
+    side,
+    rank,
+    name: name(side),
+    score: rank === null ? `${s.sides[side].draft.selections.length}/${POSITIONS.length}` : String(rating(side)),
+  }));
+  if (outcome.kind === "no-result")
+    return { headline: "No result", detail: "Nobody completed an XI before running out of rolls.", winner: null, players };
+  if (outcome.kind === "draw")
+    return { headline: "It's a draw", detail: `${list(outcome.sides.map(name))} finished level on every measure.`, winner: null, players };
+  const { winner, by } = outcome;
+  const next = standings[1].side;
+  const detail =
+    by === "forfeit"
+      ? "Nobody else completed an XI."
+      : by === "tiebreak"
+        ? `Level with ${name(next)} at ${rating(winner)}, so the average player rating decided it: ${tieBreakScore(scores[winner].ratingSum)} to ${tieBreakScore(scores[next].ratingSum)}.`
+        : `Team rating ${rating(winner)}, against ${rating(next)} for ${name(next)}.`;
+  return { headline: `${name(winner)} wins`, detail, winner, players };
+}
+
+const ranked = (names: string[], scores: number[]): PlayerResult[] =>
+  names
+    .map((name, side) => ({ side, name, rank: 1 + scores.filter((x) => x > scores[side]).length, score: String(scores[side]) }))
+    .sort((a, b) => a.rank - b.rank);
+
+function trumpsSummary(s: TrumpSession): MatchSummary {
+  const scores = trumpScores(s);
+  const winners = trumpWinners(s);
+  const players = ranked(s.names, scores);
+  if (winners.length > 1)
+    return { headline: "It's a draw", detail: `${list(winners.map((w) => s.names[w]))} finished level on ${scores[winners[0]]}.`, winner: null, players };
+  const over = currentRound(s).stage > 0 ? " after a Super Over" : "";
+  return {
+    headline: `${s.names[winners[0]]} wins`,
+    detail: `${players[0].score} to ${players[1].score}${over}, in ${s.rounds.length} rounds.`,
+    winner: winners[0],
+    players,
+  };
+}
+
+function noughtsSummary(s: NoughtsSession): MatchSummary {
+  const outcome = noughtsOutcome(s);
+  const held = [squaresHeld(s, 0), squaresHeld(s, 1)];
+  const players = ranked(s.names, held);
+  if (outcome.kind === "draw")
+    return { headline: "It's a draw", detail: `No three in a row, and ${held[0]} ${held[0] === 1 ? "square" : "squares"} each.`, winner: null, players };
+  const { winner, by } = outcome;
+  // A line beats holding more squares.
+  const standing = [winner, 1 - winner].map((side, i) => ({ side, name: s.names[side], rank: i + 1, score: String(held[side]) }));
+  return {
+    headline: `${s.names[winner]} wins`,
+    detail: by === "line" ? "Three in a row." : `No three in a row, so squares decided it: ${held[winner]} to ${held[1 - winner]}.`,
+    winner,
+    players: standing,
+  };
+}
+
+/** How a finished match went. */
+export function summarize(m: Match): MatchSummary {
+  if (m.game === "draft") return draftSummary(m.session);
+  return m.game === "trumps" ? trumpsSummary(m.session) : noughtsSummary(m.session);
+}
+
+export type MatchMode = "party" | "pass";
+
+export interface HistoryXI {
+  name: string;
+  picks: { position: string; player: string; from: string; rating: number }[];
+}
+
+/** One finished match, as kept in a player's history. */
+export interface HistoryEntry {
+  id: string;
+  game: GameId;
+  mode: MatchMode;
+  format: Format;
+  at: string;
+  headline: string;
+  detail: string;
+  /** Best first. */
+  players: { name: string; rank: number | null; score: string }[];
+  /** Which of `players` the account holder was. Null on a shared device, where nobody in particular was. */
+  me: number | null;
+  /** Snake Draft only, in the order of `players`. */
+  xis?: HistoryXI[];
+}
+
+export function historyEntry(m: Match, mode: MatchMode, mySide: number | null): HistoryEntry {
+  const { headline, detail, players } = summarize(m);
+  const { id, updatedAt } = m.session;
+  return {
+    id: `${Date.parse(updatedAt)}-${id.replace(/[^A-Za-z0-9-]/g, "-")}`,
+    game: m.game,
+    mode,
+    format: m.session.format ?? "ipl",
+    at: updatedAt,
+    headline,
+    detail,
+    players: players.map(({ name, rank, score }) => ({ name, rank, score })),
+    me: mySide === null ? null : players.findIndex((p) => p.side === mySide),
+    ...(m.game === "draft" ? { xis: players.map((p) => xi(m.session, p.side)) } : {}),
+  };
+}
+
+function xi(s: DuelSession, side: number): HistoryXI {
+  const { name, draft } = s.sides[side];
+  const picks = POSITIONS.toSorted((a, b) => a.battingOrder - b.battingOrder).flatMap((pos) => {
+    const sel = draft.selections.find((x) => x.positionId === pos.id);
+    if (!sel) return [];
+    return [{
+      position: pos.short,
+      player: displayName(sel.player.player),
+      from: recordLabel(sel.player.season),
+      rating: displayRating(rateSeasonPlayer(sel.player).overall),
+    }];
+  });
+  return { name, picks };
+}
+
+/** Wins and matches played in party mode, where it is known which player was you. */
+export function record(entries: HistoryEntry[]) {
+  const mine = entries.filter((e) => e.me !== null && e.me >= 0);
+  const outright = (e: HistoryEntry) => e.players[e.me!].rank === 1 && e.players.filter((p) => p.rank === 1).length === 1;
+  return { played: mine.length, won: mine.filter(outright).length };
+}

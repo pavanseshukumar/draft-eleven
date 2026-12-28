@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | `raw/` | Downloads from Cricsheet and Wikidata (`npm run data:fetch`) | No |
 | `enrichment/` | Maintainer-curated CSVs that fill gaps the sources leave | Yes |
-| `processed/` | `ipl_dataset.json`, `odi_dataset.json`, `test_dataset.json` and `t20_dataset.json` used by the app, `validation_report.md`, `international_report.md`, `seed/` CSVs for Supabase | JSON and report: yes. Seed CSVs: no (rebuild) |
+| `processed/` | `ipl_dataset.json`, `odi_dataset.json`, `test_dataset.json` and `t20_dataset.json` used by the app, `validation_report.md`, `international_report.md` | yes |
 | `demo/` | Fictional demo dataset (`meta.kind = "demo"`, seasons 2101–2104, "Demo …" franchises) | Yes |
 
 ## Sources and licences

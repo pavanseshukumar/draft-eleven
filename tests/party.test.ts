@@ -1,0 +1,378 @@
+import { describe, expect, it } from "vitest";
+import { PARTY, POSITIONS } from "@/domain/config/game-config";
+import { rerollsRemaining } from "@/domain/draft/draft";
+import { activeSide, duelEvaluate, duelResult } from "@/domain/duel/duel";
+import {
+  hostOf,
+  parseAction,
+  parseCode,
+  parseSettings,
+  partyCode,
+  partyRoll,
+  replay,
+  seatOnClock,
+  turnDeadline,
+  turnKey,
+  type PartyAction,
+  type PartyEntry,
+  type PartyRoom,
+  type PartySettings,
+} from "@/domain/party/party";
+import { validateTeam } from "@/domain/team/validation";
+import { groupPlayers } from "@/domain/cards/cards";
+import type { DuelSession } from "@/domain/duel/duel";
+import { summarize, type HistoryEntry } from "@/domain/match/match";
+import { answersFor, canPlay, type NoughtsSession } from "@/domain/noughts/noughts";
+import { callBlocked, currentRound, TRUMP_STATS, type TrumpSession } from "@/domain/trumps/trumps";
+import { getCardSet, getDataset } from "@/server/dataset";
+import { createPartyServer, RoomNotFoundError, type PartyLog } from "@/server/party";
+
+const SETTINGS: PartySettings = { game: "draft", format: "ipl", hideRatings: false, turnSeconds: 60, callsEach: 3 };
+const cardsOf = (s: PartySettings) => (s.game === "draft" ? null : getCardSet(s.format));
+
+/** A room log in memory that, like the database, stores text and lets only one writer win each number. */
+function memoryLog() {
+  const rooms = new Map<string, string[]>();
+  const history: Record<string, HistoryEntry[]> = {};
+  let clashes = 0;
+  const log: PartyLog = {
+    async read(code) {
+      return rooms.get(code)?.map((e) => JSON.parse(e) as PartyEntry) ?? null;
+    },
+    async append(code, index, entry) {
+      const entries = rooms.get(code) ?? [];
+      if (entries.length !== index) {
+        clashes++;
+        return false;
+      }
+      rooms.set(code, [...entries, JSON.stringify(entry)]);
+      return true;
+    },
+    async record(results) {
+      for (const [id, entry] of Object.entries(results)) (history[id] ??= []).push(entry);
+    },
+  };
+  return { log, history, clashes: () => clashes };
+}
+
+async function setup(names: string[], settings = SETTINGS) {
+  let now = Date.parse("2026-01-01T00:00:00Z");
+  const { log, history, clashes } = memoryLog();
+  const server = createPartyServer(log, () => now);
+  const code = await server.open(settings, "u0", names[0]);
+  const join = (id: string, name: string) => server.act(code, id, { type: "join", name });
+  const ids = names.map((_, i) => `u${i}`);
+  for (const [i, name] of names.slice(1).entries()) await join(ids[i + 1], name);
+  const room = async () => replay(code, (await log.read(code))!, cardsOf(settings));
+  return {
+    server,
+    history,
+    code,
+    ids,
+    join,
+    room,
+    clashes,
+    wait: (seconds: number) => (now += seconds * 1000),
+    act: (id: string, action: PartyAction) => server.act(code, id, action),
+    /** Whoever is on the clock, and the turn they see. */
+    async onClock() {
+      const r = await room();
+      return { id: seatOnClock(r)!.id, turn: turnKey(r)! };
+    },
+    /** The players the person on the clock could take. */
+    async options() {
+      const r = await room();
+      const roll = partyRoll(r)!;
+      return duelEvaluate(duelOf(r), getDataset(r.settings.format).playerPool(roll.franchiseId, roll.season)!);
+    },
+  };
+}
+
+const duelOf = (r: PartyRoom) => r.match!.session as DuelSession;
+
+type Party = Awaited<ReturnType<typeof setup>>;
+
+async function playTurn(p: Party) {
+  const { id, turn } = await p.onClock();
+  await p.act(id, { type: "roll", turn });
+  const next = turnKey(await p.room())!;
+  const pick = (await p.options()).find((e) => e.available);
+  await p.act(id, pick ? { type: "pick", turn: next, playerKey: pick.sp.key, positionId: pick.openEligible[0].id } : { type: "skip", turn: next });
+}
+
+describe("party codes and requests", () => {
+  it("makes codes that survive being typed back sloppily", () => {
+    let n = 0;
+    const code = partyCode((max) => (n += 7) % max);
+    expect(code).toHaveLength(PARTY.codeLength);
+    expect(parseCode(` ${code.slice(0, 2).toLowerCase()}-${code.slice(2).toLowerCase()} `)).toBe(code);
+  });
+
+  it("rejects malformed codes, settings and actions", () => {
+    for (const bad of ["", "BCD", "BCDFGH", "AEIOU", "../..", "BC/DF"]) expect(parseCode(bad)).toBeNull();
+    for (const bad of [null, {}, { ...SETTINGS, format: "toString" }, { ...SETTINGS, turnSeconds: 1 }, { ...SETTINGS, hideRatings: "yes" }, { ...SETTINGS, game: "chess" }, { ...SETTINGS, callsEach: 4 }])
+      expect(parseSettings(bad)).toBeNull();
+    for (const bad of [null, {}, { type: "open" }, { type: "away", seat: "x" }, { type: "pick", turn: "1:0:1" }, { type: "roll" }, { type: "call", turn: "1", stat: "luck" }, { type: "answer", turn: "1", cell: 9, playerId: "x" }])
+      expect(parseAction(bad)).toBeNull();
+  });
+});
+
+describe("party lobby", () => {
+  it("tells apart people with the same name, and refuses a seventh player", async () => {
+    const p = await setup(["Asha", "asha", "  "]);
+    for (const n of [3, 4, 5]) await p.join(`u${n}`, `P${n}`);
+    await expect(p.join("u6", "Gus")).rejects.toThrow(/full/);
+    expect((await p.room()).seats.map((s) => s.name)).toEqual(["Asha", "asha (2)", "Player", "P3", "P4", "P5"]);
+  });
+
+  it("gives one account one seat, however often it joins", async () => {
+    const p = await setup(["Asha", "Ben"]);
+    await p.join("u1", "Ben again");
+    expect((await p.room()).seats.map((s) => s.name)).toEqual(["Asha", "Ben"]);
+  });
+
+  it("holds as many people as the game allows", async () => {
+    const trumps = await setup(["A", "B", "C", "D"], { ...SETTINGS, game: "trumps" });
+    await expect(trumps.join("u4", "E")).rejects.toThrow(/up to 4/);
+    const noughts = await setup(["A", "B"], { ...SETTINGS, game: "noughts" });
+    await expect(noughts.join("u2", "C")).rejects.toThrow(/up to 2/);
+  });
+
+  it("seats everyone who joins at the same moment", async () => {
+    const p = await setup(["Asha"]);
+    const joins = await Promise.allSettled(["B", "C", "D", "E", "F"].map((name) => p.join(name, name)));
+    expect(joins.every((j) => j.status === "fulfilled")).toBe(true);
+    expect(p.clashes()).toBeGreaterThan(0);
+    expect((await p.room()).seats).toHaveLength(6);
+  });
+
+  it("only lets the host start, and only with two or more players", async () => {
+    const p = await setup(["Asha"]);
+    await expect(p.act(p.ids[0], { type: "start" })).rejects.toThrow(/at least 2/);
+    await p.join("u1", "Ben");
+    await expect(p.act("u1", { type: "start" })).rejects.toThrow(/Only the host/);
+    await p.act(p.ids[0], { type: "start" });
+    await expect(p.act(p.ids[0], { type: "start" })).rejects.toThrow(/already started/);
+    await expect(p.join("late", "Late")).rejects.toThrow(/already started/);
+  });
+
+  it("makes the next person host when the host leaves the lobby", async () => {
+    const p = await setup(["Asha", "Ben", "Cy"]);
+    await p.act(p.ids[0], { type: "leave" });
+    expect(hostOf(await p.room())!.name).toBe("Ben");
+    await expect(p.act(p.ids[0], { type: "start" })).rejects.toThrow(/not in this room/);
+  });
+
+  it("reports a room that does not exist", async () => {
+    const p = await setup(["Asha"]);
+    await expect(p.server.act("ZZZZZ", "u1", { type: "join", name: "Ben" })).rejects.toThrow(RoomNotFoundError);
+  });
+});
+
+describe("party draft", () => {
+  it.each([
+    ["ipl", 2],
+    ["test", 3],
+    ["odi", 6],
+  ] as const)("plays a whole %s match with %i players under the normal rules", async (format, players) => {
+    const p = await setup(["Asha", "Ben", "Cy", "Di", "Ed", "Flo"].slice(0, players), { ...SETTINGS, format });
+    await p.act(p.ids[0], { type: "start" });
+    for (let guard = 0; seatOnClock(await p.room()) && guard < 200; guard++) await playTurn(p);
+    const room = await p.room();
+    const { order, seats } = room;
+    const duel = duelOf(room);
+    expect(duel.status).toBe("finished");
+    expect(duel.sides.map((s) => s.name)).toEqual(order.map((id) => seats.find((s) => s.id === id)!.name));
+    const taken = duel.sides.flatMap((s) => s.draft.selections.map((x) => x.player.player.id));
+    expect(new Set(taken).size).toBe(taken.length);
+    for (const side of duel.sides) {
+      if (side.draft.status === "complete") expect(validateTeam(side.draft.selections).valid).toBe(true);
+    }
+    expect(duelResult(duel).standings).toHaveLength(players);
+
+    // Everyone gets the match in their own history, from their own side.
+    expect(Object.keys(p.history).sort()).toEqual(p.ids);
+    for (const [id, [entry, ...more]] of Object.entries(p.history)) {
+      expect(more).toEqual([]);
+      expect(entry).toMatchObject({ game: "draft", mode: "party", format });
+      expect(entry.players[entry.me!].name).toBe(seats.find((x) => x.id === id)!.name);
+      expect(entry.xis!.map((x) => x.name)).toEqual(entry.players.map((x) => x.name));
+      expect(JSON.stringify(entry).length).toBeLessThan(20_000);
+    }
+  });
+
+  it("rejects someone else's turn, a stranger and a move from another game", async () => {
+    const p = await setup(["Asha", "Ben"]);
+    await p.act("u0", { type: "start" });
+    const { id, turn } = await p.onClock();
+    const other = p.ids.find((x) => x !== id)!;
+    await expect(p.act(other, { type: "roll", turn })).rejects.toThrow(/not your turn/);
+    await expect(p.act("stranger", { type: "roll", turn })).rejects.toThrow(/not in this room/);
+    await expect(p.act(id, { type: "pass", turn })).rejects.toThrow(/another game/);
+    expect(partyRoll(await p.room())).toBeNull();
+  });
+
+  it("checks every pick on the server", async () => {
+    const p = await setup(["Asha", "Ben"]);
+    await p.act(p.ids[0], { type: "start" });
+    const { id, turn } = await p.onClock();
+    await expect(p.act(id, { type: "pick", turn, playerKey: "x", positionId: "opener-1" })).rejects.toThrow(/Roll first/);
+    await p.act(id, { type: "roll", turn });
+    const now = turnKey(await p.room())!;
+    await expect(p.act(id, { type: "pick", turn: now, playerKey: "nobody", positionId: "opener-1" })).rejects.toThrow(/isn't in this roll/);
+    const entry = (await p.options()).find((e) => e.available)!;
+    const wrong = POSITIONS.find((pos) => !entry.openEligible.includes(pos))!;
+    await expect(p.act(id, { type: "pick", turn: now, playerKey: entry.sp.key, positionId: wrong.id })).rejects.toThrow(/Not eligible/);
+    await expect(p.act(id, { type: "skip", turn: now })).rejects.toThrow(/must be used/);
+  });
+
+  it("counts a double tap once", async () => {
+    const p = await setup(["Asha", "Ben"]);
+    await p.act(p.ids[0], { type: "start" });
+    const { id, turn } = await p.onClock();
+    await p.act(id, { type: "roll", turn });
+    const now = turnKey(await p.room())!;
+    const taps = await Promise.allSettled([1, 2, 3].map(() => p.act(id, { type: "reroll", turn: now })));
+    expect(taps.filter((t) => t.status === "fulfilled")).toHaveLength(1);
+    const duel = duelOf(await p.room());
+    expect(rerollsRemaining(duel.sides[activeSide(duel)!].draft)).toBe(1);
+  });
+
+  it("plays the turn once when time runs out, however many phones report it", async () => {
+    const p = await setup(["Asha", "Ben", "Cy"]);
+    await p.act(p.ids[0], { type: "start" });
+    const { id, turn } = await p.onClock();
+    p.wait(59);
+    await p.act(p.ids[1], { type: "timeout", turn });
+    expect(turnKey(await p.room())).toBe(turn);
+    p.wait(1);
+    await Promise.all(p.ids.map((k) => p.act(k, { type: "timeout", turn })));
+    const room = await p.room();
+    expect(duelOf(room).turns).toHaveLength(1);
+    expect(duelOf(room).sides[0].draft.selections).toHaveLength(1);
+    expect(room.seats.filter((s) => s.away).map((s) => s.id)).toEqual([id]);
+  });
+
+  it("gives someone who is away a short clock until they come back", async () => {
+    const p = await setup(["Asha", "Ben"]);
+    await p.act(p.ids[0], { type: "start" });
+    const { id: first, turn } = await p.onClock();
+    p.wait(60);
+    await p.act(first, { type: "timeout", turn });
+    await playTurn(p);
+    await playTurn(p);
+    // Snake order: the absent player is up again.
+    let room = await p.room();
+    expect(seatOnClock(room)!.id).toBe(first);
+    expect(turnDeadline(room)! - Date.parse(room.turnStartedAt)).toBe(PARTY.awaySeconds * 1000);
+    p.wait(3);
+    await p.act(first, { type: "back" });
+    room = await p.room();
+    expect(turnDeadline(room)! - Date.parse(room.turnStartedAt)).toBe(60_000);
+    expect(room.seats.some((s) => s.away)).toBe(false);
+  });
+
+  it("finishes the match when someone leaves, and drops them from the next one", async () => {
+    const p = await setup(["Asha", "Ben", "Cy"]);
+    await p.act(p.ids[0], { type: "start" });
+    await expect(p.act(p.ids[1], { type: "lobby" })).rejects.toThrow(/Only the host/);
+    await p.act(p.ids[0], { type: "leave" });
+    await expect(p.act(p.ids[1], { type: "lobby" })).rejects.toThrow(/Finish this match/);
+    for (let guard = 0; guard < 200; guard++) {
+      const room = await p.room();
+      const seat = seatOnClock(room);
+      if (!seat) break;
+      if (seat.away) {
+        p.wait(PARTY.awaySeconds);
+        await p.act(p.ids[1], { type: "timeout", turn: turnKey(room)! });
+      } else await playTurn(p);
+    }
+    const done = await p.room();
+    expect(duelOf(done).status).toBe("finished");
+    expect(duelOf(done).sides).toHaveLength(3);
+    await p.act(p.ids[1], { type: "lobby" });
+    await p.join("u3", "Di");
+    await p.act(p.ids[1], { type: "start" });
+    const again = await p.room();
+    expect(again.seats.map((s) => s.name)).toEqual(["Ben", "Cy", "Di"]);
+    expect(again.matches).toBe(2);
+    expect(duelOf(again).turns).toEqual([]);
+  });
+});
+
+describe("party trump cards", () => {
+  const session = (r: PartyRoom) => r.match!.session as TrumpSession;
+
+  it.each([["ipl", 2], ["test", 4]] as const)("plays a whole %s match with %i players", async (format, players) => {
+    const p = await setup(["A", "B", "C", "D"].slice(0, players), { ...SETTINGS, game: "trumps", format });
+    await p.act("u0", { type: "start" });
+    for (let guard = 0; guard < 200; guard++) {
+      const r = await p.room();
+      const seat = seatOnClock(r);
+      if (!seat) break;
+      const turn = turnKey(r)!;
+      const others = p.ids.filter((x) => x !== seat.id);
+      if (currentRound(session(r)).stat) {
+        await expect(p.act(others[0], { type: "next", turn })).rejects.toThrow(/not your turn/);
+        await p.act(seat.id, { type: "next", turn });
+      } else {
+        const stat = TRUMP_STATS.find((s) => callBlocked(session(r), s.id) === null)!.id;
+        await p.act(seat.id, { type: "call", turn, stat });
+      }
+    }
+    const done = await p.room();
+    expect(done.match!.session.status).toBe("finished");
+    expect(p.history.u0[0].headline).toBe(summarize(done.match!).headline);
+    expect(p.history.u0[0].players).toHaveLength(players);
+  });
+
+  it("calls for a player who runs out of time, then deals the next round without marking anyone away", async () => {
+    const p = await setup(["A", "B"], { ...SETTINGS, game: "trumps" });
+    await p.act("u0", { type: "start" });
+    const { id, turn } = await p.onClock();
+    p.wait(60);
+    await p.act("u0", { type: "timeout", turn });
+    let r = await p.room();
+    expect(currentRound(session(r)).stat).not.toBeNull();
+    expect(r.seats.filter((s) => s.away).map((s) => s.id)).toEqual([id]);
+    p.wait(PARTY.revealSeconds);
+    await p.act("u0", { type: "timeout", turn: turnKey(r)! });
+    r = await p.room();
+    expect(session(r).rounds).toHaveLength(2);
+    expect(r.seats.filter((s) => s.away)).toHaveLength(1);
+  });
+});
+
+describe("party noughts and crosses", () => {
+  const session = (r: PartyRoom) => r.match!.session as NoughtsSession;
+
+  it("plays to a win, and gives every phone the same grid", async () => {
+    const p = await setup(["A", "B"], { ...SETTINGS, game: "noughts" });
+    await p.act("u0", { type: "start" });
+    expect(session(await p.room()).rows).toEqual(session(await p.room()).rows);
+    const people = groupPlayers(getCardSet("ipl").cards);
+    for (let guard = 0; guard < 20; guard++) {
+      const r = await p.room();
+      const seat = seatOnClock(r);
+      if (!seat) break;
+      const s = session(r);
+      const cell = s.cells.findIndex((c, i) => !c && canPlay(s, i));
+      const player = answersFor(s, cell, people).find((x) => !s.turns.some((t) => t.playerId === x.id))!;
+      await p.act(seat.id, { type: "answer", turn: turnKey(r)!, cell, playerId: player.id });
+    }
+    const done = session(await p.room());
+    expect(done.status).toBe("finished");
+    expect(p.history.u0).toHaveLength(1);
+    expect(p.history.u1[0].players.map((x) => x.name).sort()).toEqual(["A", "B"]);
+  });
+
+  it("refuses an unknown player, and passes when time runs out", async () => {
+    const p = await setup(["A", "B"], { ...SETTINGS, game: "noughts" });
+    await p.act("u0", { type: "start" });
+    const { id, turn } = await p.onClock();
+    await expect(p.act(id, { type: "answer", turn, cell: 0, playerId: "nobody" })).rejects.toThrow(/Unknown player/);
+    p.wait(60);
+    await p.act("u0", { type: "timeout", turn });
+    expect(session(await p.room()).turns.map((t) => t.result)).toEqual(["passed"]);
+  });
+});

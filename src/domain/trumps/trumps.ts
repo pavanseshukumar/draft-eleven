@@ -69,7 +69,7 @@ export interface TrumpSession {
   seed: number;
   createdAt: string;
   updatedAt: string;
-  status: "in-progress" | "finished" | "abandoned";
+  status: "in-progress" | "finished";
   names: string[];
   callsEach: number;
   /** The last one is the round on the table. */
@@ -207,8 +207,6 @@ export function advance(s: TrumpSession, now: string): TrumpSession {
   // The rest of the deck is never needed again.
   return next.kind === "finish" ? { ...updated, status: "finished", deck: [] } : deal(updated, next);
 }
-
-export const abandonTrumps = (s: TrumpSession, now: string): TrumpSession => ({ ...s, status: "abandoned", deck: [], updatedAt: now });
 
 /** Everyone level at the top. One entry is an outright win. */
 export function trumpWinners(s: TrumpSession): number[] {
