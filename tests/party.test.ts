@@ -3,6 +3,7 @@ import { PARTY, POSITIONS } from "@/domain/config/game-config";
 import { rerollsRemaining } from "@/domain/draft/draft";
 import { activeSide, duelEvaluate, duelResult } from "@/domain/duel/duel";
 import {
+  cardFormats,
   hostOf,
   parseAction,
   parseCode,
@@ -29,7 +30,6 @@ import { getCardSet, getDataset } from "@/server/dataset";
 import { createPartyServer, RoomNotFoundError, type PartyLog } from "@/server/party";
 
 const SETTINGS: PartySettings = { game: "draft", format: "ipl", hideRatings: false, turnSeconds: 60, callsEach: 3 };
-const cardsOf = (s: PartySettings) => (s.game === "draft" ? null : getCardSet(s.format));
 
 /** A room log in memory that, like the database, stores text and lets only one writer win each number. */
 function memoryLog() {
@@ -67,7 +67,7 @@ async function setup(names: string[], settings = SETTINGS) {
   const join = (id: string, name: string) => server.act(code, id, { type: "join", name });
   const ids = names.map((_, i) => `u${i}`);
   for (const [i, name] of names.slice(1).entries()) await join(ids[i + 1], name);
-  const room = async () => replay(code, (await log.read(code))!, cardsOf(settings));
+  const room = async () => replay(code, (await log.read(code))!, getCardSet);
   return {
     server,
     history,
@@ -131,7 +131,7 @@ describe("two copies of the server", () => {
     const code = await one.open(SETTINGS, "u0", "Asha");
     await two.act(code, "u1", { type: "join", name: "Ben" });
     await one.act(code, "u0", { type: "start" });
-    const room = async () => replay(code, (await log.read(code))!, null);
+    const room = async () => replay(code, (await log.read(code))!);
     const first = await room();
     const id = seatOnClock(first)!.id;
     // The second copy last saw the lobby, and the first copy has not seen this roll.
@@ -411,6 +411,39 @@ describe("party draft", () => {
     expect(again.seats.map((s) => s.name)).toEqual(["Ben", "Cy", "Di"]);
     expect(again.matches).toBe(2);
     expect(duelOf(again).turns).toEqual([]);
+  });
+});
+
+describe("changing the game between matches", () => {
+  const change = (settings: Partial<PartySettings>): PartyAction => ({ type: "settings", settings: { ...SETTINGS, ...settings } });
+
+  it("plays another game in another format, with the same people", async () => {
+    const p = await setup(["Asha", "Ben"], { ...SETTINGS, game: "noughts" });
+    await p.act("u0", { type: "start" });
+    await expect(p.act("u0", change({ game: "trumps" }))).rejects.toThrow(/Finish this match/);
+    for (let guard = 0; seatOnClock(await p.room()) && guard < 20; guard++) {
+      const { id, turn } = await p.onClock();
+      await p.act(id, { type: "pass", turn });
+    }
+    await expect(p.act("u1", change({ game: "trumps" }))).rejects.toThrow(/Only the host/);
+    await p.act("u0", change({ game: "trumps", format: "odi", turnSeconds: 30, callsEach: 5 }));
+    let room = await p.room();
+    expect(room.match).toBeNull();
+    expect(room.seats.map((s) => s.name)).toEqual(["Asha", "Ben"]);
+    await p.act("u0", { type: "start" });
+    room = await p.room();
+    expect(room.match).toMatchObject({ game: "trumps", session: { format: "odi", callsEach: 5 } });
+    expect(turnDeadline(room)! - Date.parse(room.turnStartedAt)).toBe(30_000);
+    const entries = [{ at: "", moves: [{ type: "open" as const, settings: { ...SETTINGS, game: "noughts" as const } }, { type: "start" as const, order: [], seed: 1 }] }, { at: "", moves: [{ type: "settings" as const, settings: { ...SETTINGS, game: "trumps" as const, format: "odi" as const } }] }];
+    expect(cardFormats(entries)).toEqual({ played: ["ipl"], next: "odi" });
+  });
+
+  it("changes in the lobby too, but not to a game with too few places", async () => {
+    const p = await setup(["Asha", "Ben", "Cy"]);
+    await expect(p.act("u0", change({ game: "noughts" }))).rejects.toThrow(/up to 2 players, and there are 3/);
+    await p.act("u0", change({ format: "test" }));
+    expect((await p.room()).settings.format).toBe("test");
+    expect(parseAction({ type: "settings", settings: { ...SETTINGS, game: "chess" } })).toBeNull();
   });
 });
 

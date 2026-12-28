@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { actInRoom } from "@/persistence/party-api";
 import { forgetRoom, rememberRoom, savesFor } from "@/persistence/saves";
 import { Lobby } from "./lobby";
+import { SettingsSheet } from "./settings-sheet";
 import { usePartyRoom } from "./use-party-room";
 
 const HURRY_SECONDS = 10;
@@ -79,6 +80,7 @@ function Room({ code, options }: { code: string; options: Options }) {
   const lastRoom = savesFor(account.uid).room;
   const { state, cards, seen, online, clockOffset } = usePartyRoom(code);
   const [sent, setSent] = useState<Sent[]>([]);
+  const [changing, setChanging] = useState(false);
   const ids = useRef(0);
   /** Actions go one at a time, in the order they were tapped. */
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -170,26 +172,49 @@ function Room({ code, options }: { code: string; options: Options }) {
   };
   const offline = !online && <Notice icon={<WifiOff aria-hidden="true" />}>No connection. Trying again…</Notice>;
 
-  if (!room.match)
-    return <Lobby room={room} me={me} busy={busy} notice={offline} onJoin={join} onStart={() => act({ type: "start" })} onLeave={leave} onColor={(color) => act({ type: "color", color }, [{ type: "color", seat: me!.id, color }])} />;
+  const host = hostOf(room);
+  const isHost = me !== null && me.id === host?.id;
+  const settingsSheet = changing && isHost && (
+    <SettingsSheet
+      settings={room.settings}
+      players={room.seats.filter((s) => !s.left).length}
+      formats={Object.keys(options) as Format[]}
+      busy={busy}
+      onSave={async (next) => {
+        if (await act({ type: "settings", settings: next })) setChanging(false);
+      }}
+      onClose={() => setChanging(false)}
+    />
+  );
 
-  if (!isPlaying(room)) {
-    const host = hostOf(room);
+  // One wrapper for both, so the sheet stays put while the result gives way to the lobby.
+  if (!room.match)
     return (
+      <>
+        <Lobby room={room} me={me} busy={busy} notice={offline} onJoin={join} onStart={() => act({ type: "start" })} onLeave={leave} onColor={(color) => act({ type: "color", color }, [{ type: "color", seat: me!.id, color }])} onSettings={() => setChanging(true)} />
+        {settingsSheet}
+      </>
+    );
+
+  if (!isPlaying(room))
+    return (
+      <>
       <SideColors value={sideColors(room)}>
       <Result
         match={room.match}
         actions={
           <>
-            {me && me.id === host?.id && <Button disabled={busy} onClick={() => act({ type: "lobby" })}>Play again</Button>}
+            {isHost && <Button disabled={busy} onClick={() => act({ type: "lobby" })}>Play again</Button>}
+            {isHost && <Button variant="white" disabled={busy} onClick={() => setChanging(true)}>Change the game</Button>}
             <Button asChild variant="white"><Link href="/">Home</Link></Button>
           </>
         }
-        note={me && me.id !== host?.id && host ? `Stay here to play again. ${host.name} opens the next match.` : undefined}
+        note={me && !isHost && host ? `Stay here to play again. ${host.name} picks the next match.` : undefined}
       />
       </SideColors>
+      {settingsSheet}
+      </>
     );
-  }
 
   return (
     <SideColors value={sideColors(room)}>

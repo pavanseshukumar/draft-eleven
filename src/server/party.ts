@@ -10,11 +10,11 @@ import {
   applyMove,
   hostOf,
   isPlaying,
-  needsCards,
   partyCode,
   partyRoll,
   PartyRuleError,
   replay,
+  sameSettings,
   seatOf,
   seatOnClock,
   settingsOf,
@@ -29,7 +29,7 @@ import {
 import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { callBlocked, currentRound, TRUMP_STATS, TrumpRuleError, type TrumpSession, type TrumpStatId } from "@/domain/trumps/trumps";
 import type { SeasonPlayer } from "@/domain/types";
-import { getCardSet, getDataset } from "./dataset";
+import { availableFormats, getCardSet, getDataset } from "./dataset";
 import { dbCreate, dbGet, dbUpdate, firebaseConfigured } from "./firebase";
 
 /** Where rooms are kept: a numbered list of entries per room. */
@@ -53,8 +53,6 @@ const MAX_ATTEMPTS = 6;
 /** Rooms are remembered between requests to save a trip to the database, but not for long. */
 const REMEMBER_MS = 10 * 60_000;
 const REMEMBER_ROOMS = 200;
-
-const cardsFor = (settings: PartySettings) => (needsCards(settings) ? getCardSet(settings.format) : null);
 
 export function createPartyServer(log: PartyLog, clock: () => number = Date.now) {
   const remembered = new Map<string, { entries: PartyEntry[]; until: number }>();
@@ -81,17 +79,15 @@ export function createPartyServer(log: PartyLog, clock: () => number = Date.now)
       const last = recall(code);
       const old = last && last.length >= seen ? last : null;
       const entries = old ?? (await log.read(code));
-      const settings = entries && settingsOf(entries);
-      if (!settings) throw new RoomNotFoundError("There is no room with that code. It may have closed.");
-      const cards = cardsFor(settings);
-      const room = replay(code, entries, cards);
+      if (!entries || !settingsOf(entries)) throw new RoomNotFoundError("There is no room with that code. It may have closed.");
+      const room = replay(code, entries, getCardSet);
       const now = clock();
       const at = new Date(now).toISOString();
       let moves: PartyMove[];
       let next: PartyRoom;
       try {
         moves = decide(room, now);
-        next = moves.reduce((r, move) => applyMove(r, move, at, cards), room);
+        next = moves.reduce((r, move) => applyMove(r, move, at, getCardSet), room);
       } catch (e) {
         if (old) continue;
         remember(code, entries);
@@ -132,9 +128,8 @@ export function createPartyServer(log: PartyLog, clock: () => number = Date.now)
     /** Deletes a room for its host. False when it isn't theirs, or has gone already. */
     async remove(code: string, seat: string): Promise<boolean> {
       const entries = await log.read(code);
-      const settings = entries && settingsOf(entries);
-      if (!settings) return false;
-      const room = replay(code, entries, cardsFor(settings));
+      if (!entries || !settingsOf(entries)) return false;
+      const room = replay(code, entries, getCardSet);
       const host = hostOf(room);
       // Once everyone has left, it belongs to whoever opened it.
       const opener = entries[0].moves.find((m) => m.type === "join")?.seat;
@@ -233,6 +228,12 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
     case "lobby":
       if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can start another match.");
       return [{ type: "lobby" }];
+    case "settings":
+      if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can change the game.");
+      if (!availableFormats().includes(action.settings.format)) throw new PartyRuleError("That format isn't available.");
+      // From a finished match, this is also the way back to the lobby.
+      if (room.match) return [{ type: "lobby" }, { type: "settings", settings: action.settings }];
+      return sameSettings(room.settings, action.settings) ? [] : [{ type: "settings", settings: action.settings }];
     case "timeout": {
       const deadline = turnDeadline(room);
       return action.turn === turnKey(room) && deadline !== null && now >= deadline ? playFor(room, at) : [];

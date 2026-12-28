@@ -44,3 +44,22 @@ export function useCardSet(format: Format | null) {
     },
   };
 }
+
+/** Card sets for several formats at once. Loaded ones stay while others are on their way. */
+export function useCardSets(formats: Format[]) {
+  const [sets, setSets] = useState<Partial<Record<Format, CardSet>>>({});
+  const [failed, setFailed] = useState(false);
+  const key = formats.join();
+  useEffect(() => {
+    if (!key) return;
+    let cancelled = false;
+    for (const format of key.split(",") as Format[])
+      loadCardSet(format)
+        .then((set) => !cancelled && setSets((old) => (old[format] === set ? old : { ...old, [format]: set })))
+        .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+  return { sets, failed };
+}

@@ -36,6 +36,30 @@ const MODES = [
   { value: "pass" as const, label: "One phone", hint: "Pass & Play: this phone goes round the group." },
 ];
 
+type Options = Pick<SetupValues, "callsEach" | "turnSeconds" | "hideRatings">;
+
+/** The settings that depend on the game, and the turn time in a party. */
+export function GameOptions({ game, party, value, onChange }: { game: GameId; party: boolean; value: Options; onChange: (change: Partial<Options>) => void }) {
+  return (
+    <>
+      {game === "trumps" && (
+        <Choice label="Calls each" value={value.callsEach} options={TRUMPS.callOptions.map((n) => ({ value: n as number, label: String(n) }))} onChange={(callsEach) => onChange({ callsEach })} />
+      )}
+      {party && (
+        <Choice
+          label="Time for each turn"
+          value={value.turnSeconds}
+          options={PARTY.turnSeconds.map((s) => ({ value: s as number, label: s < 60 ? `${s} sec` : `${s / 60} min` }))}
+          onChange={(turnSeconds) => onChange({ turnSeconds })}
+        />
+      )}
+      {game === "draft" && (
+        <Switch label="Hide ratings" hint="Go on what you know. Ratings appear at the end." checked={value.hideRatings} onChange={(hideRatings) => onChange({ hideRatings })} />
+      )}
+    </>
+  );
+}
+
 export function Setup({
   game,
   formats,
@@ -149,20 +173,7 @@ export function Setup({
           </div>
         )}
 
-        {game === "trumps" && (
-          <Choice label="Calls each" value={v.callsEach} options={TRUMPS.callOptions.map((n) => ({ value: n as number, label: String(n) }))} onChange={(callsEach) => set({ callsEach })} />
-        )}
-        {party && (
-          <Choice
-            label="Time for each turn"
-            value={v.turnSeconds}
-            options={PARTY.turnSeconds.map((s) => ({ value: s as number, label: s < 60 ? `${s} sec` : `${s / 60} min` }))}
-            onChange={(turnSeconds) => set({ turnSeconds })}
-          />
-        )}
-        {game === "draft" && (
-          <Switch label="Hide ratings" hint="Go on what you know. Ratings appear at the end." checked={v.hideRatings} onChange={(hideRatings) => set({ hideRatings })} />
-        )}
+        <GameOptions game={game} party={party} value={v} onChange={set} />
 
         <div className="lg:col-span-2">
           <Button type="submit" size="lg" disabled={busy}>

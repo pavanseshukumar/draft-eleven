@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useCardSet } from "@/components/play/use-card-set";
-import { needsCards, replay, settingsOf, type PartyEntry, type PartyRoom } from "@/domain/party/party";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCardSets } from "@/components/play/use-card-set";
+import { cardFormats, replay, type CardSource, type PartyEntry, type PartyRoom } from "@/domain/party/party";
 import { firebaseDatabase } from "@/lib/firebase";
 
 interface Feed {
@@ -85,21 +85,23 @@ export function usePartyRoom(code: string) {
   }, [code]);
 
   const { entries, failed } = feed;
-  const settings = useMemo(() => entries && settingsOf(entries), [entries]);
-  const cards = useCardSet(settings && needsCards(settings) ? settings.format : null);
+  const { played, next } = useMemo(() => cardFormats(entries ?? []), [entries]);
+  // The next match's cards load while everyone is still in the lobby.
+  const { sets, failed: cardsFailed } = useCardSets([...new Set(next ? [...played, next] : played)]);
+  const cards = useCallback<CardSource>((format) => sets[format] ?? null, [sets]);
 
   const state = useMemo((): RoomState => {
     if (failed) return { status: "failed", message: "The room didn't open. Check your connection and reload the page." };
-    if (cards.failed) return { status: "failed", message: "The players didn't load. Check your connection and reload the page." };
+    if (cardsFailed) return { status: "failed", message: "The players didn't load. Check your connection and reload the page." };
     if (!entries) return { status: "loading" };
     if (entries.length === 0) return { status: "missing" };
-    if (settings && needsCards(settings) && !cards.set) return { status: "loading" };
+    if (played.some((format) => !cards(format))) return { status: "loading" };
     try {
-      return { status: "open", room: replay(code, entries, cards.set), entries };
+      return { status: "open", room: replay(code, entries, cards), entries };
     } catch {
       return { status: "failed", message: "This room was opened with an older version of the game. Open a new one." };
     }
-  }, [code, entries, failed, settings, cards.set, cards.failed]);
+  }, [code, entries, failed, played, cards, cardsFailed]);
 
-  return { state, cards: cards.set, seen: feed.seen, online: feed.online, clockOffset: feed.clockOffset };
+  return { state, cards, seen: feed.seen, online: feed.online, clockOffset: feed.clockOffset };
 }

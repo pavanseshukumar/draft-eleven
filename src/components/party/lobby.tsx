@@ -51,6 +51,7 @@ export function Lobby({
   onStart,
   onLeave,
   onColor,
+  onSettings,
 }: {
   room: PartyRoom;
   me: PartySeat | null;
@@ -60,6 +61,7 @@ export function Lobby({
   onStart: () => void;
   onLeave: () => void;
   onColor: (color: number) => void;
+  onSettings: () => void;
 }) {
   const { game, format, hideRatings, turnSeconds, callsEach } = room.settings;
   const { name, minPlayers, maxPlayers } = GAMES[game];
@@ -85,6 +87,7 @@ export function Lobby({
             {name}, {FORMATS[format].label}. {secondsLabel(turnSeconds)} a turn
             {game === "trumps" && `, ${callsEach} calls each`}{game === "draft" && hideRatings && ", ratings hidden"}.
           </p>
+          {isHost && <button type="button" className="link min-h-11 font-medium" disabled={busy} onClick={onSettings}>Change the game</button>}
           {me && <Invite code={room.code} game={name} />}
         </>
       }

@@ -48,6 +48,8 @@ export type PartyMove =
   /** Seat ids in playing order. The seed deals the cards or draws the grid. */
   | { type: "start"; order: string[]; seed: number }
   | { type: "lobby" }
+  /** The game, format or turn time for the matches from here on. */
+  | { type: "settings"; settings: PartySettings }
   // Snake Draft
   | ({ type: "roll" | "reroll" } & RolledTeam)
   | { type: "pick"; player: SeasonPlayer; positionId: string; auto?: boolean }
@@ -87,6 +89,7 @@ export type PartyAction =
   | { type: "start" | "leave" | "back" | "lobby" }
   | { type: "join"; name: string }
   | { type: "color"; color: number }
+  | { type: "settings"; settings: PartySettings }
   | { type: "roll" | "reroll" | "skip" | "next" | "pass" | "timeout"; turn: string }
   | { type: "pick"; turn: string; playerKey: string; positionId: string }
   | { type: "call"; turn: string; stat: TrumpStatId }
@@ -94,10 +97,14 @@ export type PartyAction =
 
 export function parseAction(raw: unknown): PartyAction | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { type, turn, name, playerKey, positionId, stat, cell, playerId, color } = raw as Record<string, unknown>;
+  const { type, turn, name, playerKey, positionId, stat, cell, playerId, color, settings } = raw as Record<string, unknown>;
   if (type === "start" || type === "leave" || type === "back" || type === "lobby") return { type };
   if (type === "join") return typeof name === "string" ? { type, name } : null;
   if (type === "color") return isColor(color) ? { type, color } : null;
+  if (type === "settings") {
+    const parsed = parseSettings(settings);
+    return parsed && { type, settings: parsed };
+  }
   if (typeof turn !== "string") return null;
   switch (type) {
     case "roll":
@@ -227,10 +234,26 @@ function personIn(set: CardSet, id: string): CardPlayer {
 
 /** The career cards, which Trump Cards and Noughts & Crosses are played with. */
 export const needsCards = (settings: PartySettings) => settings.game !== "draft";
-const requireCards = (cards: CardSet | null): CardSet => {
-  if (!cards) throw new PartyRuleError("The cards haven't loaded.");
-  return cards;
+/** Where to find the cards of a format. A room can change format between matches. Null while they load. */
+export type CardSource = (format: Format) => CardSet | null;
+const cardsOf = (room: PartyRoom, cards: CardSource): CardSet => {
+  const set = cards(room.settings.format);
+  if (!set) throw new PartyRuleError("The cards haven't loaded.");
+  return set;
 };
+
+/** The formats whose cards a room needs: for every match so far, and the one being set up. */
+export function cardFormats(entries: PartyEntry[]): { played: Format[]; next: Format | null } {
+  const played = new Set<Format>();
+  let next: Format | null = null;
+  for (const move of entries.flatMap((e) => e.moves)) {
+    if (move.type === "open" || move.type === "settings") next = needsCards(move.settings) ? move.settings.format : null;
+    else if (move.type === "start" && next) played.add(next);
+  }
+  return { played: [...played], next };
+}
+
+export const sameSettings = (a: PartySettings, b: PartySettings) => (Object.keys(a) as (keyof PartySettings)[]).every((k) => a[k] === b[k]);
 
 const mapSeat = (room: PartyRoom, id: string, change: Partial<PartySeat>): PartyRoom => {
   if (!seatOf(room, id)) throw new PartyRuleError("You're not in this room.");
@@ -246,16 +269,16 @@ function freeName(room: PartyRoom, raw: string): string {
   return free;
 }
 
-function startMatch(room: PartyRoom, id: string, seed: number, names: string[], at: string, cards: CardSet | null): Match {
+function startMatch(room: PartyRoom, id: string, seed: number, names: string[], at: string, cards: CardSource): Match {
   const { game, format, hideRatings, callsEach } = room.settings;
   // The server draws every roll and records it, so a draft never uses its seed.
   if (game === "draft") return { game, session: createDuel(id, 0, names, at, { format, hideRatings }) };
-  if (game === "trumps") return { game, session: createTrumps(id, seed, names, requireCards(cards).cards, at, { format, callsEach }) };
-  return { game, session: createNoughts(id, seed, names, requireCards(cards), at, format) };
+  if (game === "trumps") return { game, session: createTrumps(id, seed, names, cardsOf(room, cards).cards, at, { format, callsEach }) };
+  return { game, session: createNoughts(id, seed, names, cardsOf(room, cards), at, format) };
 }
 
 /** Throws a rule error when the move is not allowed. */
-export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: CardSet | null = null): PartyRoom {
+export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: CardSource = () => null): PartyRoom {
   const draft = (session: DuelSession): PartyRoom => ({ ...room, match: { game: "draft", session } });
   switch (move.type) {
     case "open":
@@ -298,6 +321,12 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
     case "lobby":
       if (!room.match || isPlaying(room)) throw new PartyRuleError("Finish this match first.");
       return { ...room, match: null, order: [], seats: room.seats.filter((s) => !s.left).map((s) => ({ ...s, away: false })) };
+    case "settings": {
+      if (room.match) throw new PartyRuleError("You can change the game before the next match.");
+      const { name, maxPlayers } = GAMES[move.settings.game];
+      if (room.seats.length > maxPlayers) throw new PartyRuleError(`${name} is for up to ${maxPlayers} players, and there are ${room.seats.length} of you.`);
+      return { ...room, settings: move.settings };
+    }
     case "roll":
     case "reroll":
       return holdForRoll(draft(duelRecordRoll(draftOf(room), move, at, move.type === "reroll")), at);
@@ -311,7 +340,7 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
     case "next":
       return beginTurn({ ...room, match: { game: "trumps", session: advance(trumpsOf(room), at) } }, at);
     case "answer": {
-      const session = answer(noughtsOf(room), move.cell, personIn(requireCards(cards), move.playerId), at);
+      const session = answer(noughtsOf(room), move.cell, personIn(cardsOf(room, cards), move.playerId), at);
       return beginTurn({ ...room, match: { game: "noughts", session } }, at);
     }
     case "pass":
@@ -326,7 +355,7 @@ export function settingsOf(entries: PartyEntry[]): PartySettings | null {
 }
 
 /** The room after every entry so far. */
-export function replay(code: string, entries: PartyEntry[], cards: CardSet | null = null): PartyRoom {
+export function replay(code: string, entries: PartyEntry[], cards: CardSource = () => null): PartyRoom {
   const settings = settingsOf(entries);
   if (!settings) throw new PartyRuleError("This room can't be read.");
   const [first, ...rest] = entries;
