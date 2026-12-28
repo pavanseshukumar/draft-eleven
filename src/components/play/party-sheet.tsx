@@ -3,6 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useState } from "react";
+import { GameBadge } from "./game-art";
 import { useAccount } from "@/components/auth/auth-provider";
 import { Ball } from "@/components/ui/ball";
 import { Choice, FormError } from "@/components/ui/field";
@@ -58,6 +59,7 @@ export function PartySheet({ formats, onClose }: { formats: Format[]; onClose: (
         {GAME_IDS.map((id) => (
           <li key={id}>
             <button type="button" disabled={opening !== null} className={TAP_ROW} onClick={() => open(id)}>
+              <GameBadge game={id} />
               <RowText name={GAMES[id].name} note={opening === id ? "Opening the room…" : `For ${playersLabel(GAMES[id])}`} />
               <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-ink text-white">{opening === id ? <Ball className="size-11" /> : <ChevronRight className="size-5" aria-hidden="true" />}</span>
             </button>

@@ -12,8 +12,9 @@ import { ColorPicker } from "@/components/ui/side-colors";
 import { COLORS, swapColor } from "@/domain/colors";
 import { FORMATS, type Format } from "@/domain/config/formats";
 import { TRUMPS, WHOAMI } from "@/domain/config/game-config";
-import { GAME_IDS, GAMES, playersLabel, type GameId, type MatchMode } from "@/domain/match/match";
+import { GAMES, playersLabel, type GameId, type MatchMode } from "@/domain/match/match";
 import { MAX_NAME_LENGTH } from "@/domain/names";
+import { GameArt, gameSide } from "./game-art";
 import { Rules } from "./rules";
 
 export interface SetupValues {
@@ -90,9 +91,14 @@ export function Setup({
 
   return (
     <Screen
-      side={GAME_IDS.indexOf(game)}
+      side={gameSide(game)}
       top={<Link href="/" className="-ml-2 flex min-h-11 items-center gap-1 rounded-lg pr-2 font-medium"><ChevronLeft className="size-6" aria-hidden="true" /> All games</Link>}
-      header={<><h1 className="text-2xl md:text-3xl">{name}</h1><p className="mt-1 max-w-prose">{pitch}</p></>}
+      header={
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0"><h1 className="text-2xl md:text-3xl">{name}</h1><p className="mt-1 max-w-prose">{pitch}</p></div>
+          <GameArt game={game} className="size-18 md:size-24" />
+        </div>
+      }
     >
       <form
         className="grid gap-4 pt-1 lg:grid-cols-2 lg:gap-x-12 lg:gap-y-7"

@@ -26,6 +26,8 @@ export interface GameInfo {
   name: string;
   minPlayers: number;
   maxPlayers: number;
+  /** A few words for its tile on the home page. */
+  short: string;
   /** One line that says how it is won. */
   pitch: string;
   /** Everyone plays at once, so it needs a phone each. */
@@ -42,6 +44,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     name: "Snake Draft",
     minPlayers: VERSUS.minTeams,
     maxPlayers: VERSUS.maxTeams,
+    short: "Roll a team, pick a player and build the best XI.",
     pitch: "Roll a team, pick a player who was in it, and build the strongest XI.",
     partyOnly: false,
     time: TURN,
@@ -51,6 +54,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     name: "Auction Room",
     minPlayers: AUCTION.minPlayers,
     maxPlayers: AUCTION.maxPlayers,
+    short: "Outbid your friends for every player.",
     pitch: "Bid against each other for every player. Spend well and build the strongest XI.",
     partyOnly: true,
     time: { label: "Time to open the bidding", per: "a player", options: AUCTION.lotSeconds, default: AUCTION.defaultLotSeconds },
@@ -60,6 +64,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     name: "Who Am I?",
     minPlayers: WHOAMI.minPlayers,
     maxPlayers: WHOAMI.maxPlayers,
+    short: "Buzz first and name the player.",
     pitch: "Clues appear one by one. Buzz first and name the player.",
     partyOnly: true,
     time: { label: "Time for each clue", per: "a clue", options: WHOAMI.clueSeconds, default: WHOAMI.defaultClueSeconds },
@@ -69,6 +74,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     name: "Trump Cards",
     minPlayers: TRUMPS.minPlayers,
     maxPlayers: TRUMPS.maxPlayers,
+    short: "Beat the others with your best number.",
     pitch: "Call your card's best number. The top number wins the point.",
     partyOnly: false,
     time: TURN,
@@ -78,6 +84,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     name: "Noughts & Crosses",
     minPlayers: 2,
     maxPlayers: 2,
+    short: "Name players to get three in a row.",
     pitch: "Name a player who fits the row and the column. Three in a row wins.",
     partyOnly: false,
     time: TURN,

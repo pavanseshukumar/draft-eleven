@@ -155,7 +155,7 @@ Derived from the pair, so nothing on screen is plain grey.
 - **Bad** (#b3261e): errors, and buttons that end or delete something. Always with words.
 
 ### Named Rules
-**The Turn Rule.** The screen's colour says whose turn it is. Never use a player's colour for decoration.
+**The Turn Rule.** The screen's colour says whose turn it is. Never use a player's colour for decoration. The one exception is before a match, when nobody has a turn: each game has a colour of its own on the home page, in the lists of games and on its setup page.
 **The Named Colour Rule.** A colour never stands alone: the player's name, or a cross or nought, is always beside it.
 
 ## Typography
@@ -212,6 +212,9 @@ Three tabs in the ink bar: Play, History, Account. The current one is filled wit
 ### Tiles
 Places in an XI and the players of a roll are mist tiles, two across on phones, three or four on wider screens, 6px apart. All eleven places fit one phone screen without scrolling; a filled place turns tint. A player tile has three short lines: name, role, and the one figure they are known by. Long first names shorten to an initial.
 
+### Games
+Each game has a picture drawn from how it is played (the snake of picks, a gavel, an unknown face, two cards, a grid) in `game-art.tsx`, on its own colour. The home page shows them as tiles: one wide and four small on a phone, two over three from 768px. Lists of games start each row with the same picture. A new game needs a picture and a colour that no other game has.
+
 ### Side by side
 A finished draft puts the teams in columns, each in its own colour, with the places level across. The best rating at each place is on ink. More than two teams slide sideways on a phone. The order of picks opens in a sheet.
 
@@ -250,7 +253,7 @@ During a timed turn the clock is in the sheet too, beside the close button. The 
 - **Do** show a missing figure as a dash.
 
 ### Don't:
-- **Don't** put cards inside the sheet; use rows and space.
+- **Don't** put cards inside the sheet; use rows and space. The game tiles on the home page are the exception.
 - **Don't** use team logos, player photos or franchise colours. There are no licences for them.
 - **Don't** cover the headline with messages. What just happened is a line at the top of the sheet.
 - **Don't** add a second typeface, gradients or glass effects.

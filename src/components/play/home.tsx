@@ -4,16 +4,16 @@ import { ChevronRight, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { GameArt, gameSide } from "./game-art";
 import { PartySheet } from "./party-sheet";
 import { RoomsSheet } from "./rooms-sheet";
 import { useAccount } from "@/components/auth/auth-provider";
 import { AppScreen } from "@/components/layout/app-screen";
 import { Button } from "@/components/ui/button";
 import { CodeInput, FormError } from "@/components/ui/field";
-import { Chip, RowText, TAP_ROW } from "@/components/ui/row";
 import type { Format } from "@/domain/config/formats";
 import { PARTY } from "@/domain/config/game-config";
-import { GAME_IDS, GAMES, sideNames, type Match } from "@/domain/match/match";
+import { GAME_IDS, GAMES, playersLabel, sideNames, type GameId, type Match } from "@/domain/match/match";
 import { parseCode } from "@/domain/party/party";
 import { cn } from "@/lib/utils";
 import { useDeviceStore } from "@/persistence/device-store";
@@ -60,22 +60,37 @@ export function Home({ formats }: { formats: Format[] }) {
         </section>
       )}
       <section>
-        <h2 className="text-lg">New match</h2>
-        <ul>
-          {GAME_IDS.map((id, i) => {
-            const { name, pitch, minPlayers, maxPlayers } = GAMES[id];
-            return (
-              <li key={id}>
-                <Link href={`/play/${id}`} className={cn(TAP_ROW, "min-h-17 py-1.5 short:min-h-0 short:py-0.5")}>
-                  <RowText name={name} note={pitch} className="max-w-prose" />
-                  <Chip value={minPlayers === maxPlayers ? minPlayers : `${minPlayers} to ${maxPlayers}`} unit="players" side={i} />
-                </Link>
-              </li>
-            );
-          })}
+        <h2 className="mb-2 text-lg">New match</h2>
+        {/* One wide and four small on a phone, then two over three. */}
+        <ul className="grid grid-cols-2 gap-2 md:grid-cols-6 md:gap-3">
+          {GAME_IDS.map((id, i) => <GameTile key={id} game={id} size={i === 0 ? "wide" : i === 1 ? "wide on large screens" : "small"} />)}
         </ul>
       </section>
     </AppScreen>
+  );
+}
+
+function GameTile({ game, size }: { game: GameId; size: "wide" | "wide on large screens" | "small" }) {
+  const { name, short } = GAMES[game];
+  return (
+    <li data-side={gameSide(game)} className={cn("min-w-0 text-ink", size === "wide" && "col-span-2", size === "small" ? "md:col-span-2" : "md:col-span-3")}>
+      <Link
+        href={`/play/${game}`}
+        className={cn(
+          "relative flex h-full gap-2.5 rounded-3xl bg-tint p-4 transition duration-150 hover:bg-bright active:scale-[0.98] md:p-5",
+          size === "wide" ? "flex-row-reverse items-center" : "flex-col",
+          size === "wide on large screens" && "md:flex-row-reverse md:items-center",
+        )}
+      >
+        <GameArt game={game} className={cn(size === "wide" ? "size-22" : "size-14 md:size-16", size !== "small" && "md:size-28")} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-lg leading-tight font-semibold">{name}</span>
+          <span className="mt-1 text-sm leading-snug">{short}</span>
+          {/* Beside the picture on a small tile, where it saves a line. */}
+          <span className={cn("text-xs font-medium", size === "wide" ? "mt-2" : "absolute top-4 right-4 w-12 text-right md:top-5 md:right-5", size === "wide on large screens" && "md:static md:mt-2 md:w-auto md:text-left")}>{playersLabel(GAMES[game])}</span>
+        </span>
+      </Link>
+    </li>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import { useState } from "react";
+import { GameBadge } from "@/components/play/game-art";
 import { GameOptions } from "@/components/play/setup";
 import { Ball } from "@/components/ui/ball";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ export function SettingsSheet({
           return (
             <label key={id} className={cn(TAP_ROW, "group has-focus-visible:outline-2 has-focus-visible:outline-ink", full && "opacity-50")}>
               <input type="radio" name="game" className="sr-only" checked={v.game === id} disabled={full} onChange={() => set({ game: id, turnSeconds: GAMES[id].time.options.includes(v.turnSeconds) ? v.turnSeconds : GAMES[id].time.default })} />
+              <GameBadge game={id} />
               <RowText name={GAMES[id].name} note={full ? `For ${playersLabel(GAMES[id])}. There are ${players} of you.` : `For ${playersLabel(GAMES[id])}`} />
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-mist group-has-checked:bg-ink group-has-checked:text-white">
                 {v.game === id && <Check className="size-5" aria-hidden="true" />}
