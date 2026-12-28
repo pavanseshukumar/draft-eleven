@@ -1,0 +1,89 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useCardSet } from "@/components/play/use-card-set";
+import { needsCards, replay, settingsOf, type PartyEntry, type PartyRoom } from "@/domain/party/party";
+import { firebaseDatabase } from "@/lib/firebase";
+
+interface Feed {
+  /** Null until the first answer from the database. */
+  entries: PartyEntry[] | null;
+  /** How many entries there were when this page connected. Later ones happened live. */
+  seen: number;
+  online: boolean;
+  /** Add to this device's clock to get server time, in milliseconds. */
+  clockOffset: number;
+  failed: boolean;
+}
+
+const START: Feed = { entries: null, seen: 0, online: true, clockOffset: 0, failed: false };
+const OFFLINE_NOTICE_MS = 2_000;
+
+async function listen(code: string, update: (change: (feed: Feed) => Feed) => void): Promise<() => void> {
+  const { db, ref, onValue } = await firebaseDatabase();
+  let offlineTimer: ReturnType<typeof setTimeout> | undefined;
+  const stops = [
+    onValue(
+      ref(db, `rooms/${code}/log`),
+      (snapshot) => {
+        const log = (snapshot.val() ?? {}) as Record<string, string>;
+        const entries = Object.keys(log).sort().map((k) => JSON.parse(log[k]) as PartyEntry);
+        update((feed) => ({ ...feed, entries, seen: feed.entries === null ? entries.length : feed.seen }));
+      },
+      () => update((feed) => ({ ...feed, failed: true })),
+    ),
+    onValue(ref(db, ".info/connected"), (snapshot) => {
+      clearTimeout(offlineTimer);
+      if (snapshot.val() === true) update((feed) => ({ ...feed, online: true }));
+      // Connecting takes a moment, and short drops don't matter.
+      else offlineTimer = setTimeout(() => update((feed) => ({ ...feed, online: false })), OFFLINE_NOTICE_MS);
+    }),
+    onValue(ref(db, ".info/serverTimeOffset"), (snapshot) => update((feed) => ({ ...feed, clockOffset: Number(snapshot.val()) || 0 }))),
+  ];
+  return () => {
+    clearTimeout(offlineTimer);
+    for (const stop of stops) stop();
+  };
+}
+
+type RoomState =
+  | { status: "loading" }
+  | { status: "missing" }
+  | { status: "failed"; message: string }
+  | { status: "open"; room: PartyRoom; entries: PartyEntry[] };
+
+/** The live state of one room. Mount with `key={code}`. */
+export function usePartyRoom(code: string) {
+  const [feed, setFeed] = useState(START);
+
+  useEffect(() => {
+    let stopped = false;
+    let stop: (() => void) | null = null;
+    listen(code, (change) => !stopped && setFeed(change))
+      .then((s) => (stopped ? s() : (stop = s)))
+      .catch(() => !stopped && setFeed((feed) => ({ ...feed, failed: true })));
+    return () => {
+      stopped = true;
+      stop?.();
+    };
+  }, [code]);
+
+  const { entries, failed } = feed;
+  const settings = useMemo(() => entries && settingsOf(entries), [entries]);
+  const cards = useCardSet(settings && needsCards(settings) ? settings.format : null);
+
+  const state = useMemo((): RoomState => {
+    if (failed) return { status: "failed", message: "The room didn't open. Check your connection and reload the page." };
+    if (cards.failed) return { status: "failed", message: "The players didn't load. Check your connection and reload the page." };
+    if (!entries) return { status: "loading" };
+    if (entries.length === 0) return { status: "missing" };
+    if (settings && needsCards(settings) && !cards.set) return { status: "loading" };
+    try {
+      return { status: "open", room: replay(code, entries, cards.set), entries };
+    } catch {
+      return { status: "failed", message: "This room was opened with an older version of the game. Open a new one." };
+    }
+  }, [code, entries, failed, settings, cards.set, cards.failed]);
+
+  return { state, seen: feed.seen, online: feed.online, clockOffset: feed.clockOffset };
+}

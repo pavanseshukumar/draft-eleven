@@ -1,177 +1,93 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
-
-@custom-variant dark (&:is(.dark *));
 
 /*
- * Draft XI brand system — dark-first "Pitch & Lime".
- *   Pitch green #0B1712 · Lime #C4E46A · Chalk white #F1F5EE
- *   Outfield #1F3329 · Victory teal-green #45D6A4 · Error coral #FF6B5E · Sky #7CC6F0
+ * Draft XI. One soft colour fills the screen and belongs to whoever is playing.
+ * `data-side="0"` to `"5"` sets that player's colours for everything inside it.
+ *   tint    the screen
+ *   ink     text, primary buttons and the bottom bar
+ *   bright  the light accent on ink
+ *   mark    a small dot that has to stand out on white
  */
+@property --tint { syntax: "<color>"; inherits: true; initial-value: #dcebfa; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #12355b; }
+@property --bright { syntax: "<color>"; inherits: true; initial-value: #a9d3fb; }
+@property --mark { syntax: "<color>"; inherits: true; initial-value: #3b82c4; }
+
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
-  --font-heading: var(--font-manrope);
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--card);
-  --color-sidebar-foreground: var(--foreground);
-  --color-sidebar-border: var(--border);
-  --color-sidebar-ring: var(--ring);
-  --color-sidebar-primary: var(--primary);
-  --color-sidebar-primary-foreground: var(--primary-foreground);
-  --color-sidebar-accent: var(--accent);
-  --color-sidebar-accent-foreground: var(--accent-foreground);
+  --font-sans: var(--font-onest), ui-sans-serif, system-ui, sans-serif;
+  --color-tint: var(--tint);
+  --color-ink: var(--ink);
+  --color-bright: var(--bright);
+  --color-mark: var(--mark);
+  --color-mist: var(--mist);
+  --color-quiet: var(--quiet);
+  --color-line: var(--line);
+  --color-bad: #b3261e;
 
-  --color-navy: var(--navy);
-  --color-navy-raised: var(--navy-raised);
-  --color-gold: var(--gold);
-  --color-gold-soft: var(--gold-soft);
-  --color-ivory: var(--ivory);
-  --color-slate: var(--slate);
-  --color-victory: var(--victory);
-  --color-error: var(--error);
-  --color-cool: var(--cool);
-  --color-cool-soft: var(--cool-soft);
-  --color-pitch: var(--pitch);
-  --color-wicket: var(--wicket);
-  --color-team-3: var(--team-3);
-  --color-team-4: var(--team-4);
-  --color-team-5: var(--team-5);
-  --color-team-6: var(--team-6);
-
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.90625rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.09375rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.2;
+  --text-3xl: clamp(1.875rem, 10vw, 2.5rem);
+  --text-3xl--line-height: 1.08;
+  --text-4xl: 4.75rem;
+  --text-4xl--line-height: 1.05;
 }
 
 :root,
-.dark {
-  /* Brand palette. Names are roles: "gold" is the accent, "navy" the base, "ivory" the text. */
-  --navy: #0b1712;
-  --navy-raised: #112119;
-  --gold: #c4e46a;
-  --gold-soft: #dcf0a3;
-  --ivory: #f1f5ee;
-  --slate: #1f3329;
-  --victory: #45d6a4;
-  --error: #ff6b5e;
-  --cool: #7cc6f0;
-  --cool-soft: #b4def7;
-  --pitch: #0e2419;
-  --wicket: #b9c98e;
-  /* Versus accents for teams 3 to 6. Teams 1 and 2 use gold and cool. */
-  --team-3: #ffb454;
-  --team-4: #b79cff;
-  --team-5: #ff9ac6;
-  --team-6: #d9e2dc;
+[data-side="0"] { --tint: #dcebfa; --ink: #12355b; --bright: #a9d3fb; --mark: #3b82c4; }
+[data-side="1"] { --tint: #fbe3d6; --ink: #6b2b12; --bright: #f9c2a5; --mark: #d06a35; }
+[data-side="2"] { --tint: #ddf0e1; --ink: #17482b; --bright: #a4ddb4; --mark: #388e54; }
+[data-side="3"] { --tint: #e9e3fa; --ink: #3d2a78; --bright: #cabbf7; --mark: #7c63d1; }
+[data-side="4"] { --tint: #faefc4; --ink: #574300; --bright: #f0d468; --mark: #a98207; }
+[data-side="5"] { --tint: #fbdfea; --ink: #6e1840; --bright: #f6b3ce; --mark: #cc4a81; }
 
-  --surface-pop: #15281e;
-  --surface-muted: #172a20;
-  --surface-accent: #1b3026;
-  --text-muted: #a0b3a7;
-  --on-gold: #0b1712;
-
-  /* shadcn roles, derived from the palette above */
-  --background: var(--navy);
-  --foreground: var(--ivory);
-  --card: var(--navy-raised);
-  --card-foreground: var(--ivory);
-  --popover: var(--surface-pop);
-  --popover-foreground: var(--ivory);
-  --primary: var(--gold);
-  --primary-foreground: var(--on-gold);
-  --secondary: var(--slate);
-  --secondary-foreground: var(--ivory);
-  --muted: var(--surface-muted);
-  --muted-foreground: var(--text-muted);
-  --accent: var(--surface-accent);
-  --accent-foreground: var(--ivory);
-  --destructive: var(--error);
-  --border: color-mix(in oklab, var(--ivory) 9%, transparent);
-  --input: color-mix(in oklab, var(--ivory) 14%, transparent);
-  --ring: var(--gold);
-  --chart-1: var(--gold);
-  --chart-2: var(--cool);
-  --chart-3: var(--victory);
-  --chart-4: var(--error);
-  --chart-5: var(--text-muted);
-  --radius: 0.5rem;
-  --mobile-nav-h: 3.75rem;
-  color-scheme: dark;
+:root,
+[data-side] {
+  --mist: color-mix(in oklab, var(--tint) 52%, white);
+  --quiet: color-mix(in oklab, var(--ink) 76%, var(--tint));
+  --line: color-mix(in oklab, var(--ink) 13%, white);
 }
-
+/* The one piece of motion the app is built around: the whole screen changes hands. */
+[data-side] {
+  transition: --tint 0.25s ease-out, --ink 0.25s ease-out, --bright 0.25s ease-out, --mark 0.25s ease-out;
+}
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  html {
-    @apply font-sans;
-  }
-  body {
-    @apply bg-background text-foreground;
-    background-image:
-      radial-gradient(1200px 600px at 85% -10%, color-mix(in oklab, var(--gold) 7%, transparent), transparent 60%),
-      radial-gradient(900px 500px at -10% 110%, color-mix(in oklab, var(--slate) 55%, transparent), transparent 60%);
-    background-attachment: fixed;
-  }
-  h1,
-  h2,
-  h3,
-  h4 {
-    @apply font-heading tracking-tight;
-  }
-  :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
+  * { border-color: var(--line); }
+  html { font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+  body { background: white; color: var(--ink); overscroll-behavior-y: none; }
+  h1, h2, h3 { font-weight: 600; text-wrap: balance; overflow-wrap: anywhere; }
+  p { text-wrap: pretty; }
+  button, summary, label, [role="tab"] { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible { outline: 2.5px solid var(--ink); outline-offset: 2px; }
+  ::selection { background: var(--bright); color: var(--ink); }
+  input { caret-color: var(--ink); }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
 }
 
-@layer utilities {
-  .tnum {
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "tnum" 1;
-  }
-  .eyebrow {
-    @apply text-[0.7rem] font-semibold tracking-[0.18em] uppercase text-muted-foreground;
-  }
-  .surface {
-    @apply rounded-lg border border-border bg-card;
-  }
-  .gold-rule {
-    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--gold) 60%, transparent), transparent);
-  }
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
+@utility link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

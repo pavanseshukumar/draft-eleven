@@ -1,5 +1,5 @@
 /**
- * Versus snake draft. Two to six teams ("sides") share one device and take turns; each
+ * Versus snake draft. Two to six teams ("sides") take turns, on one device or in a party room; each
  * turn is one ROLL (franchise + season, or a country) resolved by the side on the clock. Turn order
  * snakes: A, B, C, C, B, A, A, … Each side fills its own eleven positions under the normal
  * draft rules, including its own rerolls, and a player drafted by any side (any season) is
@@ -13,12 +13,15 @@ import {
   createDraft,
   evaluatePool,
   pendingRoll,
+  recordReroll,
+  recordRoll,
   rerollRoll,
   selectPlayer,
   skipRoll,
   type BlockedPlayers,
   type DraftSession,
   type PoolEntry,
+  type RolledTeam,
 } from "../draft/draft";
 import { cleanNames } from "../names";
 import { rateSeasonPlayer, teamStrength, type TeamStrength } from "../rating/rating";
@@ -40,7 +43,7 @@ export interface DuelTurn {
   rollIndex: number;
 }
 
-export type DuelStatus = "in-progress" | "finished" | "abandoned";
+export type DuelStatus = "in-progress" | "finished";
 
 export interface DuelSession {
   id: string;
@@ -148,6 +151,13 @@ export function duelReroll(duel: DuelSession, franchises: Franchise[], teamSeaso
   return withSide(duel, side, rerollRoll(duel.sides[side].draft, franchises, teamSeasons, now), now);
 }
 
+/** Add a roll or reroll that has already been drawn to the side on the clock. */
+export function duelRecordRoll(duel: DuelSession, team: RolledTeam, now: string, reroll = false): DuelSession {
+  const side = requireActive(duel);
+  const record = reroll ? recordReroll : recordRoll;
+  return withSide(duel, side, record(duel.sides[side].draft, team, now), now);
+}
+
 /** Pool entries for the side on the clock, with players held by other sides marked as taken. */
 export function duelEvaluate(duel: DuelSession, pool: SeasonPlayer[]): PoolEntry[] {
   const side = requireActive(duel);
@@ -174,10 +184,6 @@ export function duelSkip(duel: DuelSession, entries: PoolEntry[], now: string): 
   const roll = pendingRoll(before);
   const draft = skipRoll(before, entries, now);
   return advance(withSide(duel, side, draft, now), { slot: duel.slot, side, rollIndex: roll!.index });
-}
-
-export function abandonDuel(duel: DuelSession, now: string): DuelSession {
-  return { ...duel, status: "abandoned", updatedAt: now };
 }
 
 /** The next `n` turns in snake order, skipping sides that have finished drafting. */
@@ -254,8 +260,6 @@ export function duelResult(duel: DuelSession): DuelResult {
   }
   return { scores, standings, outcome };
 }
-
-export const pickNumber = (duel: DuelSession) => duel.turns.length + 1;
 
 /** The unresolved roll of the side on the clock, if any. */
 export function pendingRollFor(duel: DuelSession) {

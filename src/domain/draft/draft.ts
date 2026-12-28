@@ -25,7 +25,7 @@ export interface DraftSelection {
   player: SeasonPlayer;
 }
 
-export type DraftStatus = "in-progress" | "complete" | "exhausted" | "abandoned";
+export type DraftStatus = "in-progress" | "complete" | "exhausted";
 
 export interface DraftSession {
   id: string;
@@ -116,13 +116,16 @@ export function canRoll(d: DraftSession): { ok: boolean; reason?: string } {
   return { ok: true };
 }
 
+/** What a roll lands on. */
+export type RolledTeam = Pick<DraftRoll, "franchiseId" | "season" | "teamName">;
+
 /** Pick a franchise and a season (a country has only one). Never picks a position. */
 export function generateRoll(
   rng: Rng,
   franchises: Franchise[],
   teamSeasons: TeamSeason[],
   strategy: typeof RULES.rollStrategy = RULES.rollStrategy,
-): { franchiseId: string; season: number; teamName: string } {
+): RolledTeam {
   let ts: TeamSeason;
   if (strategy === "franchise-then-season") {
     const withSeasons = franchises.filter((f) => teamSeasons.some((t) => t.franchiseId === f.id));
@@ -135,24 +138,33 @@ export function generateRoll(
   return { franchiseId: ts.franchiseId, season: ts.season, teamName: ts.name };
 }
 
+function requireCanRoll(d: DraftSession) {
+  const check = canRoll(d);
+  if (check.ok) return;
+  const code = pendingRoll(d) ? "roll-pending" : rollsRemaining(d) === 0 ? "rolls-exhausted" : "draft-closed";
+  throw new DraftRuleError(code, check.reason!);
+}
+
+/** Add a roll that has already been drawn, e.g. by the server in a party draft. */
+export function recordRoll(d: DraftSession, team: RolledTeam, now: string): DraftSession {
+  requireCanRoll(d);
+  const { franchiseId, season, teamName } = team;
+  const roll: DraftRoll = { index: d.rolls.length, franchiseId, season, teamName, rolledAt: now, resolution: null };
+  return { ...d, rolls: [...d.rolls, roll], updatedAt: now };
+}
+
 export function applyRoll(
   d: DraftSession,
   franchises: Franchise[],
   teamSeasons: TeamSeason[],
   now: string,
 ): DraftSession {
-  const check = canRoll(d);
-  if (!check.ok) {
-    const code = pendingRoll(d) ? "roll-pending" : rollsRemaining(d) === 0 ? "rolls-exhausted" : "draft-closed";
-    throw new DraftRuleError(code, check.reason!);
-  }
+  requireCanRoll(d);
   // Roll n of a draft is reproducible from the draft seed.
   const rng = createRng((d.seed + Math.imul(d.rolls.length + 1, 0x9e3779b1)) >>> 0);
   // A country that has given all the players it may is not rolled again.
   const open = teamSeasons.filter((t) => !teamFull(d, t.franchiseId));
-  const r = generateRoll(rng, franchises, open);
-  const roll: DraftRoll = { index: d.rolls.length, ...r, rolledAt: now, resolution: null };
-  return { ...d, rolls: [...d.rolls, roll], updatedAt: now };
+  return recordRoll(d, generateRoll(rng, franchises, open), now);
 }
 
 export function canReroll(d: DraftSession): { ok: boolean; reason?: string } {
@@ -161,6 +173,24 @@ export function canReroll(d: DraftSession): { ok: boolean; reason?: string } {
   if (rerollsRemaining(d) === 0) return { ok: false, reason: "No rerolls left." };
   return { ok: true };
 }
+
+/** Give up the pending roll, using one reroll. A new roll must follow. */
+function discardRoll(d: DraftSession, now: string): DraftSession {
+  const check = canReroll(d);
+  if (!check.ok) {
+    const code = d.status !== "in-progress" ? "draft-closed" : !pendingRoll(d) ? "no-pending-roll" : "no-rerolls-left";
+    throw new DraftRuleError(code, check.reason!);
+  }
+  const roll = pendingRoll(d)!;
+  const rolls = d.rolls.map((r) =>
+    r.index === roll.index ? { ...r, resolution: { type: "rerolled" as const, at: now } } : r,
+  );
+  return { ...d, rolls };
+}
+
+/** Swap the pending roll for one that has already been drawn. */
+export const recordReroll = (d: DraftSession, team: RolledTeam, now: string): DraftSession =>
+  recordRoll(discardRoll(d, now), team, now);
 
 /**
  * Swap the pending roll for a new one. The old roll stays in the history, and the
@@ -172,20 +202,12 @@ export function rerollRoll(
   teamSeasons: TeamSeason[],
   now: string,
 ): DraftSession {
-  const check = canReroll(d);
-  if (!check.ok) {
-    const code = d.status !== "in-progress" ? "draft-closed" : !pendingRoll(d) ? "no-pending-roll" : "no-rerolls-left";
-    throw new DraftRuleError(code, check.reason!);
-  }
-  const roll = pendingRoll(d)!;
-  const rolls = d.rolls.map((r) =>
-    r.index === roll.index ? { ...r, resolution: { type: "rerolled" as const, at: now } } : r,
-  );
-  const discarded = rolls.filter((r) => r.resolution?.type === "rerolled");
+  const next = discardRoll(d, now);
+  const discarded = next.rolls.filter((r) => r.resolution?.type === "rerolled");
   const options = teamSeasons.filter(
     (t) => !discarded.some((r) => r.franchiseId === t.franchiseId && r.season === t.season),
   );
-  return applyRoll({ ...d, rolls }, franchises, options, now);
+  return applyRoll(next, franchises, options, now);
 }
 
 /**
@@ -312,6 +334,3 @@ export function skipRoll(d: DraftSession, entries: PoolEntry[], now: string, pos
   return { ...d, rolls, updatedAt: now, status: exhaustedOr(d, rolls, d.selections, positions) };
 }
 
-export function abandonDraft(d: DraftSession, now: string): DraftSession {
-  return { ...d, status: "abandoned", updatedAt: now };
-}

@@ -38,7 +38,7 @@ export interface NoughtsSession {
   seed: number;
   createdAt: string;
   updatedAt: string;
-  status: "in-progress" | "finished" | "abandoned";
+  status: "in-progress" | "finished";
   names: string[];
   rows: Criterion[];
   cols: Criterion[];
@@ -183,8 +183,6 @@ export function pass(s: NoughtsSession, now: string): NoughtsSession {
   if (s.status !== "in-progress") throw new NoughtsRuleError("This match is over.");
   return endTurn(s, { side: sideToPlay(s), result: "passed", cell: null, playerId: null, name: null, failed: [], steal: false }, now);
 }
-
-export const abandonNoughts = (s: NoughtsSession, now: string): NoughtsSession => ({ ...s, status: "abandoned", updatedAt: now });
 
 export type NoughtsOutcome = { kind: "win"; winner: NoughtsSide; by: "line" | "squares" } | { kind: "draw" };
 

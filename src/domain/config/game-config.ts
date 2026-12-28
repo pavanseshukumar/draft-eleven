@@ -20,25 +20,26 @@ export interface PositionDef {
   label: string;
   short: string;
   requirement: PositionRequirement;
-  /** Ground zone used by the My XI layout. */
-  zone: "top" | "middle" | "lower" | "keeper" | "attack";
   /** Default batting order slot (1-based), used to list an XI in batting order. */
   battingOrder: number;
 }
 
 export const POSITIONS: PositionDef[] = [
-  { id: "opener-1", label: "Opening Batter 1", short: "OPN", requirement: "opener", zone: "top", battingOrder: 1 },
-  { id: "opener-2", label: "Opening Batter 2", short: "OPN", requirement: "opener", zone: "top", battingOrder: 2 },
-  { id: "top-order", label: "Top-order Batter", short: "TOP", requirement: "topOrder", zone: "top", battingOrder: 3 },
-  { id: "middle-order", label: "Middle-order Batter", short: "MID", requirement: "middleOrder", zone: "middle", battingOrder: 4 },
-  { id: "finisher", label: "Finisher", short: "FIN", requirement: "finisher", zone: "middle", battingOrder: 6 },
-  { id: "all-rounder", label: "All-rounder", short: "AR", requirement: "allRounder", zone: "middle", battingOrder: 7 },
-  { id: "wicketkeeper", label: "Wicketkeeper", short: "WK", requirement: "wicketkeeper", zone: "keeper", battingOrder: 5 },
-  { id: "fast-1", label: "Fast Bowler 1", short: "PACE", requirement: "paceBowler", zone: "attack", battingOrder: 8 },
-  { id: "fast-2", label: "Fast Bowler 2", short: "PACE", requirement: "paceBowler", zone: "attack", battingOrder: 10 },
-  { id: "spinner", label: "Spinner", short: "SPIN", requirement: "spinBowler", zone: "attack", battingOrder: 9 },
-  { id: "bowler", label: "Bowler", short: "BOWL", requirement: "bowler", zone: "attack", battingOrder: 11 },
+  { id: "opener-1", label: "Opening Batter 1", short: "OPN", requirement: "opener", battingOrder: 1 },
+  { id: "opener-2", label: "Opening Batter 2", short: "OPN", requirement: "opener", battingOrder: 2 },
+  { id: "top-order", label: "Top-order Batter", short: "TOP", requirement: "topOrder", battingOrder: 3 },
+  { id: "middle-order", label: "Middle-order Batter", short: "MID", requirement: "middleOrder", battingOrder: 4 },
+  { id: "finisher", label: "Finisher", short: "FIN", requirement: "finisher", battingOrder: 6 },
+  { id: "all-rounder", label: "All-rounder", short: "AR", requirement: "allRounder", battingOrder: 7 },
+  { id: "wicketkeeper", label: "Wicketkeeper", short: "WK", requirement: "wicketkeeper", battingOrder: 5 },
+  { id: "fast-1", label: "Fast Bowler 1", short: "PACE", requirement: "paceBowler", battingOrder: 8 },
+  { id: "fast-2", label: "Fast Bowler 2", short: "PACE", requirement: "paceBowler", battingOrder: 10 },
+  { id: "spinner", label: "Spinner", short: "SPIN", requirement: "spinBowler", battingOrder: 9 },
+  { id: "bowler", label: "Bowler", short: "BOWL", requirement: "bowler", battingOrder: 11 },
 ];
+
+/** Without the number that tells two places for the same job apart. */
+export const positionName = (p: PositionDef) => p.label.replace(/ \d$/, "");
 
 export const REQUIREMENT_LABELS: Record<PositionRequirement, string> = {
   opener: "Opened the batting regularly",
@@ -71,8 +72,22 @@ export const RULES = {
   rollStrategy: "franchise-then-season" as "franchise-then-season" | "team-season-uniform",
 } as const;
 
-/** How many teams can share one device in a versus draft. */
+/** How many teams can play in one versus or party draft. */
 export const VERSUS = { minTeams: 2, maxTeams: 6 } as const;
+
+/** Party mode: everyone on their own phone. See `src/domain/party/`. */
+export const PARTY = {
+  /** Time for a whole turn. In a draft that is rolling and choosing. */
+  turnSeconds: [30, 60, 120, 300],
+  defaultTurnSeconds: 60,
+  /** A player who has stopped responding only holds the others up this long. */
+  awaySeconds: 5,
+  /** How long the turned-over cards stay up in Trump Cards before the next round is dealt. */
+  revealSeconds: 20,
+  codeLength: 5,
+  /** Rooms are deleted this many calendar days after they were opened. */
+  keepDays: 2,
+} as const;
 
 /** Trump Cards: see `src/domain/trumps/`. */
 export const TRUMPS = {

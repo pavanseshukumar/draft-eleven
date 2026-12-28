@@ -43,8 +43,12 @@ next-env.d.ts
 # allow the documented env template
 !.env.example
 
-# data pipeline: raw downloads and Supabase seed CSVs are reproducible
+# data pipeline: raw downloads are reproducible
 /data/raw/
-/data/processed/seed/
 __pycache__/
 *.pyc
+
+# Firebase private keys must never be committed
+*firebase-adminsdk*.json
+firebase-key*.json
+serviceAccount*.json

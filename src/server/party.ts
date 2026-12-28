@@ -1,0 +1,244 @@
+import "server-only";
+
+import { randomInt } from "node:crypto";
+import { PARTY } from "@/domain/config/game-config";
+import { DraftRuleError } from "@/domain/draft/draft";
+import { activeSide, DuelRuleError, duelCanSkip, duelEvaluate, duelReroll, duelRoll, pendingRollFor, type DuelSession } from "@/domain/duel/duel";
+import { cardsShown, historyEntry, type HistoryEntry } from "@/domain/match/match";
+import { NoughtsRuleError } from "@/domain/noughts/noughts";
+import {
+  applyMove,
+  hostOf,
+  isPlaying,
+  needsCards,
+  partyCode,
+  partyRoll,
+  PartyRuleError,
+  replay,
+  seatOf,
+  seatOnClock,
+  settingsOf,
+  turnDeadline,
+  turnKey,
+  type PartyAction,
+  type PartyEntry,
+  type PartyMove,
+  type PartyRoom,
+  type PartySettings,
+} from "@/domain/party/party";
+import { rateSeasonPlayer } from "@/domain/rating/rating";
+import { callBlocked, currentRound, TRUMP_STATS, TrumpRuleError, type TrumpSession, type TrumpStatId } from "@/domain/trumps/trumps";
+import type { SeasonPlayer } from "@/domain/types";
+import { getCardSet, getDataset } from "./dataset";
+import { dbCreate, dbGet, dbUpdate, firebaseConfigured } from "./firebase";
+
+/** Where rooms are kept: a numbered list of entries per room. */
+export interface PartyLog {
+  /** Null when there is no such room. */
+  read(code: string): Promise<PartyEntry[] | null>;
+  /** Writes entry number `index`. False when it has already been written. */
+  append(code: string, index: number, entry: PartyEntry): Promise<boolean>;
+  /** Adds a finished match to each player's history. Keys are user ids. */
+  record(results: Record<string, HistoryEntry>): Promise<void>;
+}
+
+export class RoomNotFoundError extends Error {}
+
+export const isRuleError = (e: unknown): e is Error =>
+  [PartyRuleError, DuelRuleError, DraftRuleError, TrumpRuleError, NoughtsRuleError].some((type) => e instanceof type);
+
+const MAX_ATTEMPTS = 6;
+
+const cardsFor = (settings: PartySettings) => (needsCards(settings) ? getCardSet(settings.format) : null);
+
+export function createPartyServer(log: PartyLog, clock: () => number = Date.now) {
+  /** Check, then write the next entry. If someone else wrote it first, look again and decide afresh. */
+  async function commit(code: string, decide: (room: PartyRoom, now: number) => PartyMove[]): Promise<number> {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const entries = await log.read(code);
+      const settings = entries && settingsOf(entries);
+      if (!settings) throw new RoomNotFoundError("There is no room with that code. It may have closed.");
+      const cards = cardsFor(settings);
+      const room = replay(code, entries, cards);
+      const now = clock();
+      const at = new Date(now).toISOString();
+      const moves = decide(room, now);
+      if (moves.length === 0) return entries.length;
+      const next = moves.reduce((r, move) => applyMove(r, move, at, cards), room);
+      if (await log.append(code, entries.length, { at, moves })) {
+        if (isPlaying(room) && !isPlaying(next)) {
+          const { match, order } = next;
+          // The match is over either way, so a failure here must not look like a failed move.
+          await log
+            .record(Object.fromEntries(order.map((id, side) => [id, historyEntry(match!, "party", side)])))
+            .catch((e: Error) => console.error("Could not save a party result:", e.message));
+        }
+        return entries.length + 1;
+      }
+    }
+    throw new PartyRuleError("The room is busy. Try again.");
+  }
+
+  return {
+    /** Returns the new room's code. */
+    async open(settings: PartySettings, seat: string, name: string): Promise<string> {
+      const entry: PartyEntry = { at: new Date(clock()).toISOString(), moves: [{ type: "open", settings }, { type: "join", seat, name }] };
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        const code = partyCode(randomInt);
+        if (await log.append(code, 0, entry)) return code;
+      }
+      throw new PartyRuleError("Could not open a room. Try again.");
+    },
+
+    /** Returns how many entries the room has afterwards. */
+    act: (code: string, seat: string, action: PartyAction) => commit(code, (room, now) => movesFor(room, seat, action, now)),
+  };
+}
+
+const poolFor = (room: PartyRoom, { franchiseId, season }: { franchiseId: string; season: number }): SeasonPlayer[] =>
+  getDataset(room.settings.format).playerPool(franchiseId, season) ?? [];
+
+/** Draw a roll under the normal draft rules, with fresh randomness each time. */
+function draw(room: PartyRoom, duel: DuelSession, type: "roll" | "reroll", at: string): PartyMove {
+  const { franchises, teamSeasons } = getDataset(room.settings.format).dataset;
+  const side = activeSide(duel);
+  const seeded = { ...duel, sides: duel.sides.map((s, i) => (i === side ? { ...s, draft: { ...s.draft, seed: randomInt(2 ** 32) } } : s)) };
+  const next = (type === "roll" ? duelRoll : duelReroll)(seeded, franchises, teamSeasons, at);
+  const { franchiseId, season, teamName } = pendingRollFor(next)!;
+  return { type, franchiseId, season, teamName };
+}
+
+/** The stat on the caller's card that beats the most cards still in the deck. */
+function bestCall(s: TrumpSession): TrumpStatId {
+  const round = currentRound(s);
+  const own = round.cards[round.players.indexOf(round.caller)];
+  const beaten = ({ value, better }: (typeof TRUMP_STATS)[number]) =>
+    s.deck.filter((c) => {
+      const [a, b] = [value(own)!, value(c)];
+      return b === null || (better === "high" ? a > b : a < b);
+    }).length;
+  return TRUMP_STATS.filter((stat) => callBlocked(s, stat.id) === null)
+    .map((stat) => ({ id: stat.id, beaten: beaten(stat) }))
+    .sort((a, b) => b.beaten - a.beaten)[0].id;
+}
+
+/** Rolls if they hadn't, then takes the best player who fits. */
+function draftFor(room: PartyRoom, duel: DuelSession, at: string): PartyMove[] {
+  const rolls: PartyMove[] = partyRoll(room) ? [] : [draw(room, duel, "roll", at)];
+  const { match } = rolls.reduce((r, move) => applyMove(r, move, at), room);
+  const rolled = match!.session as DuelSession;
+  const best = duelEvaluate(rolled, poolFor(room, pendingRollFor(rolled)!))
+    .filter((e) => e.available)
+    .sort((a, b) => rateSeasonPlayer(b.sp).overall - rateSeasonPlayer(a.sp).overall)[0];
+  return [...rolls, best ? { type: "pick", player: best.sp, positionId: best.openEligible[0].id, auto: true } : { type: "skip", auto: true }];
+}
+
+/** Finish the turn of someone who ran out of time. */
+function playFor(room: PartyRoom, at: string): PartyMove[] {
+  const match = room.match!;
+  // Turning to the next round is not a decision, so nobody is marked away for leaving it.
+  if (cardsShown(match)) return [{ type: "next" }];
+  const seat = seatOnClock(room)!;
+  const moves: PartyMove[] =
+    match.game === "draft"
+      ? draftFor(room, match.session, at)
+      : match.game === "trumps"
+        ? [{ type: "call", stat: bestCall(match.session), auto: true }]
+        : [{ type: "pass", auto: true }];
+  return seat.away ? moves : [...moves, { type: "away", seat: seat.id }];
+}
+
+/** The order of play, or the deal, must not be guessable. */
+function shuffled<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** What an action does to the room, or a rule error. An empty list means there is nothing to do. */
+function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: number): PartyMove[] {
+  const at = new Date(now).toISOString();
+  const me = seatOf(room, seat);
+  // Tapping a link twice, or joining from a second device, is not a mistake.
+  if (action.type === "join") return me && !me.left ? [] : me ? [{ type: "back", seat }] : [{ type: "join", seat, name: action.name }];
+  if (!me) throw new PartyRuleError("You're not in this room.");
+
+  switch (action.type) {
+    case "leave":
+    case "back":
+      return [{ type: action.type, seat }];
+    case "start":
+      if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can start the match.");
+      return [{ type: "start", order: shuffled(room.seats.map((s) => s.id)), seed: randomInt(2 ** 32) }];
+    case "lobby":
+      if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can start another match.");
+      return [{ type: "lobby" }];
+    case "timeout": {
+      const deadline = turnDeadline(room);
+      return action.turn === turnKey(room) && deadline !== null && now >= deadline ? playFor(room, at) : [];
+    }
+  }
+
+  if (seatOnClock(room)?.id !== seat) throw new PartyRuleError("It's not your turn.");
+  if (action.turn !== turnKey(room)) throw new PartyRuleError("That turn has moved on.");
+  // Someone who acts is clearly back, even if they never tapped the button.
+  const back: PartyMove[] = me.away ? [{ type: "back", seat }] : [];
+
+  switch (action.type) {
+    case "call":
+      return [...back, { type: "call", stat: action.stat }];
+    case "answer":
+      return [...back, { type: "answer", cell: action.cell, playerId: action.playerId }];
+    case "next":
+    case "pass":
+      return [...back, { type: action.type }];
+  }
+
+  if (room.match?.game !== "draft") throw new PartyRuleError("That move belongs to another game.");
+  const duel = room.match.session;
+  if (action.type === "roll" || action.type === "reroll") return [...back, draw(room, duel, action.type, at)];
+  const roll = partyRoll(room);
+  if (!roll) throw new PartyRuleError("Roll first.");
+  if (action.type === "pick") {
+    const player = poolFor(room, roll).find((p) => p.key === action.playerKey);
+    if (!player) throw new PartyRuleError("That player isn't in this roll.");
+    return [...back, { type: "pick", player, positionId: action.positionId }];
+  }
+  const check = duelCanSkip(duel, duelEvaluate(duel, poolFor(room, roll)));
+  if (!check.ok) throw new PartyRuleError(check.reason);
+  return [...back, { type: "skip" }];
+}
+
+/** Entries are stored as JSON text, because the database drops nulls and empty lists. */
+const entryKey = (index: number) => `e${String(index).padStart(5, "0")}`;
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+const firebaseLog: PartyLog = {
+  async read(code) {
+    const log = await dbGet<Record<string, string>>(`rooms/${code}/log`);
+    return log && Object.keys(log).sort().map((k) => JSON.parse(log[k]) as PartyEntry);
+  },
+  async append(code, index, entry) {
+    // Noted first, so that a room can never exist without a date to delete it by.
+    if (index === 0) await dbUpdate({ [`expiry/${day(Date.now())}/${code}`]: true });
+    return dbCreate(`rooms/${code}/log/${entryKey(index)}`, JSON.stringify(entry));
+  },
+  record: (results) =>
+    dbUpdate(Object.fromEntries(Object.entries(results).map(([uid, entry]) => [`users/${uid}/history/${entry.id}`, JSON.stringify(entry)]))),
+};
+
+/** Deletes rooms opened `PARTY.keepDays` or more calendar days ago. */
+export async function deleteOldRooms(): Promise<void> {
+  const last = day(Date.now() - PARTY.keepDays * 86_400_000);
+  const days = await dbGet<Record<string, Record<string, true>>>("expiry", { orderBy: '"$key"', endAt: `"${last}"` });
+  const old = Object.entries(days ?? {}).flatMap(([d, codes]) => [`expiry/${d}`, ...Object.keys(codes).map((c) => `rooms/${c}`)]);
+  if (old.length > 0) await dbUpdate(Object.fromEntries(old.map((path) => [path, null])));
+}
+
+const server = createPartyServer(firebaseLog);
+
+/** Null when Firebase is not set up. */
+export const partyServer = () => (firebaseConfigured() ? server : null);
