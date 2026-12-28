@@ -159,6 +159,9 @@ export function DraftTable({
       )}
       </div>
 
+      {/* So the last player can be scrolled clear of the reactions button. */}
+      {seat.viewer !== undefined && <div className="h-14" />}
+
       <PlayerSheet
         // The turn can pass while this is open, when the clock runs out.
         entry={choosing && opened?.key === key ? opened.entry : null}

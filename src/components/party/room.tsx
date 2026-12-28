@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { SideColors } from "@/components/ui/side-colors";
 import type { Format } from "@/domain/config/formats";
 import { PARTY } from "@/domain/config/game-config";
-import { GAMES } from "@/domain/match/match";
+import { cardsShown, GAMES } from "@/domain/match/match";
 import {
   actionKey,
   applyMove,
@@ -40,10 +40,13 @@ import {
   type PartyRoom,
 } from "@/domain/party/party";
 import type { RollOptions } from "@/domain/types";
+import { whoRound } from "@/domain/whoami/whoami";
+import { play, useMatchSounds, useSoundUnlock, useTicks } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import { actInRoom, MoveRefusedError } from "@/persistence/party-api";
 import { forgetRoom, rememberRoom, savesFor } from "@/persistence/saves";
 import { Lobby } from "./lobby";
+import { Reactions } from "./reactions";
 import { SettingsSheet } from "./settings-sheet";
 import { usePartyRoom } from "./use-party-room";
 
@@ -83,10 +86,23 @@ interface Sent {
 type Act = (action: PartyAction, moves?: PartyMove[]) => Promise<boolean>;
 
 function Room({ code, options }: { code: string; options: Options }) {
+  const { account } = useAccount();
+  const feed = usePartyRoom(code);
+  const room = feed.state.status === "open" ? feed.state.room : null;
+  return (
+    <>
+      <RoomScreens code={code} options={options} feed={feed} />
+      {/* Beside the screens, so that one sent as a match ends is still there on the result. */}
+      {room && <Reactions room={room} uid={account.uid} low={room.match !== null && !isPlaying(room)} />}
+    </>
+  );
+}
+
+function RoomScreens({ code, options, feed }: { code: string; options: Options; feed: ReturnType<typeof usePartyRoom> }) {
   const router = useRouter();
   const { account } = useAccount();
   const lastRoom = savesFor(account.uid).room;
-  const { state, cards, seen, online, clockOffset } = usePartyRoom(code);
+  const { state, cards, seen, online, clockOffset } = feed;
   const [sent, setSent] = useState<Sent[]>([]);
   const [changing, setChanging] = useState(false);
   const ids = useRef(0);
@@ -133,6 +149,9 @@ function Room({ code, options }: { code: string; options: Options }) {
       rolling: waiting.some((s) => (s.type === "roll" || s.type === "reroll") && s.turn === turnKey(room)),
     };
   }, [state, sent, cards]);
+
+  useSoundUnlock();
+  useMatchSounds(shown ? shown.room.match : undefined);
 
   if (state.status === "failed") return <NoRoom>{state.message}</NoRoom>;
   if (state.status === "missing") return <NoRoom />;
@@ -304,11 +323,17 @@ function LiveMatch({
   useEffect(() => {
     if (myTurn && !wasMyTurn.current) {
       window.scrollTo({ top: 0, behavior: "smooth" });
+      play("turn");
       // Browsers refuse, and log an error, before the first tap.
       if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(150);
     }
     wasMyTurn.current = myTurn;
   }, [myTurn]);
+
+  // The last seconds can be heard by whoever has to act, and by everyone when bidding.
+  const answering = match.game === "whoami" && me !== null && whoRound(match.session)?.buzz === room.order.indexOf(me.id);
+  const acting = (myTurn && !me.away && !cardsShown(match)) || answering;
+  useTicks(!paused && !rolling && (acting || match.game === "auction") ? deadline : null, acting ? 5 : 3, clockOffset);
 
   // Any phone in the room may report that time is up. The server checks, and plays the turn once.
   useEffect(() => {

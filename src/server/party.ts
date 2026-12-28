@@ -31,6 +31,7 @@ import {
 } from "@/domain/party/party";
 import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { callBlocked, currentRound, TRUMP_STATS, TrumpRuleError, type TrumpSession, type TrumpStatId } from "@/domain/trumps/trumps";
+import type { Emoji, Reaction } from "@/domain/party/reactions";
 import type { SeasonPlayer } from "@/domain/types";
 import { lockedOut, whoPhase, whoRound, WhoRuleError, type Mystery } from "@/domain/whoami/whoami";
 import { availableFormats, getCardSet, getDataset, getMysteries } from "./dataset";
@@ -44,6 +45,8 @@ export interface PartyLog {
   read(code: string): Promise<PartyEntry[] | null>;
   /** Writes entry number `index`. False when it has already been written. */
   append(code: string, index: number, entry: PartyEntry): Promise<boolean>;
+  /** Replaces someone's last reaction. It is not part of the log, so it never holds up a move. */
+  react(code: string, seat: string, reaction: Reaction): Promise<void>;
   /** Deletes a room. */
   remove(code: string): Promise<void>;
   /** Adds a finished match to each player's history. Keys are user ids. */
@@ -145,6 +148,19 @@ export function createPartyServer(log: PartyLog, clock: () => number = Date.now)
       await log.remove(code);
       remembered.delete(code);
       return true;
+    },
+
+    /** Only for people in the room. */
+    async react(code: string, seat: string, emoji: Emoji): Promise<void> {
+      const seated = (entries: PartyEntry[] | null) => {
+        const me = entries && settingsOf(entries) && seatOf(replay(code, entries, getCardSet), seat);
+        return !!me && !me.left;
+      };
+      const last = recall(code);
+      if (last) remember(code, last);
+      // What we remember may be from before they joined.
+      if (!seated(last) && !seated(await log.read(code))) throw new PartyRuleError("You're not in this room.");
+      await log.react(code, seat, { emoji, at: clock() });
     },
 
     /** Returns how many entries the room has afterwards. `seen` is how many the phone knew of. */
@@ -392,6 +408,7 @@ const firebaseLog: PartyLog = {
     if (index === 0) await dbUpdate({ [`expiry/${day(Date.now())}/${code}`]: true });
     return dbCreate(`rooms/${code}/log/${entryKey(index)}`, JSON.stringify(entry));
   },
+  react: (code, seat, reaction) => dbUpdate({ [`rooms/${code}/reactions/${seat}`]: reaction }),
   // Its date stays in the list, so the daily clean-up catches anything written at the same moment.
   remove: (code) => dbUpdate({ [`rooms/${code}`]: null }),
   record: (results) =>

@@ -20,6 +20,7 @@ import { answer, createNoughts, pass, type NoughtsSession } from "@/domain/nough
 import { randomSeed } from "@/domain/rng";
 import { advance, callStat, createTrumps, type TrumpSession } from "@/domain/trumps/trumps";
 import type { RollOptions } from "@/domain/types";
+import { useMatchSounds, useSoundUnlock } from "@/lib/sound";
 import { useDeviceStore } from "@/persistence/device-store";
 import { saveToHistory } from "@/persistence/history";
 import { openRoom } from "@/persistence/party-api";
@@ -70,6 +71,8 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
   const saves = savesFor(account.uid);
   const store = saves.match[game];
   const match = useDeviceStore(store);
+  useSoundUnlock();
+  useMatchSounds(match);
   const [setup, setSetup] = useState<SetupValues | null>(null);
   const [animateKey, setAnimateKey] = useState<string | null>(null);
   /** The side about to take the phone, until they say they have it. */

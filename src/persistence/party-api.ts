@@ -1,6 +1,7 @@
 "use client";
 
 import type { PartyAction, PartySettings } from "@/domain/party/party";
+import type { Emoji } from "@/domain/party/reactions";
 import { firebaseAuth } from "@/lib/firebase";
 
 /** The rules said no, or somebody else was quicker. */
@@ -31,6 +32,9 @@ export const openRoom = async (settings: PartySettings, name: string) =>
 /** Returns how many entries the room has once the action is in. `seen` is how many this phone knows of. */
 export const actInRoom = async (code: string, action: PartyAction, seen: number) =>
   (await send<{ entries: number }>("POST", `/api/party/${code}`, { action, seen })).entries;
+
+/** Shows an emoji to everyone in the room. */
+export const reactInRoom = (code: string, reaction: Emoji) => send<object>("POST", `/api/party/${code}`, { reaction });
 
 /** Closes the room for everyone if this account hosts it. Otherwise it changes nothing. */
 export const deleteRoom = (code: string) => send<{ deleted: boolean }>("DELETE", `/api/party/${code}`);

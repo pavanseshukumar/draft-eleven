@@ -23,6 +23,7 @@ import {
   type PartyRoom,
   type PartySettings,
 } from "@/domain/party/party";
+import { isEmoji, type Reaction } from "@/domain/party/reactions";
 import { validateTeam } from "@/domain/team/validation";
 import { groupPlayers } from "@/domain/cards/cards";
 import type { DuelSession } from "@/domain/duel/duel";
@@ -40,6 +41,7 @@ const SETTINGS: PartySettings = { game: "draft", format: "ipl", hideRatings: fal
 function memoryLog() {
   const rooms = new Map<string, string[]>();
   const history: Record<string, HistoryEntry[]> = {};
+  const reactions: ({ code: string; seat: string } & Reaction)[] = [];
   let clashes = 0;
   const log: PartyLog = {
     async read(code) {
@@ -54,6 +56,9 @@ function memoryLog() {
       rooms.set(code, [...entries, JSON.stringify(entry)]);
       return true;
     },
+    async react(code, seat, reaction) {
+      reactions.push({ code, seat, ...reaction });
+    },
     async remove(code) {
       rooms.delete(code);
     },
@@ -61,12 +66,12 @@ function memoryLog() {
       for (const [id, entry] of Object.entries(results)) (history[id] ??= []).push(entry);
     },
   };
-  return { log, history, clashes: () => clashes };
+  return { log, history, reactions, clashes: () => clashes };
 }
 
 async function setup(names: string[], settings = SETTINGS) {
   let now = Date.parse("2026-01-01T00:00:00Z");
-  const { log, history, clashes } = memoryLog();
+  const { log, history, reactions, clashes } = memoryLog();
   const server = createPartyServer(log, () => now);
   const code = await server.open(settings, "u0", names[0]);
   const join = (id: string, name: string) => server.act(code, id, { type: "join", name });
@@ -76,6 +81,7 @@ async function setup(names: string[], settings = SETTINGS) {
   return {
     server,
     history,
+    reactions,
     code,
     ids,
     join,
@@ -765,5 +771,21 @@ describe("ending a party match early", () => {
     await p.act("u0", { type: "leave" });
     await p.act("u1", { type: "stop" });
     expect((await p.room()).seats.map((s) => s.name)).toEqual(["B", "C"]);
+  });
+});
+
+describe("reactions", () => {
+  it("are sent by people in the room, and never touch the match", async () => {
+    const p = await setup(["A", "B"]);
+    await p.act("u0", { type: "start" });
+    const before = turnKey(await p.room());
+    await p.server.react(p.code, "u1", "🔥");
+    await p.server.react(p.code, "u1", "😂");
+    expect(p.reactions).toMatchObject([{ seat: "u1", emoji: "🔥" }, { seat: "u1", emoji: "😂" }]);
+    expect(turnKey(await p.room())).toBe(before);
+    await expect(p.server.react(p.code, "stranger", "🔥")).rejects.toThrow(/not in this room/);
+    await p.act("u1", { type: "leave" });
+    await expect(p.server.react(p.code, "u1", "🔥")).rejects.toThrow(/not in this room/);
+    expect(["🔥", "🍕", "", null, "constructor"].map(isEmoji)).toEqual([true, false, false, false, false]);
   });
 });

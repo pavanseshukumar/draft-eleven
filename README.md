@@ -118,6 +118,8 @@ On a host such as Netlify, set the four public variables plus `FIREBASE_CLIENT_E
 - The clock waits 3 seconds at each handover, so the next player doesn't pay for the time their turn takes to reach them. It also stops for 3 seconds per roll. Both are in `PARTY` in `src/domain/config/game-config.ts`.
 - Anyone playing a Snake Draft can pause it, and anyone can resume it. The turn keeps the time it had left, nothing is played for anybody, and the players on offer are hidden until it resumes.
 - The host can end any party match early, from the menu. Everyone goes back to the lobby, and nothing is added to anybody's history. On a shared phone, anyone holding it can.
+- **Reactions:** anyone in a room can send one of six emoji (`src/domain/party/reactions.ts`). They go through the server to `rooms/<code>/reactions/<uid>`, where each replaces the person's last one. They are not in the room's log, so they never hold up a move.
+- **Sounds** are made with Web Audio in `src/lib/sound.ts`, from what changed in the match (`src/domain/match/sounds.ts`), in parties and on a shared phone. There are no audio files. The switch is in the match menu and is kept per device. Browsers allow sound only after the first tap.
 - Every move goes from the phone to the server, on to the database, and from there to the other phones. Handovers are quickest when the server's functions and the database are in the same region, close to the players. A database's location can't be changed after it is created.
 - When a turn's time runs out, the server plays the turn and marks that player as away. Away players get 5 seconds per turn until they come back.
 - Rooms are deleted two calendar days after they were opened, when someone next opens a room.

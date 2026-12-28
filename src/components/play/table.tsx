@@ -5,10 +5,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { Screen } from "@/components/layout/screen";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/field";
 import { Confirm, Sheet } from "@/components/ui/sheet";
 import { useSideColor } from "@/components/ui/side-colors";
 import type { GameId } from "@/domain/match/match";
+import { mutedStore } from "@/lib/sound";
 import { cn } from "@/lib/utils";
+import { useDeviceStore } from "@/persistence/device-store";
 import { Rules } from "./rules";
 
 /** What every game table is told about the device it is shown on. */
@@ -65,6 +68,7 @@ export function Table({
   bar?: React.ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
+  const muted = useDeviceStore(mutedStore) ?? false;
   const { exit } = seat;
   return (
     <Screen
@@ -104,6 +108,7 @@ export function Table({
             />
           ))}
         </div>
+        <div className="mt-5"><Switch label="Sounds" hint="On this device only." checked={!muted} onChange={(on) => mutedStore.set(on ? null : true)} /></div>
         <h3 className="mt-6 mb-2 text-lg">How to play</h3>
         <Rules game={game} />
       </Sheet>

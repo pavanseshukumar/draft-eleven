@@ -224,6 +224,12 @@ Twelve, numbered 0 to 11 in `COLORS` and `data-side`. Players choose one in the 
 ### Match menu
 The same in every game. The ways out come first, in one row: leaving or finishing later, and ending the match. The rules are under them.
 
+### Reactions
+A round ink button above the bar opens one row of six emoji, which stays open until a tap elsewhere. A reaction rises at the bottom left as a pill in the sender's ink, always with their name, for 2.6 seconds. A person's next one replaces their last. They never cover the turn or the clock.
+
+### Sounds
+Short and quiet, and never the only signal. Everyone hears the buzzer, the hammer, bids, clues and results; only the player it concerns hears their turn and the last five seconds of it. In an auction everyone hears the last three.
+
 ### Room code
 Five white boxes with one invisible field over them, so typing, pasting and deleting work as usual.
 
