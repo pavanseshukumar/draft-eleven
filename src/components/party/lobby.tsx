@@ -85,7 +85,7 @@ export function Lobby({
           <p aria-hidden="true" className="-ml-0.5 text-[clamp(3rem,17vw,4.75rem)] leading-[1.1] font-semibold tracking-[0.02em]">{room.code}</p>
           <p className="mt-1">
             {name}, {FORMATS[format].label}. {secondsLabel(turnSeconds)} {GAMES[game].time.per}
-            {game === "trumps" && `, ${callsEach} calls each`}{game === "whoami" && `, ${rounds} players to name`}{(game === "draft" || game === "auction") && hideRatings && ", ratings hidden"}.
+            {game === "trumps" && `, ${callsEach} calls each`}{game === "whoami" && `, ${rounds} players to name`}{game === "draft" && hideRatings && ", ratings hidden"}.
           </p>
           {isHost && <button type="button" className="link min-h-11 font-medium" disabled={busy} onClick={onSettings}>Change the game</button>}
           {me && <Invite code={room.code} game={name} />}

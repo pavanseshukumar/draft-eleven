@@ -12,14 +12,14 @@ import { formatOf } from "@/domain/config/formats";
 import { POSITIONS, positionName } from "@/domain/config/game-config";
 import { pendingRoll, rerollsRemaining, rollsRemaining, type PoolEntry } from "@/domain/draft/draft";
 import { activeSide, duelCanSkip, duelEvaluate, upcomingTurns, type DuelSession } from "@/domain/duel/duel";
-import { displayName, type RollOptions } from "@/domain/types";
+import { displayName, type RollOptions, type SeasonPlayer } from "@/domain/types";
 import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PlayerList } from "./player-list";
 import { PlayerSheet } from "./player-sheet";
 import { RollHeader, useRollReveal } from "./roll-header";
 import { useRollPool } from "./use-roll-pool";
-import { latestRating, XiGrid, XiMeter, xiProgress } from "./xi-list";
+import { BenchGrid, latestRating, XiGrid, XiMeter, xiProgress } from "./xi-list";
 
 /** Names one roll of a match, so it is revealed only once. */
 export const rollKey = (duel: DuelSession, side: number) => {
@@ -199,7 +199,7 @@ export function DraftTable({
 }
 
 /** Every XI, one at a time. */
-export function TeamsSheet({ duel, first, entries, clock, left, onClose }: { /** What a side has left to spend. Rolls, unless told otherwise. */ left?: (side: number) => string; clock?: React.ReactNode; duel: DuelSession; first: number; entries: PoolEntry[] | null; onClose: () => void }) {
+export function TeamsSheet({ duel, first, entries, clock, left, bench, onClose }: { /** The rest of an auction squad. */ bench?: (side: number) => SeasonPlayer[]; /** What a side has left to spend. Rolls, unless told otherwise. */ left?: (side: number) => string; clock?: React.ReactNode; duel: DuelSession; first: number; entries: PoolEntry[] | null; onClose: () => void }) {
   const [side, setSide] = useState(first);
   const { name, draft } = duel.sides[side];
   const rating = duel.hideRatings ? null : latestRating(draft);
@@ -227,6 +227,7 @@ export function TeamsSheet({ duel, first, entries, clock, left, onClose }: { /**
         ))}
       </div>
       <XiGrid draft={draft} entries={side === activeSide(duel) ? entries : null} hideRatings={duel.hideRatings ?? false} />
+      {bench && bench(side).length > 0 && <BenchGrid players={bench(side)} size={0} />}
     </Sheet>
   );
 }

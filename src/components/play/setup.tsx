@@ -60,7 +60,7 @@ export function GameOptions({ game, party, value, onChange }: { game: GameId; pa
           onChange={(turnSeconds) => onChange({ turnSeconds })}
         />
       )}
-      {(game === "draft" || game === "auction") && (
+      {game === "draft" && (
         <Switch label="Hide ratings" hint="Go on what you know. Ratings appear at the end." checked={value.hideRatings} onChange={(hideRatings) => onChange({ hideRatings })} />
       )}
     </>

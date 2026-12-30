@@ -3,7 +3,7 @@
 Cricket games to play with friends, built on real match records. Five games, for 2 to 6 people:
 
 - **Snake Draft:** roll a team, pick a player who was in it, and build the strongest XI.
-- **Auction Room:** bid against each other for every player, and build the strongest XI from your purse. Party only.
+- **Auction Room:** bid against each other for a squad of 15, then pick your strongest XI from it. Party only.
 - **Who Am I?:** clues about a mystery player appear one by one. Buzz first and name them. Party only.
 - **Trump Cards:** call your card's best number. The top number wins the point.
 - **Noughts & Crosses:** name a player who fits the row and the column.
@@ -70,9 +70,9 @@ The eleven positions are the same everywhere. Eligibility thresholds and rating 
   - Every square has at least 6 possible answers. Feats cover the whole career in the format, for any team. If a player's record is too incomplete to check, the answer is refused without costing the turn.
 - **Auction Room:** 2 to 6 players with 100 crore each. Players come up one at a time and everyone bids at once.
   - The highest bid wins when the time runs out. A bid leaves at least 6 seconds to answer it, and one already on its way when the clock stops still counts (`graceMs`). A lot ends early when nobody could or would bid higher.
-  - Winners join an XI under the same positions and team limits as a draft. Players move between places to make room, and their owner can drag them to another place they are eligible for, at any time during the auction. A bid must leave 1 crore for every place still open.
-  - Each lot fits a place that somebody needs. A player nobody bids for goes unsold and does not come up again; nobody is ever given one. The auction ends when everyone still in the room has a full XI, or when no player is left that they can use. An XI with gaps cannot win.
-  - The best team rating wins, as in Snake Draft. The server draws the lots in `src/server/lots.ts`.
+  - Each side buys 15 players (`squadSize`). They go into an XI, under the same positions and team limits as a draft, or onto the bench, which has no limits. Their owner can drag them to another place, or on and off the bench, at any time. A bid must leave 1 crore for every place in the squad, and a player who would make a full XI impossible can't be bought.
+  - Each lot fits a place that somebody needs. A player nobody bids for goes unsold and does not come up again; nobody is ever given one. The buying ends when everyone still in the room has a full squad, or when no player is left that they can use.
+  - Then everyone has 90 seconds (`chooseSeconds`) to pick the final XI. It ends early when all have confirmed, and gaps are filled from the bench. Ratings are hidden until the result. The best team rating wins, as in Snake Draft, and an XI with gaps cannot win. The server draws the lots in `src/server/lots.ts`.
 - **Who Am I?:** 2 to 6 players, and 5, 10 or 15 mystery players from the 150 with the most matches in the format.
   - Six clues go from vague to obvious. The first to buzz stops them and has 15 seconds to answer: 6 points on the first clue, down to 1 on the last. A wrong answer, or none, puts them out until the next player.
   - The first buzz to reach the server wins. Clues come from the records in `src/data/mysteries.ts`.

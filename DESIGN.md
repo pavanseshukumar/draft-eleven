@@ -210,7 +210,7 @@ Name in Row, small print in Quiet, and one number chip at the end. A tappable ro
 Three tabs in the ink bar: Play, History, Account. The current one is filled with Bright. From 768px they become pills at the top of the page. During a match the bar shows the score instead, and leaving is behind the menu button.
 
 ### Tiles
-Places in an XI and the players of a roll are mist tiles, two across on phones, three or four on wider screens, 6px apart. All eleven places fit one phone screen without scrolling; a filled place turns tint. In an auction your own tiles can be dragged (after a short hold on a phone) or tapped: places the player can go to get a dashed ink outline, and the rest fade. A player tile has three short lines: name, role, and the one figure they are known by. Long first names shorten to an initial.
+Places in an XI and the players of a roll are mist tiles, two across on phones, three or four on wider screens, 6px apart. All eleven places fit one phone screen without scrolling; a filled place turns tint. In an auction the bench follows in tiles of its own, and your tiles can be dragged (after a short hold on a phone) or tapped: places the player can go to get a dashed ink outline, and the rest fade. A player tile has three short lines: name, role, and the one figure they are known by. Long first names shorten to an initial.
 
 ### Games
 Each game has a picture drawn from how it is played (the snake of picks, a gavel, an unknown face, two cards, a grid) in `game-art.tsx`, on its own colour. The home page shows them as tiles: one wide and four small on a phone, two over three from 768px. Lists of games start each row with the same picture. A new game needs a picture and a colour that no other game has.

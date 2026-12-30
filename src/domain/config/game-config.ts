@@ -142,6 +142,10 @@ export const AUCTION = {
   maxPlayers: 6,
   purse: 100,
   basePrice: 1,
+  /** Players each side buys. Eleven of them make the final XI. */
+  squadSize: 15,
+  /** Time to pick the final XI once the buying is over. */
+  chooseSeconds: 90,
   /** Time for the first bid on a player. */
   lotSeconds: [10, 15, 20],
   defaultLotSeconds: 15,

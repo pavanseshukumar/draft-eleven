@@ -3,8 +3,8 @@ import { POSITIONS, positionName } from "@/domain/config/game-config";
 import { overseasCount, type DraftSession, type PoolEntry } from "@/domain/draft/draft";
 import { displayRating } from "@/domain/rating/display";
 import { rateSeasonPlayer, ratingProgression } from "@/domain/rating/rating";
-import { displayName, periodLabel } from "@/domain/types";
-import { tileName } from "@/lib/player-line";
+import { displayName, periodLabel, type SeasonPlayer } from "@/domain/types";
+import { roleLabel, tileName } from "@/lib/player-line";
 import { cn } from "@/lib/utils";
 import { OverseasMark } from "./player-list";
 
@@ -17,39 +17,70 @@ export const latestRating = (d: DraftSession) => ratingProgression(d.selections.
 const slotName = (p: (typeof POSITIONS)[number]) =>
   positionName(p).replace("Opening Batter", "Opener").replace(/-order Batter$/, " order").replace("Wicketkeeper", "Keeper").replace("Fast Bowler", "Fast bowler");
 
+const TILE = "flex min-h-[clamp(2.75rem,6.6dvh,3.5rem)] items-center justify-between gap-2 rounded-2xl px-3 py-1";
+type TileProps = (id: string) => React.ComponentProps<"button">;
+
+/** One place. With `tileProps` it is a button. */
+function Tile({ id, filled, tileProps, children }: { id: string; filled: boolean; tileProps?: TileProps; children: React.ReactNode }) {
+  const look = cn(TILE, filled ? "bg-tint" : "bg-mist text-quiet");
+  if (!tileProps) return <li className={look}>{children}</li>;
+  const { className, ...props } = tileProps(id);
+  return (
+    <li className="grid min-w-0">
+      <button type="button" {...props} className={cn(look, "min-w-0 text-left", className)}>{children}</button>
+    </li>
+  );
+}
+
+const TileName = ({ sp }: { sp: SeasonPlayer }) => (
+  <span className="flex items-center text-sm font-semibold">
+    <span className="truncate">{tileName(displayName(sp.player))}</span>
+    <OverseasMark sp={sp} />
+  </span>
+);
+
+/** The players of an auction squad who are not in the XI. Places are called `bench-0` and so on. */
+export function BenchGrid({ players, size, tileProps }: { players: SeasonPlayer[]; /** Places to show, at least. */ size: number; tileProps?: TileProps }) {
+  return (
+    <>
+      <h3 className="mt-4 mb-1.5 text-sm font-medium">Bench</h3>
+      <ol className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+        {Array.from({ length: Math.max(size, players.length) }, (_, i) => (
+          <Tile key={i} id={`bench-${i}`} filled={!!players[i]} tileProps={tileProps}>
+            {players[i] ? (
+              <span className="min-w-0">
+                <span className="block truncate text-xs">{roleLabel(players[i])}</span>
+                <TileName sp={players[i]} />
+              </span>
+            ) : (
+              <span className="text-sm">Empty</span>
+            )}
+          </Tile>
+        ))}
+      </ol>
+    </>
+  );
+}
+
 /** All eleven places at a glance. `last` fills the space after them. With `tileProps`, each place is a button. */
-export function XiGrid({ draft, entries, hideRatings, last, tileProps }: { tileProps?: (positionId: string) => React.ComponentProps<"button">; draft: DraftSession; entries?: PoolEntry[] | null; hideRatings: boolean; last?: React.ReactNode }) {
-  const tile = "flex min-h-[clamp(2.75rem,6.6dvh,3.5rem)] items-center justify-between gap-2 rounded-2xl px-3 py-1";
+export function XiGrid({ draft, entries, hideRatings, last, tileProps }: { tileProps?: TileProps; draft: DraftSession; entries?: PoolEntry[] | null; hideRatings: boolean; last?: React.ReactNode }) {
   return (
     <ol className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
       {BATTING_ORDER.map((pos) => {
         const picked = draft.selections.find((s) => s.positionId === pos.id)?.player;
         const fit = entries?.filter((e) => e.available && e.openEligible.some((p) => p.id === pos.id)).length;
-        const look = cn(tile, picked ? "bg-tint" : "bg-mist text-quiet");
-        const content = (
-          <>
+        return (
+          <Tile key={pos.id} id={pos.id} filled={!!picked} tileProps={tileProps}>
             <span className="min-w-0">
               <span className={cn("block truncate", picked ? "text-xs" : "text-sm font-medium")}>{slotName(pos)}</span>
-              {picked && (
-                <span className="flex items-center text-sm font-semibold">
-                  <span className="truncate">{tileName(displayName(picked.player))}</span>
-                  <OverseasMark sp={picked} />
-                </span>
-              )}
+              {picked && <TileName sp={picked} />}
               {!picked && fit !== undefined && <span className="block text-xs">{fit === 0 ? "None here" : `${fit} here`}</span>}
             </span>
             {picked && !hideRatings && <span className="tnum font-semibold"><span className="sr-only">Rated </span>{displayRating(rateSeasonPlayer(picked).overall)}</span>}
-          </>
-        );
-        if (!tileProps) return <li key={pos.id} className={look}>{content}</li>;
-        const { className, ...props } = tileProps(pos.id);
-        return (
-          <li key={pos.id} className="grid min-w-0">
-            <button type="button" {...props} className={cn(look, "min-w-0 text-left", className)}>{content}</button>
-          </li>
+          </Tile>
         );
       })}
-      {last && <li className={cn(tile, "lg:hidden")}>{last}</li>}
+      {last && <li className={cn(TILE, "lg:hidden")}>{last}</li>}
     </ol>
   );
 }

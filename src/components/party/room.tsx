@@ -9,6 +9,7 @@ import { useAccount } from "@/components/auth/auth-provider";
 import { DraftTable, rollKey } from "@/components/draft/draft-table";
 import { PausedDraft } from "@/components/draft/paused-draft";
 import { AuctionTable } from "@/components/auction/auction-table";
+import { ChooseXi } from "@/components/auction/choose-xi";
 import { AppScreen } from "@/components/layout/app-screen";
 import { Skeleton } from "@/components/layout/screen";
 import { NoughtsTable } from "@/components/noughts/noughts-table";
@@ -410,7 +411,9 @@ function LiveMatch({
         onGuess={(player) => act({ type: "guess", turn, playerId: player.id })}
       />
     );
-  if (match.game === "auction")
+  if (match.game === "auction") {
+    const onMove = (playerId: string, to: string) => act({ type: "move", playerId, to }, [{ type: "move", seat: me!.id, playerId, to }]);
+    if (match.session.choosing) return <ChooseXi match={match.session} seat={seat} onMove={onMove} onReady={() => act({ type: "ready", turn }, [{ type: "ready", seat: me!.id }])} />;
     return (
       <AuctionTable
         match={match.session}
@@ -418,9 +421,10 @@ function LiveMatch({
         clockOffset={clockOffset}
         onBid={(amount) => act({ type: "bid", turn: actionKey(room, "bid")!, amount }, [{ type: "bid", seat: me!.id, amount }])}
         onDrop={() => act({ type: "drop", turn: actionKey(room, "drop")! }, [{ type: "drop", seat: me!.id }])}
-        onMove={(playerId, to) => act({ type: "move", playerId, to }, [{ type: "move", seat: me!.id, playerId, to }])}
+        onMove={onMove}
       />
     );
+  }
 
   const duel = match.session;
   if (paused)

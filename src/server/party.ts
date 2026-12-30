@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomInt } from "node:crypto";
-import { AuctionRuleError, canBid } from "@/domain/auction/auction";
+import { AuctionRuleError, canBid, isChoosing } from "@/domain/auction/auction";
 import { PARTY, WHOAMI } from "@/domain/config/game-config";
 import { DraftRuleError } from "@/domain/draft/draft";
 import { activeSide, DuelRuleError, duelCanSkip, duelEvaluate, duelReroll, duelRoll, pendingRollFor, type DuelSession } from "@/domain/duel/duel";
@@ -211,14 +211,21 @@ const after = (room: PartyRoom, moves: PartyMove[], at: string) => moves.reduce(
 /** The sides whose players are still in the room. */
 const present = (room: PartyRoom) => room.order.flatMap((id, side) => (seatOf(room, id)!.left ? [] : [side]));
 
-/** Brings up the next player for sale, or ends the auction when nobody here has gaps or no player is left for them. */
+/** Brings up the next player for sale, or ends the buying when nobody here has gaps or no player is left for them. */
 function nextLot(room: PartyRoom): PartyMove[] {
-  if (room.match?.game !== "auction" || room.match.session.status !== "in-progress") return [];
+  if (room.match?.game !== "auction" || room.match.session.status !== "in-progress" || room.match.session.choosing) return [];
   const player = drawLot(room.match.session, present(room));
   return [player ? { type: "lot", player } : { type: "close" }];
 }
 
-const sell = (room: PartyRoom, at: string): PartyMove[] => [{ type: "hammer" }, ...nextLot(after(room, [{ type: "hammer" }], at))];
+/** Adds the end of the match once everyone here has confirmed their XI. */
+function settle(room: PartyRoom, moves: PartyMove[], at: string): PartyMove[] {
+  const next = after(room, moves, at);
+  const s = next.match?.game === "auction" ? next.match.session : null;
+  return s?.choosing && !present(next).some((side) => isChoosing(s, side)) ? [...moves, { type: "finish" }] : moves;
+}
+
+const sell = (room: PartyRoom, at: string): PartyMove[] => settle(room, [{ type: "hammer" }, ...nextLot(after(room, [{ type: "hammer" }], at))], at);
 
 /** A move in an auction. The lot ends early when nobody could or would bid higher. */
 function inAuction(room: PartyRoom, moves: PartyMove[], at: string): PartyMove[] {
@@ -275,7 +282,7 @@ function whoTimeUp(room: PartyRoom, at: string): PartyMove[] {
 /** Finish the turn of someone who ran out of time. */
 function playFor(room: PartyRoom, at: string): PartyMove[] {
   const match = room.match!;
-  if (match.game === "auction") return sell(room, at);
+  if (match.game === "auction") return match.session.choosing ? [{ type: "finish" }] : sell(room, at);
   if (match.game === "whoami") return whoTimeUp(room, at);
   // Turning to the next round is not a decision, so nobody is marked away for leaving it.
   if (cardsShown(match)) return [{ type: "next" }];
@@ -344,6 +351,11 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
   if (action.type === "resume") return room.paused ? [...back, { type: "resume", seat }] : [];
 
   if (action.type === "move") return [...back, { type: "move", seat, playerId: action.playerId, to: action.to }];
+
+  if (action.type === "ready") {
+    if (action.turn !== turnKey(room)) throw new PartyRuleError("The final XIs are in.");
+    return [...back, ...settle(after(room, back, at), [{ type: "ready", seat }], at)];
+  }
 
   // Games where everyone plays at once.
   if (action.type === "buzz" || action.type === "guess" || action.type === "bid" || action.type === "drop") {

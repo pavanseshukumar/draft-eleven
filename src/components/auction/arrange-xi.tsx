@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { XiGrid } from "@/components/draft/xi-list";
-import { canMove, type AuctionSide } from "@/domain/auction/auction";
-import { POSITIONS } from "@/domain/config/game-config";
+import { BenchGrid, XiGrid } from "@/components/draft/xi-list";
+import { BENCH, benchOf, canMove, type AuctionSide } from "@/domain/auction/auction";
+import type { Format } from "@/domain/config/formats";
+import { AUCTION, POSITIONS } from "@/domain/config/game-config";
 import type { DraftSession } from "@/domain/draft/draft";
 import { displayName } from "@/domain/types";
 
 /** A finger has to rest this long before it drags, so that a swipe still scrolls the page. */
 const HOLD_MS = 220;
+const BENCH_SIZE = AUCTION.squadSize - POSITIONS.length;
 /** Further than this is a swipe for a finger, and a drag for a mouse. */
 const SLOP_PX = 8;
 
@@ -22,8 +24,17 @@ interface Held {
 
 const placeAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-place]")?.dataset.place ?? null;
 
-/** Your XI, where a player can be dragged to another place, or tapped and then sent to one. */
-export function ArrangeXi({ title, action, side, draft, hideRatings, onMove }: { title: React.ReactNode; action: React.ReactNode; side: AuctionSide; draft: DraftSession; hideRatings: boolean; onMove: (playerId: string, to: string) => void }) {
+/** What putting a player on a tile means, or null when they can't go there. On a bench player, the two swap. */
+function moveTo(side: AuctionSide, format: Format, playerId: string, tile: string): [playerId: string, to: string] | null {
+  const from = side.picks.find((p) => p.player.player.id === playerId)?.positionId;
+  const onBench = tile.startsWith("bench-") ? benchOf(side)[Number(tile.slice(6))] : null;
+  if (onBench !== null && !from) return null;
+  const move: [string, string] = onBench === null ? [playerId, tile] : onBench ? [onBench.player.id, from!] : [playerId, BENCH];
+  return canMove(side, ...move, format) ? move : null;
+}
+
+/** Your squad, where a player can be dragged to another place, or tapped and then sent to one. */
+export function ArrangeXi({ title, action, side, format, draft, onMove }: { title: React.ReactNode; action: React.ReactNode; side: AuctionSide; format: Format; draft: DraftSession; onMove: (playerId: string, to: string) => void }) {
   const [held, setHeld] = useState<Held | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
@@ -34,7 +45,8 @@ export function ArrangeXi({ title, action, side, draft, hideRatings, onMove }: {
   const drop = useRef<(playerId: string, to: string | null) => void>(() => {});
   useEffect(() => {
     drop.current = (playerId, to) => {
-      if (to && canMove(side, playerId, to)) onMove(playerId, to);
+      const move = to && moveTo(side, format, playerId, to);
+      if (move) onMove(...move);
     };
   });
 
@@ -100,14 +112,44 @@ export function ArrangeXi({ title, action, side, draft, hideRatings, onMove }: {
   const tap = (e: React.MouseEvent, place: string, playerId: string | undefined) => {
     // A key press has no pointer, so it never follows a drag.
     if (dragged.current && e.detail > 0) return;
-    if (held && canMove(side, held.playerId, place)) {
-      onMove(held.playerId, place);
+    const move = held && moveTo(side, format, held.playerId, place);
+    if (move) {
+      onMove(...move);
       setHeld(null);
     } else setHeld(playerId && playerId !== held?.playerId ? { playerId, drag: null, over: null } : null);
   };
 
   const moving = held && side.picks.find((p) => p.player.player.id === held.playerId);
-  const anywhere = moving && POSITIONS.some((p) => canMove(side, held.playerId, p.id));
+  const bench = benchOf(side);
+  const tiles = [...POSITIONS.map((p) => p.id), ...Array.from({ length: Math.max(BENCH_SIZE, bench.length) }, (_, i) => `bench-${i}`)];
+  const anywhere = moving && tiles.some((tile) => moveTo(side, format, held.playerId, tile));
+
+  const tileProps = (place: string): React.ComponentProps<"button"> => {
+    const playerId = place.startsWith("bench-") ? bench[Number(place.slice(6))]?.player.id : side.picks.find((p) => p.positionId === place)?.player.player.id;
+    const mine = moving && playerId === held.playerId;
+    const fits = moving && moveTo(side, format, held.playerId, place) !== null;
+    return {
+      // Not a standard attribute, so the type has to be told.
+      ...({ "data-place": place } as object),
+      "aria-pressed": playerId ? !!mine : undefined,
+      disabled: !playerId && !fits,
+      onPointerDown: playerId ? (e) => press(e, playerId) : undefined,
+      onClick: (e) => tap(e, place, playerId),
+      // Android opens a menu on a long press.
+      onContextMenu: (e) => dragging.current && e.preventDefault(),
+      style: mine && held.drag ? { transform: `translate(${held.drag.x}px, ${held.drag.y}px) scale(1.04)` } : undefined,
+      className: [
+        "select-none [-webkit-touch-callout:none]",
+        playerId && "cursor-grab",
+        mine && "outline-2 outline-ink",
+        // Out of the way, so that the place under it can be found.
+        mine && held.drag && "pointer-events-none relative z-10",
+        fits && "outline-2 -outline-offset-2 outline-ink outline-dashed",
+        fits && held.over === place && "bg-bright text-ink",
+        moving && !mine && !fits && "opacity-45",
+      ].filter(Boolean).join(" "),
+    };
+  };
 
   return (
     <div ref={box}>
@@ -120,35 +162,8 @@ export function ArrangeXi({ title, action, side, draft, hideRatings, onMove }: {
         </div>
         {action}
       </div>
-      <XiGrid
-        draft={draft}
-        hideRatings={hideRatings}
-        tileProps={(place) => {
-          const playerId = side.picks.find((p) => p.positionId === place)?.player.player.id;
-          const mine = moving && playerId === held.playerId;
-          const fits = moving && canMove(side, held.playerId, place);
-          return {
-            "data-place": place,
-            "aria-pressed": playerId ? !!mine : undefined,
-            disabled: !playerId && !fits,
-            onPointerDown: playerId ? (e) => press(e, playerId) : undefined,
-            onClick: (e) => tap(e, place, playerId),
-            // Android opens a menu on a long press.
-            onContextMenu: (e) => dragging.current && e.preventDefault(),
-            style: mine && held.drag ? { transform: `translate(${held.drag.x}px, ${held.drag.y}px) scale(1.04)` } : undefined,
-            className: [
-              "select-none [-webkit-touch-callout:none]",
-              playerId && "cursor-grab",
-              mine && "outline-2 outline-ink",
-              // Out of the way, so that the place under it can be found.
-              mine && held.drag && "pointer-events-none relative z-10",
-              fits && "outline-2 -outline-offset-2 outline-ink outline-dashed",
-              fits && held.over === place && "bg-bright text-ink",
-              moving && !mine && !fits && "opacity-45",
-            ].filter(Boolean).join(" "),
-          };
-        }}
-      />
+      <XiGrid draft={draft} hideRatings tileProps={tileProps} />
+      <BenchGrid players={bench} size={BENCH_SIZE} tileProps={tileProps} />
     </div>
   );
 }

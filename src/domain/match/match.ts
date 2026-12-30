@@ -55,7 +55,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     minPlayers: AUCTION.minPlayers,
     maxPlayers: AUCTION.maxPlayers,
     short: "Outbid your friends for every player.",
-    pitch: "Bid against each other for every player. Spend well and build the strongest XI.",
+    pitch: "Bid against each other for every player. Buy a squad of 15, then pick the strongest XI from it.",
     partyOnly: true,
     time: { label: "Time to open the bidding", per: "a player", options: AUCTION.lotSeconds, default: AUCTION.defaultLotSeconds },
   },
@@ -208,7 +208,7 @@ function whoSummary(s: WhoSession): MatchSummary {
 /** How a finished match went. */
 export function summarize(m: Match): MatchSummary {
   if (m.game === "draft") return draftSummary(m.session, "Nobody completed an XI before running out of rolls.");
-  if (m.game === "auction") return draftSummary(asDuel(m.session), "The auction ended before anybody completed an XI.");
+  if (m.game === "auction") return draftSummary(asDuel(m.session), "Nobody bought enough players for a full XI.");
   if (m.game === "whoami") return whoSummary(m.session);
   return m.game === "trumps" ? trumpsSummary(m.session) : noughtsSummary(m.session);
 }

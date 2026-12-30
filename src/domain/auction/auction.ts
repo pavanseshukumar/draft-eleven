@@ -1,8 +1,9 @@
 /**
  * Auction Room. Players come up one at a time and everyone bids at once from a purse of their own.
- * The highest bid when the clock runs out wins. Winners go into an XI under the normal team rules,
- * and are moved between places when that makes room. A player nobody bids for goes unsold: nobody is
- * ever given one. When every XI is full, the best team rating wins.
+ * The highest bid when the clock runs out wins. Each side
+ * buys a squad, which goes into an XI and a bench by itself. A player nobody bids for goes unsold: nobody
+ * is ever given one. After the last sale everyone picks their final XI, under the normal team rules, and
+ * the best team rating wins.
  */
 import { FORMATS, type Format } from "../config/formats";
 import { AUCTION, POSITIONS } from "../config/game-config";
@@ -15,8 +16,8 @@ import type { SeasonPlayer } from "../types";
 export interface AuctionPick {
   player: SeasonPlayer;
   price: number;
-  /** Their place in the XI. */
-  positionId: string;
+  /** Their place in the XI. Null on the bench. */
+  positionId: string | null;
 }
 
 export interface AuctionSide {
@@ -50,17 +51,18 @@ export interface AuctionSession {
   createdAt: string;
   updatedAt: string;
   status: "in-progress" | "finished";
-  hideRatings: boolean;
   sides: AuctionSide[];
   lot: Lot | null;
   sales: Sale[];
+  /** Once the buying is over: until when XIs can be changed, and the sides that are happy with theirs. */
+  choosing: { endsAt: string; ready: number[] } | null;
 }
 
 export class AuctionRuleError extends Error {}
 
 const plus = (at: string, seconds: number) => new Date(Date.parse(at) + seconds * 1000).toISOString();
 
-export function createAuction(id: string, names: string[], now: string, { format, hideRatings }: { format: Format; hideRatings: boolean }): AuctionSession {
+export function createAuction(id: string, names: string[], now: string, { format }: { format: Format }): AuctionSession {
   if (names.length < AUCTION.minPlayers || names.length > AUCTION.maxPlayers)
     throw new AuctionRuleError(`An auction needs ${AUCTION.minPlayers} to ${AUCTION.maxPlayers} players.`);
   return {
@@ -69,10 +71,10 @@ export function createAuction(id: string, names: string[], now: string, { format
     createdAt: now,
     updatedAt: now,
     status: "in-progress",
-    hideRatings,
     sides: cleanNames(names).map((name) => ({ name, purse: AUCTION.purse, picks: [] })),
     lot: null,
     sales: [],
+    choosing: null,
   };
 }
 
@@ -83,58 +85,82 @@ function places(sp: SeasonPlayer): string[] {
   return ids;
 }
 
-/**
- * A place for every player of an XI and one more, in that order, or null when they don't all fit.
- * Nobody moves if the new player has an open place to go to.
- */
-function arrange(picks: AuctionPick[], sp: SeasonPlayer): string[] | null {
-  const players = [...picks.map((p) => p.player), sp];
-  const holder = new Map(picks.map((p, i) => [p.positionId, i]));
-  const seat = (i: number, tried: Set<string>): boolean => {
-    const open = places(players[i]).find((id) => !holder.has(id));
-    if (open) {
-      holder.set(open, i);
-      return true;
-    }
-    return places(players[i]).some((id) => {
-      if (tried.has(id)) return false;
-      tried.add(id);
-      if (!seat(holder.get(id)!, tried)) return false;
-      holder.set(id, i);
-      return true;
-    });
-  };
-  if (!seat(picks.length, new Set())) return null;
-  const out: string[] = [];
-  for (const [id, i] of holder) out[i] = id;
-  return out;
-}
-
-/** Whether a player can go to a place. Whoever is there has to be able to swap with them. */
-export function canMove(side: AuctionSide, playerId: string, to: string): boolean {
-  const pick = side.picks.find((p) => p.player.player.id === playerId);
-  if (!pick || pick.positionId === to || !places(pick.player).includes(to)) return false;
-  const other = side.picks.find((p) => p.positionId === to);
-  return !other || places(other.player).includes(pick.positionId);
-}
-
-export const isFull = (side: AuctionSide) => side.picks.length >= POSITIONS.length;
-
-/** Why this player can't join the XI, or null when they can. */
-export function cannotTake(side: AuctionSide, sp: SeasonPlayer, format: Format): string | null {
-  const own = side.picks.map((p) => p.player);
+/** Players the XI rules count together, and how many of them one XI can have. */
+function limitOn(sp: SeasonPlayer, format: Format): { group: string; most: number } | null {
   const { maxOverseas, maxPerTeam } = FORMATS[format];
-  if (isFull(side)) return "Your XI is full.";
-  if (own.some((p) => p.player.id === sp.player.id)) return "Already in your XI.";
-  if (maxOverseas !== null && sp.player.overseas === "overseas" && own.filter((p) => p.player.overseas === "overseas").length >= maxOverseas)
-    return `You have ${maxOverseas} overseas players already.`;
-  if (maxPerTeam !== null && own.filter((p) => p.season.franchiseId === sp.season.franchiseId).length >= maxPerTeam)
-    return `You have ${maxPerTeam} players from ${sp.season.teamName} already.`;
-  return arrange(side.picks, sp) ? null : "No open place in your XI for this player.";
+  if (maxOverseas !== null && sp.player.overseas === "overseas") return { group: "overseas", most: maxOverseas };
+  return maxPerTeam === null ? null : { group: sp.season.franchiseId, most: maxPerTeam };
+}
+
+/**
+ * Puts as many of a squad as possible into the XI, within its limits. It builds on the XI there is:
+ * each player who comes in takes an open place if there is one, and otherwise makes others move up.
+ */
+function fillXi(picks: AuctionPick[], format: Format): AuctionPick[] {
+  const holder = new Map(picks.flatMap((p, i) => (p.positionId === null ? [] : [[p.positionId, i] as const])));
+  const limits = picks.map((p) => limitOn(p.player, format));
+  const seated = (i: number) => [...holder.values()].includes(i);
+  const hasRoom = (i: number) => {
+    const limit = limits[i];
+    return !limit || [...holder.values()].filter((j) => limits[j]?.group === limit.group).length < limit.most;
+  };
+  const seat = (i: number, tried: Set<string>): boolean => {
+    const ids = places(picks[i].player);
+    const id = ids.find((x) => !holder.has(x)) ?? ids.find((x) => !tried.has(x) && tried.add(x) && replace(holder.get(x)!, tried));
+    if (id === undefined) return false;
+    holder.set(id, i);
+    return true;
+  };
+  /** Frees a player's place: they go to another, or to the bench for someone who counts towards the same limit. */
+  const replace = (i: number, tried: Set<string>): boolean => {
+    if (seat(i, tried)) return true;
+    const group = limits[i]?.group;
+    return group !== undefined && picks.some((_, j) => limits[j]?.group === group && !seated(j) && seat(j, tried));
+  };
+  while (picks.some((_, i) => !seated(i) && hasRoom(i) && seat(i, new Set())));
+  const at = new Map([...holder].map(([id, i]) => [i, id]));
+  return picks.map((p, i) => ({ ...p, positionId: at.get(i) ?? null }));
+}
+
+export const xiSize = (side: AuctionSide) => side.picks.filter((p) => p.positionId !== null).length;
+export const benchOf = (side: AuctionSide) => side.picks.filter((p) => p.positionId === null).map((p) => p.player);
+
+/** Whether a squad has a full XI in it. */
+export const canComplete = (side: AuctionSide, format: Format) =>
+  xiSize(side) === POSITIONS.length || fillXi(side.picks, format).filter((p) => p.positionId !== null).length === POSITIONS.length;
+
+/** Where a player goes to sit out. */
+export const BENCH = "bench";
+
+/** The squad after a player goes to a place, or null when they can't. Whoever was there swaps with them. */
+function rearrange(side: AuctionSide, playerId: string, to: string, format: Format): AuctionPick[] | null {
+  const pick = side.picks.find((p) => p.player.player.id === playerId);
+  const target = to === BENCH ? null : to;
+  if (!pick || pick.positionId === target || (target !== null && !places(pick.player).includes(target))) return null;
+  const other = target === null ? undefined : side.picks.find((p) => p.positionId === target);
+  if (other && pick.positionId !== null && !places(other.player).includes(pick.positionId)) return null;
+  const picks = side.picks.map((p) => (p === pick ? { ...p, positionId: target } : p === other ? { ...p, positionId: pick.positionId } : p));
+  const limit = limitOn(pick.player, format);
+  const together = picks.filter((p) => p.positionId !== null && limit && limitOn(p.player, format)?.group === limit.group).length;
+  return limit && pick.positionId === null && together > limit.most ? null : picks;
+}
+
+export const canMove = (side: AuctionSide, playerId: string, to: string, format: Format) => rearrange(side, playerId, to, format) !== null;
+
+export const isFull = (side: AuctionSide) => side.picks.length >= AUCTION.squadSize;
+
+/** Why this player can't join the squad, or null when they can. A squad must always be able to end up with a full XI. */
+export function cannotTake(side: AuctionSide, sp: SeasonPlayer, format: Format): string | null {
+  if (isFull(side)) return "Your squad is full.";
+  if (side.picks.some((p) => p.player.player.id === sp.player.id)) return "Already in your squad.";
+  const needed = POSITIONS.length - (AUCTION.squadSize - side.picks.length - 1);
+  if (xiSize(side) >= needed) return null;
+  const xi = fillXi([...side.picks, { player: sp, price: 0, positionId: null }], format).filter((p) => p.positionId !== null).length;
+  return xi >= needed ? null : "Your last places are for players who complete your XI.";
 }
 
 /** The most a side can bid and still afford the base price for every place left after this one. */
-export const maxBid = (side: AuctionSide) => side.purse - (POSITIONS.length - side.picks.length - 1) * AUCTION.basePrice;
+export const maxBid = (side: AuctionSide) => side.purse - (AUCTION.squadSize - side.picks.length - 1) * AUCTION.basePrice;
 
 export const nextBid = (lot: Lot) => (lot.bid ? lot.bid.amount + 1 : AUCTION.basePrice);
 
@@ -153,6 +179,7 @@ const requireLot = (s: AuctionSession): Lot => {
 export function openLot(s: AuctionSession, player: SeasonPlayer, seconds: number, now: string): AuctionSession {
   if (s.status !== "in-progress") throw new AuctionRuleError("This match is over.");
   if (s.lot) throw new AuctionRuleError("Someone is already up for sale.");
+  if (s.choosing) throw new AuctionRuleError("The buying is over.");
   const opensAt = plus(now, AUCTION.soldSeconds);
   return { ...s, lot: { player, opensAt, closesAt: plus(opensAt, seconds), bid: null, bids: 0, out: [] }, updatedAt: now };
 }
@@ -164,7 +191,7 @@ export function placeBid(s: AuctionSession, side: number, amount: number, now: s
   if (problem) throw new AuctionRuleError(problem);
   if (!Number.isInteger(amount) || amount < nextBid(lot))
     throw new AuctionRuleError(lot.bid ? `${s.sides[lot.bid.side].name} got to ${lot.bid.amount} first.` : `Bids start at ${AUCTION.basePrice}.`);
-  if (amount > maxBid(s.sides[side])) throw new AuctionRuleError(`The most you can bid is ${maxBid(s.sides[side])}. You need the rest to fill your XI.`);
+  if (amount > maxBid(s.sides[side])) throw new AuctionRuleError(`The most you can bid is ${maxBid(s.sides[side])}. You need the rest to fill your squad.`);
   const answer = plus(now, AUCTION.answerSeconds);
   return {
     ...s,
@@ -182,40 +209,59 @@ export function dropOut(s: AuctionSession, side: number, now: string): AuctionSe
 /** Ends the lot. The highest bidder gets the player, and without a bid nobody does. */
 export function hammer(s: AuctionSession, now: string): AuctionSession {
   const { player, bid } = requireLot(s);
-  const sides = s.sides.map((x, i) => {
-    if (i !== bid?.side) return x;
-    // Nobody can bid for a player who doesn't fit.
-    const at = arrange(x.picks, player)!;
-    return { ...x, purse: x.purse - bid.amount, picks: [...x.picks, { player, price: bid.amount, positionId: "" }].map((p, n) => ({ ...p, positionId: at[n] })) };
-  });
+  const sides = s.sides.map((x, i) =>
+    i === bid?.side ? { ...x, purse: x.purse - bid.amount, picks: fillXi([...x.picks, { player, price: bid.amount, positionId: null }], s.format) } : x,
+  );
+  const next: AuctionSession = { ...s, sides, lot: null, sales: [...s.sales, { player, side: bid?.side ?? null, price: bid?.amount ?? 0 }], updatedAt: now };
+  return sides.every(isFull) ? closeAuction(next, now) : next;
+}
+
+/** Ends the buying, whether or not every squad is full. Without a full XI in any of them the match is over. */
+export function closeAuction(s: AuctionSession, now: string): AuctionSession {
+  if (s.status !== "in-progress" || s.choosing) throw new AuctionRuleError("The buying is over.");
+  const next: AuctionSession = { ...s, lot: null, sides: s.sides.map((x) => ({ ...x, picks: fillXi(x.picks, s.format) })), updatedAt: now };
+  return next.sides.some((x) => canComplete(x, s.format)) ? { ...next, choosing: { endsAt: plus(now, AUCTION.chooseSeconds), ready: [] } } : { ...next, status: "finished" };
+}
+
+/** Moves a player within a side's squad, at any time. A side that was ready has to say so again. */
+export function movePlayer(s: AuctionSession, side: number, playerId: string, to: string, now: string): AuctionSession {
+  if (s.status !== "in-progress") throw new AuctionRuleError("This match is over.");
+  const picks = rearrange(s.sides[side], playerId, to, s.format);
+  if (!picks) throw new AuctionRuleError("That player can't move there.");
   return {
     ...s,
-    sides,
-    lot: null,
-    sales: [...s.sales, { player, side: bid?.side ?? null, price: bid?.amount ?? 0 }],
-    status: sides.every(isFull) ? "finished" : "in-progress",
+    sides: s.sides.map((x, i) => (i === side ? { ...x, picks } : x)),
+    choosing: s.choosing && { ...s.choosing, ready: s.choosing.ready.filter((x) => x !== side) },
     updatedAt: now,
   };
 }
 
-/** Moves a player to another place in their XI, at any time. They swap with whoever is there. */
-export function movePlayer(s: AuctionSession, side: number, playerId: string, to: string, now: string): AuctionSession {
-  if (s.status !== "in-progress") throw new AuctionRuleError("This match is over.");
-  const own = s.sides[side];
-  if (!canMove(own, playerId, to)) throw new AuctionRuleError("That player can't move there.");
-  const from = own.picks.find((p) => p.player.player.id === playerId)!.positionId;
-  const picks = own.picks.map((p) => (p.player.player.id === playerId ? { ...p, positionId: to } : p.positionId === to ? { ...p, positionId: from } : p));
-  return { ...s, sides: s.sides.map((x, i) => (i === side ? { ...x, picks } : x)), updatedAt: now };
+const requireChoosing = (s: AuctionSession) => {
+  if (s.status !== "in-progress" || !s.choosing) throw new AuctionRuleError("Final XIs aren't being picked now.");
+  return s.choosing;
+};
+
+/** A side is happy with its XI. */
+export function confirmXi(s: AuctionSession, side: number, now: string): AuctionSession {
+  const choosing = requireChoosing(s);
+  if (xiSize(s.sides[side]) < POSITIONS.length) throw new AuctionRuleError("Fill every place in your XI first.");
+  return choosing.ready.includes(side) ? s : { ...s, choosing: { ...choosing, ready: [...choosing.ready, side] }, updatedAt: now };
 }
 
-/** Ends an auction with places still open: nobody is left to buy, or nobody left to sell. */
-export const closeAuction = (s: AuctionSession, now: string): AuctionSession => ({ ...s, lot: null, status: "finished", updatedAt: now });
+/** Whether a side still has an XI to confirm. One without a full XI in its squad has nothing to decide. */
+export const isChoosing = (s: AuctionSession, side: number) => !!s.choosing && !s.choosing.ready.includes(side) && canComplete(s.sides[side], s.format);
+
+/** The XIs are final. Places left open are filled from the bench. */
+export function finishAuction(s: AuctionSession, now: string): AuctionSession {
+  requireChoosing(s);
+  return { ...s, sides: s.sides.map((x) => ({ ...x, picks: fillXi(x.picks, s.format) })), choosing: null, status: "finished", updatedAt: now };
+}
 
 const drafts = new WeakMap<AuctionSide, DraftSession>();
 /** A side's XI in the shape the draft screens and the rating rules use. */
 export function auctionDraft(s: AuctionSession, side: number): DraftSession {
   const own = s.sides[side];
-  const status = isFull(own) ? "complete" : s.status === "finished" ? "exhausted" : "in-progress";
+  const status = xiSize(own) === POSITIONS.length ? "complete" : s.status === "finished" ? "exhausted" : "in-progress";
   const known = drafts.get(own);
   if (known?.status === status) return known;
   const draft: DraftSession = {
@@ -226,7 +272,7 @@ export function auctionDraft(s: AuctionSession, side: number): DraftSession {
     updatedAt: s.updatedAt,
     status,
     rolls: [],
-    selections: own.picks.map(({ player, positionId }, i) => ({ positionId, rollIndex: i, selectedAt: s.createdAt, player })),
+    selections: own.picks.flatMap(({ player, positionId }, i) => (positionId === null ? [] : [{ positionId, rollIndex: i, selectedAt: s.createdAt, player }])),
   };
   drafts.set(own, draft);
   return draft;
@@ -241,7 +287,8 @@ export const asDuel = (s: AuctionSession): DuelSession => ({
   updatedAt: s.updatedAt,
   status: s.status,
   sides: s.sides.map(({ name }, i) => ({ name, draft: auctionDraft(s, i) })),
-  hideRatings: s.hideRatings,
+  // Ratings stay secret until the final XIs are in.
+  hideRatings: s.status !== "finished",
   slot: 0,
   turns: [],
 });

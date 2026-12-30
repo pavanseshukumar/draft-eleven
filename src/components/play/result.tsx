@@ -110,7 +110,7 @@ function DraftDetails({ duel, order, sales }: { duel: DuelSession; order: number
                           <div key={label} className="flex justify-between gap-2 pr-3"><dt className="text-quiet">{label}</dt><dd className="tnum font-semibold">{value}</dd></div>
                         ))
                       ) : (
-                        <div className="min-h-[4.05rem] text-quiet"><dt className="sr-only">Result</dt><dd>{sales ? "The auction ended before the XI was full." : "Ran out of rolls before the XI was full."}</dd></div>
+                        <div className="min-h-[4.05rem] text-quiet"><dt className="sr-only">Result</dt><dd>{sales ? "The squad couldn't make a full XI." : "Ran out of rolls before the XI was full."}</dd></div>
                       )}
                     </dl>
                     <XiColumn draft={duel.sides[side].draft} best={best} />

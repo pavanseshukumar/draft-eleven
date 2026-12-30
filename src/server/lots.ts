@@ -34,29 +34,37 @@ function candidates(format: Format): Map<string, Candidate[]> {
   return pool;
 }
 
-/** The next player for sale: someone who fits at least one of `sides`, and a place most of them need. Null when nobody is left. */
+/** The next player for sale: someone at least one of `sides` can take, for a place most of them need. Benches are for anyone. Null when nobody is left. */
 export function drawLot(s: AuctionSession, sides: number[]): SeasonPlayer | null {
   const buyers = sides.filter((i) => !isFull(s.sides[i]));
   const gone = new Set(s.sales.map((x) => x.player.player.id));
   const wanted = (sp: SeasonPlayer) => !gone.has(sp.player.id) && buyers.some((i) => cannotTake(s.sides[i], sp, s.format) === null);
   const pool = candidates(s.format);
-  const open = buyers.map((i) => new Set(openPositions(auctionDraft(s, i)).map((p) => p.id)));
-  let places = POSITIONS.map((p) => ({ id: p.id, weight: open.filter((o) => o.has(p.id)).length ** 2 })).filter((p) => p.weight > 0);
-  while (places.length > 0) {
-    let at = randomInt(places.reduce((sum, p) => sum + p.weight, 0));
-    const { id } = places.find((p) => (at -= p.weight) < 0)!;
-    const left = [...pool.get(id)!];
-    const found: Candidate[] = [];
-    while (left.length > 0 && found.length < 3) {
-      const i = randomInt(left.length);
-      const candidate = left[i];
-      left[i] = left.at(-1)!;
-      left.pop();
-      if (wanted(candidate.sp)) found.push(candidate);
+  const open = buyers.map((i) => {
+    const gaps = openPositions(auctionDraft(s, i));
+    return new Set((gaps.length > 0 ? gaps : POSITIONS).map((p) => p.id));
+  });
+  // Once nobody is left for the places people need, the rest can still fill their benches.
+  const needed = POSITIONS.map((p) => ({ id: p.id, weight: open.filter((o) => o.has(p.id)).length ** 2 }));
+  return pickFrom(needed.filter((p) => p.weight > 0)) ?? pickFrom(needed.filter((p) => p.weight === 0).map((p) => ({ ...p, weight: 1 })));
+
+  function pickFrom(places: { id: string; weight: number }[]): SeasonPlayer | null {
+    while (places.length > 0) {
+      let at = randomInt(places.reduce((sum, p) => sum + p.weight, 0));
+      const { id } = places.find((p) => (at -= p.weight) < 0)!;
+      const left = [...pool.get(id)!];
+      const found: Candidate[] = [];
+      while (left.length > 0 && found.length < 3) {
+        const i = randomInt(left.length);
+        const candidate = left[i];
+        left[i] = left.at(-1)!;
+        left.pop();
+        if (wanted(candidate.sp)) found.push(candidate);
+      }
+      // Half the time the best of three, so that players worth fighting over keep turning up.
+      if (found.length > 0) return (randomInt(2) ? found.reduce((a, b) => (b.rating > a.rating ? b : a)) : found[0]).sp;
+      places = places.filter((p) => p.id !== id);
     }
-    // Half the time the best of three, so that players worth fighting over keep turning up.
-    if (found.length > 0) return (randomInt(2) ? found.reduce((a, b) => (b.rating > a.rating ? b : a)) : found[0]).sp;
-    places = places.filter((p) => p.id !== id);
+    return null;
   }
-  return null;
 }

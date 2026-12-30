@@ -5,7 +5,7 @@
  * against the rules, then writes the next entry; every phone replays the same list to get the
  * same room. Two people acting at once compete for the same number, so only one of them succeeds.
  */
-import { closeAuction, createAuction, dropOut, hammer, movePlayer, openLot, placeBid, type AuctionSession } from "../auction/auction";
+import { closeAuction, confirmXi, createAuction, dropOut, finishAuction, hammer, movePlayer, openLot, placeBid, type AuctionSession } from "../auction/auction";
 import { groupPlayers, type CardPlayer, type CardSet } from "../cards/cards";
 import { COLORS, freeColor, isColor } from "../colors";
 import { isFormat, type Format } from "../config/formats";
@@ -24,7 +24,7 @@ export interface PartySettings {
   format: Format;
   /** For a turn, a clue or the first bid: see `GAMES[game].time`. */
   turnSeconds: number;
-  /** Snake Draft and Auction Room only. */
+  /** Snake Draft only. An auction always hides them until the result. */
   hideRatings: boolean;
   /** Trump Cards only. */
   callsEach: number;
@@ -73,11 +73,13 @@ export type PartyMove =
   | { type: "lot"; player: SeasonPlayer }
   | { type: "bid"; seat: string; amount: number }
   | { type: "drop"; seat: string }
-  /** Within their own XI. */
+  /** Within their own squad. `to` is a place or the bench. */
   | { type: "move"; seat: string; playerId: string; to: string }
   | { type: "hammer" }
-  /** The auction ended with places still open. */
+  /** The buying ended with places still open. */
   | { type: "close" }
+  /** Happy with their final XI. */
+  | { type: "ready"; seat: string }
   // Who Am I?
   | { type: "mystery"; sealed: string; clue: string }
   | { type: "clue"; clue: string }
@@ -85,6 +87,7 @@ export type PartyMove =
   /** `answer` is there when the guess is right. `name` is null when time ran out. */
   | { type: "guess"; name: string | null; answer?: Mystery }
   | { type: "reveal"; answer: Mystery }
+  /** Also ends an auction, when the XIs are in. */
   | { type: "finish" };
 
 export interface PartyEntry {
@@ -129,6 +132,7 @@ export type PartyAction =
   | { type: "answer"; turn: string; cell: number; playerId: string }
   | { type: "buzz"; turn: string }
   | { type: "drop"; turn: string }
+  | { type: "ready"; turn: string }
   | { type: "bid"; turn: string; amount: number }
   /** Belongs to no turn: an XI can be rearranged at any time. */
   | { type: "move"; playerId: string; to: string }
@@ -155,6 +159,7 @@ export function parseAction(raw: unknown): PartyAction | null {
     case "timeout":
     case "buzz":
     case "drop":
+    case "ready":
       return { type, turn };
     case "bid":
       return Number.isInteger(amount) ? { type, turn, amount: amount as number } : null;
@@ -220,7 +225,11 @@ export function seatOnClock(room: PartyRoom): PartySeat | null {
 export function turnDeadline(room: PartyRoom): number | null {
   if (!isPlaying(room)) return null;
   if (room.match!.game === "whoami") return Date.parse(room.match!.session.endsAt);
-  if (room.match!.game === "auction") return room.match!.session.lot && Date.parse(room.match!.session.lot.closesAt);
+  if (room.match!.game === "auction") {
+    const { lot, choosing } = room.match!.session;
+    const ends = choosing?.endsAt ?? lot?.closesAt;
+    return ends ? Date.parse(ends) : null;
+  }
   const seat = seatOnClock(room);
   if (!room.match || !seat) return null;
   const seconds = seat.away ? PARTY.awaySeconds : cardsShown(room.match) ? PARTY.revealSeconds : room.settings.turnSeconds;
@@ -267,6 +276,7 @@ export function turnKey(room: PartyRoom): string | null {
   const { match, matches } = room;
   if (!match || !isPlaying(room)) return null;
   if (match.game === "noughts") return `${matches}:${match.session.turns.length}`;
+  if (match.game === "auction" && match.session.choosing) return `${matches}:xi`;
   if (match.game === "auction") return `${matches}:${match.session.sales.length}:${match.session.lot?.bids ?? "none"}`;
   if (match.game === "whoami") {
     const round = whoRound(match.session);
@@ -371,7 +381,7 @@ function startMatch(room: PartyRoom, id: string, seed: number, names: string[], 
   const { game, format, hideRatings, callsEach, rounds, turnSeconds } = room.settings;
   // The server draws every roll and records it, so a draft never uses its seed.
   if (game === "draft") return { game, session: createDuel(id, 0, names, at, { format, hideRatings }) };
-  if (game === "auction") return { game, session: createAuction(id, names, at, { format, hideRatings }) };
+  if (game === "auction") return { game, session: createAuction(id, names, at, { format }) };
   if (game === "whoami") return { game, session: createWho(id, names, at, { format, rounds, clueSeconds: turnSeconds }) };
   if (game === "trumps") return { game, session: createTrumps(id, seed, names, cardsOf(room, cards).cards, at, { format, callsEach }) };
   return { game, session: createNoughts(id, seed, names, cardsOf(room, cards), at, format) };
@@ -479,6 +489,8 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
       return auction(movePlayer(auctionOf(room), sideOf(room, move.seat), move.playerId, move.to, at));
     case "hammer":
       return auction(hammer(auctionOf(room), at));
+    case "ready":
+      return auction(confirmXi(auctionOf(room), sideOf(room, move.seat), at));
     case "close":
       return auction(closeAuction(auctionOf(room), at));
     case "mystery":
@@ -492,6 +504,7 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
     case "reveal":
       return who(reveal(whoOf(room), move.answer, at), move.answer);
     case "finish":
+      if (room.match?.game === "auction") return auction(finishAuction(room.match.session, at));
       return who(finishWho(whoOf(room), at));
   }
 }

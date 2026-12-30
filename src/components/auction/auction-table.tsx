@@ -3,16 +3,14 @@
 import { useEffect, useState } from "react";
 import { TeamsSheet } from "@/components/draft/draft-table";
 import { OverseasMark } from "@/components/draft/player-list";
-import { latestRating, XiGrid } from "@/components/draft/xi-list";
+import { BenchGrid, XiGrid } from "@/components/draft/xi-list";
 import { Bar } from "@/components/layout/screen";
 import { Table, type Seat } from "@/components/play/table";
 import { Button } from "@/components/ui/button";
 import { SideDot } from "@/components/ui/row";
-import { asDuel, auctionDraft, canBid, cannotTake, maxBid, nextBid, type AuctionSession, type Sale } from "@/domain/auction/auction";
+import { asDuel, auctionDraft, benchOf, canBid, cannotTake, maxBid, nextBid, type AuctionSession, type Sale } from "@/domain/auction/auction";
 import { AUCTION, POSITIONS, positionName } from "@/domain/config/game-config";
 import { eligiblePositionIds } from "@/domain/eligibility/eligibility";
-import { displayRating } from "@/domain/rating/display";
-import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { displayName, recordLabel, type SeasonPlayer } from "@/domain/types";
 import { playerLine, roleLabel } from "@/lib/player-line";
 import { cn } from "@/lib/utils";
@@ -63,7 +61,6 @@ export function AuctionTable({
   const lowest = nextBid(lot);
   const name = (side: number) => (side === me ? "You" : match.sides[side].name);
   const draft = auctionDraft(match, home);
-  const rating = match.hideRatings ? null : latestRating(draft);
 
   const message = !open
     ? "Get ready"
@@ -79,7 +76,7 @@ export function AuctionTable({
               ? "Going, going…"
               : null;
 
-  const title = <h2 className="min-w-0 truncate text-lg">{me === null ? `${match.sides[home].name}'s XI` : "Your XI"}{rating !== null && <span className="font-normal text-quiet"> rated {rating}</span>}</h2>;
+  const title = <h2 className="min-w-0 truncate text-lg">{me === null ? `${match.sides[home].name}'s XI` : "Your XI"}</h2>;
   const everyXi = <Button variant="soft" className="h-11 shrink-0 px-4 text-sm" onClick={() => setTeamsOpen(true)}>Every XI</Button>;
 
   return (
@@ -92,7 +89,7 @@ export function AuctionTable({
         <div aria-live="polite" className="min-h-36">
           {open ? (
             <>
-              <LotPlayer sp={lot.player} hideRatings={match.hideRatings} />
+              <LotPlayer sp={lot.player} />
               <p className="mt-1.5 flex h-9 items-center gap-2 text-lg">
                 {lot.bid ? (
                   <><strong key={lot.bid.amount} className="tnum inline-block animate-roll-in text-2xl font-semibold">{crores(lot.bid.amount)}</strong> <span className="min-w-0 truncate">{name(lot.bid.side)}</span></>
@@ -104,7 +101,7 @@ export function AuctionTable({
           ) : last ? (
             <Sold sale={last} name={name} />
           ) : (
-            <><h2 className="text-3xl">The auction is about to start</h2><p className="mt-1">You each have {crores(AUCTION.purse)} for eleven players.</p></>
+            <><h2 className="text-3xl">The auction is about to start</h2><p className="mt-1">You each have {crores(AUCTION.purse)} for {AUCTION.squadSize} players.</p></>
           )}
         </div>
       }
@@ -140,22 +137,36 @@ export function AuctionTable({
           <li key={i} className={cn("flex min-w-0 items-center gap-2 text-sm", open && !canBid(match, i) && lot.bid?.side !== i && "opacity-55")}>
             <SideDot side={i} />
             <span className="min-w-0 flex-1 truncate">{name(i)}</span>
-            <span className="tnum shrink-0"><strong className="font-semibold">{crores(side.purse)}</strong> <span className="text-quiet">{side.picks.length}/{POSITIONS.length}</span></span>
+            <span className="tnum shrink-0"><strong className="font-semibold">{crores(side.purse)}</strong> <span className="text-quiet">{side.picks.length}/{AUCTION.squadSize}</span></span>
           </li>
         ))}
       </ul>
       {own && own.picks.length > 0 ? (
-        <ArrangeXi title={title} action={everyXi} side={own} draft={draft} hideRatings={match.hideRatings} onMove={onMove} />
+        <ArrangeXi title={title} action={everyXi} side={own} format={match.format} draft={draft} onMove={onMove} />
       ) : (
         <>
           <div className="mb-2 flex items-center justify-between gap-3">{title}{everyXi}</div>
-          <XiGrid draft={draft} hideRatings={match.hideRatings} />
+          <XiGrid draft={draft} hideRatings />
+          <BenchGrid players={benchOf(match.sides[home])} size={0} />
         </>
       )}
-      {teamsOpen && <TeamsSheet clock={seat.clock} duel={asDuel(match)} first={home} entries={null} left={(side) => `${crores(match.sides[side].purse)} left.`} onClose={() => setTeamsOpen(false)} />}
+      {teamsOpen && <SquadsSheet match={match} first={home} clock={seat.clock} onClose={() => setTeamsOpen(false)} />}
     </Table>
   );
 }
+
+/** Every squad, one at a time. */
+export const SquadsSheet = ({ match, first, clock, onClose }: { match: AuctionSession; first: number; clock: React.ReactNode; onClose: () => void }) => (
+  <TeamsSheet
+    clock={clock}
+    duel={asDuel(match)}
+    first={first}
+    entries={null}
+    left={(side) => `${match.sides[side].picks.length} of ${AUCTION.squadSize} bought, ${crores(match.sides[side].purse)} left.`}
+    bench={(side) => benchOf(match.sides[side])}
+    onClose={onClose}
+  />
+);
 
 const placesFor = (sp: SeasonPlayer) => {
   const ids = eligiblePositionIds(sp);
@@ -163,23 +174,15 @@ const placesFor = (sp: SeasonPlayer) => {
 };
 
 /** Who is up for sale, in what they did rather than how they look. */
-function LotPlayer({ sp, hideRatings }: { sp: SeasonPlayer; hideRatings: boolean }) {
+function LotPlayer({ sp }: { sp: SeasonPlayer }) {
   const { value, unit, note } = playerLine(sp);
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
-        <h2 className="flex items-center text-2xl"><span className="min-w-0">{displayName(sp.player)}</span><OverseasMark sp={sp} /></h2>
-        <p className="mt-0.5 text-sm">{recordLabel(sp.season)}. {roleLabel(sp)}</p>
-        <p className="text-sm"><strong className="font-semibold">{value} {unit}</strong>, {note[0].toLowerCase() + note.slice(1)}</p>
-        <p className="mt-0.5 text-sm text-quiet">Can play as {placesFor(sp).join(", ")}</p>
-      </div>
-      {!hideRatings && (
-        <p className="flex h-15 min-w-15 shrink-0 flex-col items-center justify-center rounded-2xl bg-white px-2">
-          <span className="tnum text-2xl leading-none font-semibold">{displayRating(rateSeasonPlayer(sp).overall)}</span>
-          <span className="text-xs text-quiet">rating</span>
-        </p>
-      )}
-    </div>
+    <>
+      <h2 className="flex items-center text-2xl"><span className="min-w-0">{displayName(sp.player)}</span><OverseasMark sp={sp} /></h2>
+      <p className="mt-0.5 text-sm">{recordLabel(sp.season)}. {roleLabel(sp)}</p>
+      <p className="text-sm"><strong className="font-semibold">{value} {unit}</strong>, {note[0].toLowerCase() + note.slice(1)}</p>
+      <p className="mt-0.5 text-sm text-quiet">Can play as {placesFor(sp).join(", ")}</p>
+    </>
   );
 }
 
