@@ -16,6 +16,7 @@ import { rateSeasonPlayer } from "@/domain/rating/rating";
 import { displayName, recordLabel, type SeasonPlayer } from "@/domain/types";
 import { playerLine, roleLabel } from "@/lib/player-line";
 import { cn } from "@/lib/utils";
+import { ArrangeXi } from "./arrange-xi";
 
 /** How much each button adds to the lowest bid allowed. */
 const RAISES = [0, 2, 5];
@@ -39,12 +40,14 @@ export function AuctionTable({
   clockOffset,
   onBid,
   onDrop,
+  onMove,
 }: {
   match: AuctionSession;
   seat: Seat;
   clockOffset: number;
   onBid: (amount: number) => void;
   onDrop: () => void;
+  onMove: (playerId: string, to: string) => void;
 }) {
   const lot = match.lot!;
   const me = seat.viewer ?? null;
@@ -76,11 +79,14 @@ export function AuctionTable({
               ? "Going, going…"
               : null;
 
+  const title = <h2 className="min-w-0 truncate text-lg">{me === null ? `${match.sides[home].name}'s XI` : "Your XI"}{rating !== null && <span className="font-normal text-quiet"> rated {rating}</span>}</h2>;
+  const everyXi = <Button variant="soft" className="h-11 shrink-0 px-4 text-sm" onClick={() => setTeamsOpen(true)}>Every XI</Button>;
+
   return (
     <Table
       game="auction"
       side={open ? (lot.bid?.side ?? home) : (last?.side ?? home)}
-      title={open ? `Player ${match.sales.length + 1}` : last ? "Sold" : "First up"}
+      title={open ? `Player ${match.sales.length + 1}` : last ? (last.side === null ? "Unsold" : "Sold") : "First up"}
       seat={seat}
       header={
         <div aria-live="polite" className="min-h-36">
@@ -138,11 +144,14 @@ export function AuctionTable({
           </li>
         ))}
       </ul>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <h2 className="min-w-0 truncate text-lg">{me === null ? `${match.sides[home].name}'s XI` : "Your XI"}{rating !== null && <span className="font-normal text-quiet"> rated {rating}</span>}</h2>
-        <Button variant="soft" className="h-11 px-4 text-sm" onClick={() => setTeamsOpen(true)}>Every XI</Button>
-      </div>
-      <XiGrid draft={draft} hideRatings={match.hideRatings} />
+      {own && own.picks.length > 0 ? (
+        <ArrangeXi title={title} action={everyXi} side={own} draft={draft} hideRatings={match.hideRatings} onMove={onMove} />
+      ) : (
+        <>
+          <div className="mb-2 flex items-center justify-between gap-3">{title}{everyXi}</div>
+          <XiGrid draft={draft} hideRatings={match.hideRatings} />
+        </>
+      )}
       {teamsOpen && <TeamsSheet clock={seat.clock} duel={asDuel(match)} first={home} entries={null} left={(side) => `${crores(match.sides[side].purse)} left.`} onClose={() => setTeamsOpen(false)} />}
     </Table>
   );
@@ -181,7 +190,7 @@ function Sold({ sale, name }: { sale: Sale; name: (side: number) => string }) {
     <>
       <h2 className="text-3xl">{player}</h2>
       <p className="mt-1 text-lg">
-        {sale.given ? <>Nobody bid, so {name(sale.side) === "You" ? "you get" : `${name(sale.side)} gets`} them for {crores(sale.price)}.</> : <>To {name(sale.side) === "You" ? "you" : name(sale.side)} for <strong className="tnum font-semibold">{crores(sale.price)}</strong>.</>}
+        To {name(sale.side) === "You" ? "you" : name(sale.side)} for <strong className="tnum font-semibold">{crores(sale.price)}</strong>.
       </p>
     </>
   );

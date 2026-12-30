@@ -17,16 +17,17 @@ export const latestRating = (d: DraftSession) => ratingProgression(d.selections.
 const slotName = (p: (typeof POSITIONS)[number]) =>
   positionName(p).replace("Opening Batter", "Opener").replace(/-order Batter$/, " order").replace("Wicketkeeper", "Keeper").replace("Fast Bowler", "Fast bowler");
 
-/** All eleven places at a glance. `last` fills the space after them. */
-export function XiGrid({ draft, entries, hideRatings, last }: { draft: DraftSession; entries?: PoolEntry[] | null; hideRatings: boolean; last?: React.ReactNode }) {
+/** All eleven places at a glance. `last` fills the space after them. With `tileProps`, each place is a button. */
+export function XiGrid({ draft, entries, hideRatings, last, tileProps }: { tileProps?: (positionId: string) => React.ComponentProps<"button">; draft: DraftSession; entries?: PoolEntry[] | null; hideRatings: boolean; last?: React.ReactNode }) {
   const tile = "flex min-h-[clamp(2.75rem,6.6dvh,3.5rem)] items-center justify-between gap-2 rounded-2xl px-3 py-1";
   return (
     <ol className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
       {BATTING_ORDER.map((pos) => {
         const picked = draft.selections.find((s) => s.positionId === pos.id)?.player;
         const fit = entries?.filter((e) => e.available && e.openEligible.some((p) => p.id === pos.id)).length;
-        return (
-          <li key={pos.id} className={cn(tile, picked ? "bg-tint" : "bg-mist text-quiet")}>
+        const look = cn(tile, picked ? "bg-tint" : "bg-mist text-quiet");
+        const content = (
+          <>
             <span className="min-w-0">
               <span className={cn("block truncate", picked ? "text-xs" : "text-sm font-medium")}>{slotName(pos)}</span>
               {picked && (
@@ -38,6 +39,13 @@ export function XiGrid({ draft, entries, hideRatings, last }: { draft: DraftSess
               {!picked && fit !== undefined && <span className="block text-xs">{fit === 0 ? "None here" : `${fit} here`}</span>}
             </span>
             {picked && !hideRatings && <span className="tnum font-semibold"><span className="sr-only">Rated </span>{displayRating(rateSeasonPlayer(picked).overall)}</span>}
+          </>
+        );
+        if (!tileProps) return <li key={pos.id} className={look}>{content}</li>;
+        const { className, ...props } = tileProps(pos.id);
+        return (
+          <li key={pos.id} className="grid min-w-0">
+            <button type="button" {...props} className={cn(look, "min-w-0 text-left", className)}>{content}</button>
           </li>
         );
       })}

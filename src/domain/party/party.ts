@@ -5,7 +5,7 @@
  * against the rules, then writes the next entry; every phone replays the same list to get the
  * same room. Two people acting at once compete for the same number, so only one of them succeeds.
  */
-import { closeAuction, createAuction, dropOut, hammer, openLot, placeBid, type AuctionSession } from "../auction/auction";
+import { closeAuction, createAuction, dropOut, hammer, movePlayer, openLot, placeBid, type AuctionSession } from "../auction/auction";
 import { groupPlayers, type CardPlayer, type CardSet } from "../cards/cards";
 import { COLORS, freeColor, isColor } from "../colors";
 import { isFormat, type Format } from "../config/formats";
@@ -73,9 +73,10 @@ export type PartyMove =
   | { type: "lot"; player: SeasonPlayer }
   | { type: "bid"; seat: string; amount: number }
   | { type: "drop"; seat: string }
-  /** `give` hands the player out if nobody bid. */
-  | { type: "hammer"; give?: boolean }
-  /** The auction ran out of players anyone could use. */
+  /** Within their own XI. */
+  | { type: "move"; seat: string; playerId: string; to: string }
+  | { type: "hammer" }
+  /** The auction ended with places still open. */
   | { type: "close" }
   // Who Am I?
   | { type: "mystery"; sealed: string; clue: string }
@@ -129,11 +130,13 @@ export type PartyAction =
   | { type: "buzz"; turn: string }
   | { type: "drop"; turn: string }
   | { type: "bid"; turn: string; amount: number }
+  /** Belongs to no turn: an XI can be rearranged at any time. */
+  | { type: "move"; playerId: string; to: string }
   | { type: "guess"; turn: string; playerId: string };
 
 export function parseAction(raw: unknown): PartyAction | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { type, turn, name, playerKey, positionId, stat, cell, playerId, color, settings, amount } = raw as Record<string, unknown>;
+  const { type, turn, name, playerKey, positionId, stat, cell, playerId, color, settings, amount, to } = raw as Record<string, unknown>;
   if (type === "start" || type === "leave" || type === "back" || type === "lobby" || type === "stop" || type === "pause" || type === "resume") return { type };
   if (type === "join") return typeof name === "string" ? { type, name } : null;
   if (type === "color") return isColor(color) ? { type, color } : null;
@@ -141,6 +144,7 @@ export function parseAction(raw: unknown): PartyAction | null {
     const parsed = parseSettings(settings);
     return parsed && { type, settings: parsed };
   }
+  if (type === "move") return typeof playerId === "string" && typeof to === "string" ? { type, playerId, to } : null;
   if (typeof turn !== "string") return null;
   switch (type) {
     case "roll":
@@ -471,8 +475,10 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
       return auction(placeBid(auctionOf(room), sideOf(room, move.seat), move.amount, at));
     case "drop":
       return auction(dropOut(auctionOf(room), sideOf(room, move.seat), at));
+    case "move":
+      return auction(movePlayer(auctionOf(room), sideOf(room, move.seat), move.playerId, move.to, at));
     case "hammer":
-      return auction(hammer(auctionOf(room), at, move.give));
+      return auction(hammer(auctionOf(room), at));
     case "close":
       return auction(closeAuction(auctionOf(room), at));
     case "mystery":

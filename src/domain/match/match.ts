@@ -133,7 +133,7 @@ const list = (names: string[]) => (names.length < 2 ? names.join() : `${names.sl
 /** The average player rating on the display scale. Averaging first keeps the order of the totals that break a tie. */
 export const tieBreakScore = (ratingSum: number) => scaleRating(ratingSum / POSITIONS.length).toFixed(2);
 
-function draftSummary(s: DuelSession): MatchSummary {
+function draftSummary(s: DuelSession, noResult: string): MatchSummary {
   const { scores, standings, outcome } = duelResult(s);
   const name = (side: number) => s.sides[side].name;
   const rating = (side: number) => displayRating(scores[side].strength.overall);
@@ -144,7 +144,7 @@ function draftSummary(s: DuelSession): MatchSummary {
     score: rank === null ? `${s.sides[side].draft.selections.length}/${POSITIONS.length}` : String(rating(side)),
   }));
   if (outcome.kind === "no-result")
-    return { headline: "No result", detail: "Nobody completed an XI before running out of rolls.", winner: null, players };
+    return { headline: "No result", detail: noResult, winner: null, players };
   if (outcome.kind === "draw")
     return { headline: "It's a draw", detail: `${list(outcome.sides.map(name))} finished level on every measure.`, winner: null, players };
   const { winner, by } = outcome;
@@ -207,8 +207,8 @@ function whoSummary(s: WhoSession): MatchSummary {
 
 /** How a finished match went. */
 export function summarize(m: Match): MatchSummary {
-  if (m.game === "draft") return draftSummary(m.session);
-  if (m.game === "auction") return draftSummary(asDuel(m.session));
+  if (m.game === "draft") return draftSummary(m.session, "Nobody completed an XI before running out of rolls.");
+  if (m.game === "auction") return draftSummary(asDuel(m.session), "The auction ended before anybody completed an XI.");
   if (m.game === "whoami") return whoSummary(m.session);
   return m.game === "trumps" ? trumpsSummary(m.session) : noughtsSummary(m.session);
 }

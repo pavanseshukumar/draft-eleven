@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomInt } from "node:crypto";
-import { AuctionRuleError, canBid, isFull } from "@/domain/auction/auction";
+import { AuctionRuleError, canBid } from "@/domain/auction/auction";
 import { PARTY, WHOAMI } from "@/domain/config/game-config";
 import { DraftRuleError } from "@/domain/draft/draft";
 import { activeSide, DuelRuleError, duelCanSkip, duelEvaluate, duelReroll, duelRoll, pendingRollFor, type DuelSession } from "@/domain/duel/duel";
@@ -211,23 +211,14 @@ const after = (room: PartyRoom, moves: PartyMove[], at: string) => moves.reduce(
 /** The sides whose players are still in the room. */
 const present = (room: PartyRoom) => room.order.flatMap((id, side) => (seatOf(room, id)!.left ? [] : [side]));
 
-/** Brings up the next player for sale. Once only people who left have gaps, fills those at once. */
-function nextLot(room: PartyRoom, at: string): PartyMove[] {
-  const moves: PartyMove[] = [];
-  let r = room;
-  while (r.match?.game === "auction" && r.match.session.status === "in-progress") {
-    const s = r.match.session;
-    const here = present(r).filter((i) => !isFull(s.sides[i]));
-    const player = drawLot(s, here.length > 0 ? here : s.sides.map((_, i) => i));
-    const add: PartyMove[] = !player ? [{ type: "close" }] : here.length > 0 ? [{ type: "lot", player }] : [{ type: "lot", player }, { type: "hammer", give: true }];
-    moves.push(...add);
-    if (player && here.length > 0) break;
-    r = after(r, add, at);
-  }
-  return moves;
+/** Brings up the next player for sale, or ends the auction when nobody here has gaps or no player is left for them. */
+function nextLot(room: PartyRoom): PartyMove[] {
+  if (room.match?.game !== "auction" || room.match.session.status !== "in-progress") return [];
+  const player = drawLot(room.match.session, present(room));
+  return [player ? { type: "lot", player } : { type: "close" }];
 }
 
-const sell = (room: PartyRoom, at: string): PartyMove[] => [{ type: "hammer" }, ...nextLot(after(room, [{ type: "hammer" }], at), at)];
+const sell = (room: PartyRoom, at: string): PartyMove[] => [{ type: "hammer" }, ...nextLot(after(room, [{ type: "hammer" }], at))];
 
 /** A move in an auction. The lot ends early when nobody could or would bid higher. */
 function inAuction(room: PartyRoom, moves: PartyMove[], at: string): PartyMove[] {
@@ -261,8 +252,8 @@ function missed(room: PartyRoom, name: string | null, at: string): PartyMove[] {
 }
 
 /** What happens by itself at the start of a match. */
-const opening = (room: PartyRoom, at: string): PartyMove[] =>
-  room.match?.game === "auction" ? nextLot(room, at) : room.match?.game === "whoami" ? [nextMystery(room)] : [];
+const opening = (room: PartyRoom): PartyMove[] =>
+  room.match?.game === "auction" ? nextLot(room) : room.match?.game === "whoami" ? [nextMystery(room)] : [];
 
 /** The next step of a round of Who Am I? when its time is up. */
 function whoTimeUp(room: PartyRoom, at: string): PartyMove[] {
@@ -325,7 +316,7 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
     case "start": {
       if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can start the match.");
       const start: PartyMove = { type: "start", order: shuffled(room.seats.map((s) => s.id)), seed: randomInt(2 ** 32) };
-      return [start, ...opening(after(room, [start], at), at)];
+      return [start, ...opening(after(room, [start], at))];
     }
     case "lobby":
       if (hostOf(room)?.id !== seat) throw new PartyRuleError("Only the host can start another match.");
@@ -351,6 +342,8 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
   // Two people reaching for it at once want the same thing.
   if (action.type === "pause") return room.paused ? [] : [...back, { type: "pause", seat }];
   if (action.type === "resume") return room.paused ? [...back, { type: "resume", seat }] : [];
+
+  if (action.type === "move") return [...back, { type: "move", seat, playerId: action.playerId, to: action.to }];
 
   // Games where everyone plays at once.
   if (action.type === "buzz" || action.type === "guess" || action.type === "bid" || action.type === "drop") {

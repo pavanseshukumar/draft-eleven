@@ -418,6 +418,7 @@ function LiveMatch({
         clockOffset={clockOffset}
         onBid={(amount) => act({ type: "bid", turn: actionKey(room, "bid")!, amount }, [{ type: "bid", seat: me!.id, amount }])}
         onDrop={() => act({ type: "drop", turn: actionKey(room, "drop")! }, [{ type: "drop", seat: me!.id }])}
+        onMove={(playerId, to) => act({ type: "move", playerId, to }, [{ type: "move", seat: me!.id, playerId, to }])}
       />
     );
 

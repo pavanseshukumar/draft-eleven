@@ -53,7 +53,7 @@ export function Result({ match, actions, note }: { match: Match; actions: React.
         {players.map((p) => (
           <li key={p.side} className={ROW}>
             <SideMark side={p.side} name={p.name} />
-            <RowText name={p.name} note={p.rank === null ? "Ran out of rolls" : p.rank === 1 && winner === null ? "Level at the top" : PLACE[p.rank - 1]} />
+            <RowText name={p.name} note={p.rank === null ? (match.game === "auction" ? "XI not full" : "Ran out of rolls") : p.rank === 1 && winner === null ? "Level at the top" : PLACE[p.rank - 1]} />
             <Chip value={p.score} unit={p.rank === null ? "picked" : UNIT[match.game][p.score === "1" ? 0 : 1]} strong={p.side === winner} />
           </li>
         ))}
@@ -110,7 +110,7 @@ function DraftDetails({ duel, order, sales }: { duel: DuelSession; order: number
                           <div key={label} className="flex justify-between gap-2 pr-3"><dt className="text-quiet">{label}</dt><dd className="tnum font-semibold">{value}</dd></div>
                         ))
                       ) : (
-                        <div className="min-h-[4.05rem] text-quiet"><dt className="sr-only">Result</dt><dd>Ran out of rolls before the XI was full.</dd></div>
+                        <div className="min-h-[4.05rem] text-quiet"><dt className="sr-only">Result</dt><dd>{sales ? "The auction ended before the XI was full." : "Ran out of rolls before the XI was full."}</dd></div>
                       )}
                     </dl>
                     <XiColumn draft={duel.sides[side].draft} best={best} />

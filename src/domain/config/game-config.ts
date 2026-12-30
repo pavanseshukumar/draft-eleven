@@ -151,8 +151,6 @@ export const AUCTION = {
   soldSeconds: 3,
   /** A bid that was on its way when the clock ran out still counts this much later. */
   graceMs: 800,
-  /** Unsold players allowed, per person. After that, one nobody bids for is handed out. */
-  unsoldPerPlayer: 3,
   /** Only players with enough matches in the season (IPL) or the career come up. */
   minSeasonMatches: 7,
   minCareerMatches: 20,

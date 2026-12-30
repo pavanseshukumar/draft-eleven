@@ -1,7 +1,8 @@
 /**
  * Auction Room. Players come up one at a time and everyone bids at once from a purse of their own.
  * The highest bid when the clock runs out wins. Winners go into an XI under the normal team rules,
- * and are moved between places when that makes room. When every XI is full, the best team rating wins.
+ * and are moved between places when that makes room. A player nobody bids for goes unsold: nobody is
+ * ever given one. When every XI is full, the best team rating wins.
  */
 import { FORMATS, type Format } from "../config/formats";
 import { AUCTION, POSITIONS } from "../config/game-config";
@@ -14,6 +15,8 @@ import type { SeasonPlayer } from "../types";
 export interface AuctionPick {
   player: SeasonPlayer;
   price: number;
+  /** Their place in the XI. */
+  positionId: string;
 }
 
 export interface AuctionSide {
@@ -39,8 +42,6 @@ export interface Sale {
   player: SeasonPlayer;
   side: number | null;
   price: number;
-  /** Nobody bid, and the player was handed to whoever had the most gaps. */
-  given: boolean;
 }
 
 export interface AuctionSession {
@@ -82,22 +83,39 @@ function places(sp: SeasonPlayer): string[] {
   return ids;
 }
 
-/** A place for every player, in the order given, or null when they don't all fit in one XI. */
-export function arrange(players: SeasonPlayer[]): string[] | null {
-  const holder = new Map<string, number>();
-  const seat = (i: number, tried: Set<string>): boolean =>
-    places(players[i]).some((id) => {
+/**
+ * A place for every player of an XI and one more, in that order, or null when they don't all fit.
+ * Nobody moves if the new player has an open place to go to.
+ */
+function arrange(picks: AuctionPick[], sp: SeasonPlayer): string[] | null {
+  const players = [...picks.map((p) => p.player), sp];
+  const holder = new Map(picks.map((p, i) => [p.positionId, i]));
+  const seat = (i: number, tried: Set<string>): boolean => {
+    const open = places(players[i]).find((id) => !holder.has(id));
+    if (open) {
+      holder.set(open, i);
+      return true;
+    }
+    return places(players[i]).some((id) => {
       if (tried.has(id)) return false;
       tried.add(id);
-      const other = holder.get(id);
-      if (other !== undefined && !seat(other, tried)) return false;
+      if (!seat(holder.get(id)!, tried)) return false;
       holder.set(id, i);
       return true;
     });
-  if (!players.every((_, i) => seat(i, new Set()))) return null;
+  };
+  if (!seat(picks.length, new Set())) return null;
   const out: string[] = [];
   for (const [id, i] of holder) out[i] = id;
   return out;
+}
+
+/** Whether a player can go to a place. Whoever is there has to be able to swap with them. */
+export function canMove(side: AuctionSide, playerId: string, to: string): boolean {
+  const pick = side.picks.find((p) => p.player.player.id === playerId);
+  if (!pick || pick.positionId === to || !places(pick.player).includes(to)) return false;
+  const other = side.picks.find((p) => p.positionId === to);
+  return !other || places(other.player).includes(pick.positionId);
 }
 
 export const isFull = (side: AuctionSide) => side.picks.length >= POSITIONS.length;
@@ -112,7 +130,7 @@ export function cannotTake(side: AuctionSide, sp: SeasonPlayer, format: Format):
     return `You have ${maxOverseas} overseas players already.`;
   if (maxPerTeam !== null && own.filter((p) => p.season.franchiseId === sp.season.franchiseId).length >= maxPerTeam)
     return `You have ${maxPerTeam} players from ${sp.season.teamName} already.`;
-  return arrange([...own, sp]) ? null : "No open place in your XI for this player.";
+  return arrange(side.picks, sp) ? null : "No open place in your XI for this player.";
 }
 
 /** The most a side can bid and still afford the base price for every place left after this one. */
@@ -161,34 +179,36 @@ export function dropOut(s: AuctionSession, side: number, now: string): AuctionSe
   return lot.out.includes(side) ? s : { ...s, lot: { ...lot, out: [...lot.out, side] }, updatedAt: now };
 }
 
-export const unsold = (s: AuctionSession) => s.sales.filter((x) => x.side === null).length;
-/** After this many unsold players, one nobody bids for is handed out, so an auction always ends. */
-export const unsoldAllowed = (s: AuctionSession) => AUCTION.unsoldPerPlayer * s.sides.length;
-
-/** Ends the lot. `give` hands a player nobody bid for to whoever has the most gaps, whatever has gone unsold. */
-export function hammer(s: AuctionSession, now: string, give = false): AuctionSession {
-  const lot = requireLot(s);
-  let to = lot.bid?.side ?? null;
-  const given = to === null && (give || unsold(s) >= unsoldAllowed(s));
-  if (given)
-    to =
-      s.sides
-        .map((_, i) => i)
-        .filter((i) => cannotTake(s.sides[i], lot.player, s.format) === null)
-        .sort((a, b) => s.sides[a].picks.length - s.sides[b].picks.length || s.sides[b].purse - s.sides[a].purse || a - b)[0] ?? null;
-  const price = to === null ? 0 : (lot.bid?.amount ?? AUCTION.basePrice);
-  const sides = s.sides.map((x, i) => (i === to ? { ...x, purse: x.purse - price, picks: [...x.picks, { player: lot.player, price }] } : x));
+/** Ends the lot. The highest bidder gets the player, and without a bid nobody does. */
+export function hammer(s: AuctionSession, now: string): AuctionSession {
+  const { player, bid } = requireLot(s);
+  const sides = s.sides.map((x, i) => {
+    if (i !== bid?.side) return x;
+    // Nobody can bid for a player who doesn't fit.
+    const at = arrange(x.picks, player)!;
+    return { ...x, purse: x.purse - bid.amount, picks: [...x.picks, { player, price: bid.amount, positionId: "" }].map((p, n) => ({ ...p, positionId: at[n] })) };
+  });
   return {
     ...s,
     sides,
     lot: null,
-    sales: [...s.sales, { player: lot.player, side: to, price, given: given && to !== null }],
+    sales: [...s.sales, { player, side: bid?.side ?? null, price: bid?.amount ?? 0 }],
     status: sides.every(isFull) ? "finished" : "in-progress",
     updatedAt: now,
   };
 }
 
-/** Ends an auction that has run out of players anyone can use. */
+/** Moves a player to another place in their XI, at any time. They swap with whoever is there. */
+export function movePlayer(s: AuctionSession, side: number, playerId: string, to: string, now: string): AuctionSession {
+  if (s.status !== "in-progress") throw new AuctionRuleError("This match is over.");
+  const own = s.sides[side];
+  if (!canMove(own, playerId, to)) throw new AuctionRuleError("That player can't move there.");
+  const from = own.picks.find((p) => p.player.player.id === playerId)!.positionId;
+  const picks = own.picks.map((p) => (p.player.player.id === playerId ? { ...p, positionId: to } : p.positionId === to ? { ...p, positionId: from } : p));
+  return { ...s, sides: s.sides.map((x, i) => (i === side ? { ...x, picks } : x)), updatedAt: now };
+}
+
+/** Ends an auction with places still open: nobody is left to buy, or nobody left to sell. */
 export const closeAuction = (s: AuctionSession, now: string): AuctionSession => ({ ...s, lot: null, status: "finished", updatedAt: now });
 
 const drafts = new WeakMap<AuctionSide, DraftSession>();
@@ -198,8 +218,6 @@ export function auctionDraft(s: AuctionSession, side: number): DraftSession {
   const status = isFull(own) ? "complete" : s.status === "finished" ? "exhausted" : "in-progress";
   const known = drafts.get(own);
   if (known?.status === status) return known;
-  const players = own.picks.map((p) => p.player);
-  const at = arrange(players)!;
   const draft: DraftSession = {
     id: `${s.id}:${side}`,
     format: s.format,
@@ -208,7 +226,7 @@ export function auctionDraft(s: AuctionSession, side: number): DraftSession {
     updatedAt: s.updatedAt,
     status,
     rolls: [],
-    selections: players.map((player, i) => ({ positionId: at[i], rollIndex: i, selectedAt: s.createdAt, player })),
+    selections: own.picks.map(({ player, positionId }, i) => ({ positionId, rollIndex: i, selectedAt: s.createdAt, player })),
   };
   drafts.set(own, draft);
   return draft;

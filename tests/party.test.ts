@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auctionDraft, canBid, nextBid, type AuctionSession } from "@/domain/auction/auction";
+import { auctionDraft, canBid, canMove, nextBid, type AuctionSession, type AuctionSide } from "@/domain/auction/auction";
 import { AUCTION, PARTY, POSITIONS, WHOAMI } from "@/domain/config/game-config";
 import { rerollsRemaining } from "@/domain/draft/draft";
 import { activeSide, duelEvaluate, duelResult } from "@/domain/duel/duel";
@@ -24,6 +24,7 @@ import {
   type PartySettings,
 } from "@/domain/party/party";
 import { isEmoji, type Reaction } from "@/domain/party/reactions";
+import { eligiblePositionIds } from "@/domain/eligibility/eligibility";
 import { validateTeam } from "@/domain/team/validation";
 import { groupPlayers } from "@/domain/cards/cards";
 import type { DuelSession } from "@/domain/duel/duel";
@@ -569,15 +570,25 @@ describe("party auction", () => {
     expect(p.history.u0[0].xis!.every((x) => x.picks.length === 11)).toBe(true);
   });
 
-  it("ends by itself when nobody ever bids", async () => {
+  it("leaves players nobody bids for unsold, and ends when there is nobody left to sell", async () => {
     const p = await setup(["A", "B"], SALE);
     await p.act("u0", { type: "start" });
     let lots = 0;
-    for (; auctionOf(await p.room()).status === "in-progress" && lots < 100; lots++) {
-      p.wait(20);
-      await p.act("u1", { type: "timeout", turn: turnKey(await p.room())! });
+    for (; auctionOf(await p.room()).status === "in-progress" && lots < 1000; lots++) {
+      const turn = lotKey(await p.room());
+      if (lots % 2) {
+        p.wait(20);
+        await p.act("u1", { type: "timeout", turn: turnKey(await p.room())! });
+      } else for (const id of p.ids) await p.act(id, { type: "drop", turn });
     }
-    expect(lots).toBe(AUCTION.unsoldPerPlayer * 2 + 22);
+    const r = await p.room();
+    const s = auctionOf(r);
+    expect(s.status).toBe("finished");
+    expect(s.sales).toHaveLength(lots);
+    expect(lots).toBeGreaterThan(100);
+    expect(s.sales.every((x) => x.side === null)).toBe(true);
+    expect(s.sides.every((x) => x.picks.length === 0 && x.purse === AUCTION.purse)).toBe(true);
+    expect(summarize(r.match!)).toMatchObject({ headline: "No result", winner: null });
   });
 
   it("takes the first of two equal bids, a late one still on its way, and nothing after the hammer", async () => {
@@ -607,7 +618,47 @@ describe("party auction", () => {
     await expect(p.act("u2", { type: "bid", turn: first, amount: 7 })).rejects.toThrow("The hammer has fallen");
   });
 
-  it("fills the XIs of people who left once nobody else is buying", async () => {
+  it("lets people rearrange their own XI, and keeps it that way when there is room", async () => {
+    const p = await setup(["A", "B"], SALE);
+    await p.act("u0", { type: "start" });
+    const own = (r: PartyRoom, id = "u0") => auctionOf(r).sides[r.order.indexOf(id)];
+    const fits = (side: AuctionSide, playerId: string) => POSITIONS.filter((x) => canMove(side, playerId, x.id));
+    let moved = 0;
+    let swapped = 0;
+    for (let guard = 0; guard < 300 && own(await p.room()).picks.length < 11; guard++) {
+      let r = await p.room();
+      if (canBid(auctionOf(r), r.order.indexOf("u0"))) await p.act("u0", { type: "bid", turn: lotKey(r), amount: 1 });
+      await p.act("u1", { type: "drop", turn: lotKey(r) });
+      r = await p.room();
+      for (const { player: { player: { id } }, positionId: from } of own(r).picks) {
+        const to = fits(own(r), id)[0]?.id;
+        if (!to) continue;
+        const before = own(r);
+        const other = before.picks.find((x) => x.positionId === to);
+        await p.act("u0", { type: "move", playerId: id, to });
+        const after = own((r = await p.room()));
+        expect(after.picks.find((x) => x.player.player.id === id)!.positionId).toBe(to);
+        if (other) expect(after.picks.find((x) => x.player.player.id === other.player.player.id)!.positionId).toBe(from);
+        expect(new Set(after.picks.map((x) => x.positionId)).size).toBe(after.picks.length);
+        expect(after.purse).toBe(before.purse);
+        expect(auctionDraft(auctionOf(r), r.order.indexOf("u0")).selections.every((x) => eligiblePositionIds(x.player).includes(x.positionId))).toBe(true);
+        if (other) swapped++;
+        else moved++;
+        break;
+      }
+      const [first] = own(r).picks;
+      if (!first) continue;
+      const playerId = first.player.player.id;
+      await expect(p.act("u1", { type: "move", playerId, to: "bowler" })).rejects.toThrow("can't move there");
+      const wrong = POSITIONS.find((x) => !eligiblePositionIds(first.player).includes(x.id))!.id;
+      for (const to of [wrong, first.positionId, "nowhere"]) await expect(p.act("u0", { type: "move", playerId, to })).rejects.toThrow("can't move there");
+    }
+    expect(moved).toBeGreaterThan(0);
+    expect(moved + swapped).toBeGreaterThan(3);
+    expect(own(await p.room()).picks).toHaveLength(11);
+  });
+
+  it("ends once everyone still here is full, and gives nobody to people who left", async () => {
     const p = await setup(["A", "B"], SALE);
     await p.act("u0", { type: "start" });
     await p.act("u1", { type: "leave" });
@@ -618,7 +669,9 @@ describe("party auction", () => {
     }
     const s = auctionOf(await p.room());
     expect(s.status).toBe("finished");
-    expect(s.sides.map((x) => x.picks.length)).toEqual([11, 11]);
+    const { order, match } = await p.room();
+    expect(order.map((id, side) => [id, s.sides[side].picks.length]).sort()).toEqual([["u0", 11], ["u1", 0]]);
+    expect(summarize(match!).winner).toBe(order.indexOf("u0"));
   });
 });
 
