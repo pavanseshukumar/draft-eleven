@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AppScreen } from "@/components/layout/app-screen";
+import { InstallButton } from "@/components/layout/install-button";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Confirm } from "@/components/ui/sheet";
@@ -57,6 +58,7 @@ export function AccountPage() {
         </form>
 
         <div className="mt-10 flex flex-wrap gap-2">
+          <InstallButton variant="soft" label="Install the app" />
           <Button variant="soft" disabled={busy} onClick={() => run(() => signOut(firebaseAuth()))}>Sign out</Button>
           {account.hasPassword && account.email && (
             <Button variant="soft" disabled={busy} onClick={() => run(() => sendPasswordResetEmail(firebaseAuth(), account.email!), "Check your email for a link to change your password.")}>

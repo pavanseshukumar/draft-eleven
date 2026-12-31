@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { CircleUserRound, History, Swords } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { InstallButton } from "./install-button";
 import { Dock, Screen, Wordmark } from "./screen";
 
 const TABS = [
@@ -21,18 +22,21 @@ export function AppScreen({ header, children }: { header: React.ReactNode; child
       top={
         <>
           <Link href="/" className="-mx-2 flex min-h-11 items-center rounded-lg px-2"><Wordmark /></Link>
-          <nav aria-label="Main" className="hidden gap-1 md:flex">
-            {TABS.map(({ href, label }) => (
-              <Link
-                key={href}
-                href={href}
-                aria-current={isCurrent(href) ? "page" : undefined}
-                className={cn("flex h-11 items-center rounded-full px-5 font-medium transition-colors", isCurrent(href) ? "bg-ink text-white" : "hover:bg-white/60")}
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
+          <div className="flex items-center gap-2">
+            {path === "/" && <InstallButton variant="white" className="h-11 px-4" />}
+            <nav aria-label="Main" className="hidden gap-1 md:flex">
+              {TABS.map(({ href, label }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={isCurrent(href) ? "page" : undefined}
+                  className={cn("flex h-11 items-center rounded-full px-5 font-medium transition-colors", isCurrent(href) ? "bg-ink text-white" : "hover:bg-white/60")}
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+          </div>
         </>
       }
       header={header}
