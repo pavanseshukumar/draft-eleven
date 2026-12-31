@@ -89,7 +89,7 @@ export function PlayerSheet({
   onClose,
 }: {
   entry: PoolEntry | null;
-  side: number;
+  side: number | null;
   /** Time left, in party mode. */
   clock?: React.ReactNode;
   team: SeasonPlayer[];

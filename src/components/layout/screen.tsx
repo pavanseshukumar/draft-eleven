@@ -5,57 +5,72 @@ import { useSideColor } from "@/components/ui/side-colors";
 
 /**
  * Every page: a soft colour with the one thing to know on it, and a white sheet with the details.
- * `side` is the player whose colours fill the screen.
+ * `side` is the player whose colours fill the top section. The rest takes them too, unless `base` says otherwise.
  */
 export function Screen({
-  side = 0,
+  side = null,
+  base = side,
   top,
   header,
   children,
-  bar,
+  dock,
   fit = false,
   pinned = false,
 }: {
-  side?: number;
+  side?: number | null;
+  /** Whose colours the sheet and the dock have. In a match they stay the same while `side` changes. */
+  base?: number | null;
   /** The slim first row: whose turn it is, or the app's name. */
   top?: React.ReactNode;
   header?: React.ReactNode;
   children: React.ReactNode;
-  /** Floats at the bottom of the screen. */
-  bar?: React.ReactNode;
+  /** A `Dock`. Leave it out when there is nothing to do. */
+  dock?: React.ReactNode;
   /** Leaves little space at the end, for a page meant to be seen without scrolling. */
   fit?: boolean;
   /** Keeps the first row on screen while the rest scrolls. It is 4rem high. */
   pinned?: boolean;
 }) {
+  const color = useSideColor(side);
   const first = top && <div className="flex min-h-16 items-center justify-between gap-3">{top}</div>;
   return (
-    <div data-side={useSideColor(side)} className="flex min-h-dvh flex-col bg-tint text-ink">
-      <div className={cn("bg-tint pt-[env(safe-area-inset-top)]", pinned && "sticky top-0 z-20")}>
+    <div data-side={useSideColor(base)} className="flex min-h-dvh flex-col bg-white text-ink">
+      <div data-side={color} className={cn("bg-tint pt-[env(safe-area-inset-top)] text-ink", pinned && "sticky top-0 z-20")}>
         {pinned && <div className="mx-auto w-full max-w-5xl px-6">{first}</div>}
       </div>
-      <header className={cn("mx-auto w-full max-w-5xl px-6", pinned ? "pb-5" : "pb-6", fit && "short:pb-4")}>
-        {!pinned && first}
-        {header && <div className={cn("animate-appear", pinned ? "pt-1" : "pt-2", fit && "short:pt-0")}>{header}</div>}
+      {/* Runs on under the sheet's rounded corners. */}
+      <header data-side={color} className="bg-tint pb-7 text-ink">
+        <div className={cn("mx-auto w-full max-w-5xl px-6", pinned ? "pb-4" : "pb-6", fit && "short:pb-4")}>
+          {!pinned && first}
+          {header && <div className={cn("animate-appear", pinned ? "pt-1" : "pt-2", fit && "short:pt-0")}>{header}</div>}
+        </div>
       </header>
-      <main className="flex-1 rounded-t-[28px] bg-white">
-        <div className={cn("mx-auto w-full max-w-5xl animate-appear px-6 pt-3", bar ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : fit ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-12")}>{children}</div>
+      <main className="relative -mt-7 flex-1 rounded-t-[28px] bg-white">
+        <div className={cn("mx-auto w-full max-w-5xl animate-appear px-6 pt-3", dock ? "pb-6" : fit ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-[max(2.5rem,env(safe-area-inset-bottom))]")}>{children}</div>
       </main>
-      {bar}
+      {dock}
     </div>
   );
 }
 
-/** The ink bar at the bottom of the screen. */
-export function Bar({ className, children }: { className?: string; children: React.ReactNode }) {
+/**
+ * What there is to do now, within reach of a thumb. It has a place of its own at the end of the page, and stays
+ * at the edge of the screen while the page scrolls. Nothing shows around it, and nothing is left under it.
+ */
+export function Dock({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-      <div className={cn("pointer-events-auto mx-auto w-full max-w-md rounded-3xl bg-ink text-white shadow-[0_10px_28px_-10px_rgb(0_0_0/0.45)]", className)}>{children}</div>
+    <div data-dock className="sticky bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
+      <div className={cn("mx-auto flex min-h-16 w-full max-w-md items-center gap-1.5 px-4 py-2", className)}>{children}</div>
     </div>
   );
 }
 
-export const Wordmark = () => <span className="text-lg font-semibold">Gully Club</span>;
+/** Stands in the dock while there is nothing to tap. */
+export const DockNote = ({ children }: { children: React.ReactNode }) => (
+  <p role="status" className="flex min-h-12 flex-1 items-center justify-center px-3 text-center leading-tight font-medium">{children}</p>
+);
+
+export const Wordmark = () => <span className="shrink-0 text-lg font-semibold whitespace-nowrap">Gully Club</span>;
 
 const Bone = ({ className }: { className: string }) => <div className={cn("animate-pulse rounded-2xl bg-mist", className)} />;
 

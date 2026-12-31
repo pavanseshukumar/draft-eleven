@@ -2,7 +2,7 @@ import { AUCTION, NOUGHTS, PARTY, RULES, WHOAMI } from "@/domain/config/game-con
 import { GAMES, type GameId } from "@/domain/match/match";
 import { pluralize } from "@/lib/format";
 
-const RULES_OF: Record<GameId, string[]> = {
+export const RULES_OF: Record<GameId, string[]> = {
   draft: [
     "On your turn, roll. In the IPL you get a team and a season; in ODIs, Tests and T20s you get a country.",
     "Pick one player from it for an open place in your XI. They have to have done that job in real matches.",
@@ -15,8 +15,9 @@ const RULES_OF: Record<GameId, string[]> = {
   auction: [
     `You each have ${AUCTION.purse} crore to buy a squad of ${AUCTION.squadSize}. Players come up one at a time, and everyone bids at once.`,
     `The highest bid when the time runs out wins. Every bid leaves at least ${AUCTION.answerSeconds} seconds to answer it.`,
+    "Amounts are in crores. Bids start at 0.25 (25 lakh) and go up by at least that much.",
     "Not interested? Pass. When everyone else has passed, the hammer falls at once.",
-    "New players go into your XI or onto your bench by themselves. Drag them to change that, or tap one and then a place. Each can only do jobs they did in real matches.",
+    "New players go into your XI or onto your bench by themselves. Drag them to change that, or tap one and then a place. After that, nobody moves unless you move them. Each can only do jobs they did in real matches.",
     "You always keep enough to fill your squad, so there's a limit to what you can bid.",
     "An IPL XI can have 4 overseas players, and in other formats 3 from one country. Your bench can have any number.",
     "If nobody bids for a player, they go unsold and don't come up again.",
@@ -57,12 +58,13 @@ const TIMEOUT: Partial<Record<GameId, string>> = {
   noughts: "you pass",
 };
 
-export function Rules({ game, party = true }: { game: GameId; party?: boolean }) {
-  return (
-    <ul className="max-w-prose space-y-2.5">
-      {RULES_OF[game].map((r) => <li key={r}>{r}</li>)}
-      {party && game === "draft" && <li>In a party, anyone can pause the draft and anyone can resume it. The clock stops, and the players on offer are hidden.</li>}
-      {party && !GAMES[game].partyOnly && <li>In a party, if your time runs out, {TIMEOUT[game]}. After that your turns take {PARTY.awaySeconds} seconds until you&apos;re back.</li>}
-    </ul>
-  );
-}
+/** What is different when everyone has a phone, for games that can also share one. */
+export const partyRules = (game: GameId): string[] => [
+  ...(game === "draft" ? ["In a party, anyone can pause the draft and anyone can resume it. The clock stops, and the players on offer are hidden."] : []),
+  ...(GAMES[game].partyOnly ? [] : [`In a party, if your time runs out, ${TIMEOUT[game]}. After that your turns take ${PARTY.awaySeconds} seconds until you're back.`]),
+];
+
+/** For the menu of a match. Before one, the rules have a page of their own. */
+export const Rules = ({ game }: { game: GameId }) => (
+  <ul className="max-w-prose space-y-2.5">{[...RULES_OF[game], ...partyRules(game)].map((r) => <li key={r}>{r}</li>)}</ul>
+);

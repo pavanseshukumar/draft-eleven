@@ -1,4 +1,3 @@
-import { Bar } from "@/components/layout/screen";
 import { Table, type Seat } from "@/components/play/table";
 import { Button } from "@/components/ui/button";
 import { activeSide, type DuelSession } from "@/domain/duel/duel";
@@ -21,13 +20,7 @@ export function PausedDraft({ duel, seat, by, onResume }: { duel: DuelSession; s
           <p className="mt-1">It&apos;s {active === viewer ? "your" : `${duel.sides[active].name}'s`} turn when you carry on. The clock picks up where it stopped.</p>
         </>
       }
-      bar={
-        viewer !== null && (
-          <Bar className="p-3">
-            <Button variant="white" size="lg" className="w-full rounded-2xl sm:w-full" onClick={onResume}>Resume</Button>
-          </Bar>
-        )
-      }
+      strip={viewer !== null && <Button className="px-8" onClick={onResume}>Resume</Button>}
     >
       <h2 className="mt-2 mb-2 text-lg">{viewer === null ? `${duel.sides[home].name}'s XI` : "Your XI"}</h2>
       <XiGrid draft={duel.sides[home].draft} hideRatings={duel.hideRatings ?? false} />

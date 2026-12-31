@@ -4,6 +4,7 @@ import { ListOrdered } from "lucide-react";
 import { useMemo, useState } from "react";
 import { crores } from "@/components/auction/auction-table";
 import { bestAtPlace, XiColumn } from "@/components/draft/xi-list";
+import { ReactButton } from "@/components/party/react-button";
 import { Screen, Wordmark } from "@/components/layout/screen";
 import { Grid } from "@/components/noughts/grid";
 import { statText } from "@/components/trumps/trump-table";
@@ -27,16 +28,20 @@ import { useCardSet } from "./use-card-set";
 const UNIT: Record<Match["game"], [one: string, many: string]> = { draft: ["rating", "rating"], auction: ["rating", "rating"], whoami: ["point", "points"], trumps: ["point", "points"], noughts: ["square", "squares"] };
 const PLACE = ["Winner", "2nd", "3rd", "4th", "5th", "6th"];
 
-/** A finished match, in the winner's colour. */
-export function Result({ match, actions, note }: { match: Match; actions: React.ReactNode; note?: React.ReactNode }) {
+/** A finished match, with the winner's colour on top. */
+export function Result({ match, viewer = null, actions, note }: { match: Match; /** The side this device played. */ viewer?: number | null; actions: React.ReactNode; note?: React.ReactNode }) {
   const { headline, detail, winner, players } = useMemo(() => summarize(match), [match]);
   return (
     <Screen
-      side={winner ?? 0}
+      side={winner}
+      base={viewer}
       top={
         <>
           <Wordmark />
-          <span className="truncate font-medium">{GAMES[match.game].name}, {FORMATS[match.session.format ?? "ipl"].label}</span>
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="truncate font-medium">{GAMES[match.game].name}, {FORMATS[match.session.format ?? "ipl"].label}</span>
+            <ReactButton />
+          </div>
         </>
       }
       header={

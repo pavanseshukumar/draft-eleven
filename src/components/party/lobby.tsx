@@ -1,10 +1,12 @@
 "use client";
 
 import { Check, Copy, Share2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Bar, Screen, Wordmark } from "@/components/layout/screen";
+import { Screen, Wordmark } from "@/components/layout/screen";
 import { secondsLabel } from "@/components/play/setup";
+import { ReactButton } from "./react-button";
 import { Ball } from "@/components/ui/ball";
 import { Button } from "@/components/ui/button";
 import { ROW, RowText, SideMark } from "@/components/ui/row";
@@ -14,7 +16,8 @@ import { GAMES } from "@/domain/match/match";
 import { hostOf, type PartyRoom, type PartySeat } from "@/domain/party/party";
 import { cn } from "@/lib/utils";
 
-function Invite({ code, game }: { code: string; game: string }) {
+/** Two ways to send the link. They make way for `children`, the next thing to do. */
+function Invite({ code, game, children }: { code: string; game: string; children?: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
   const link = () => `${window.location.origin}/party/${code}`;
   const copy = async () => {
@@ -35,9 +38,14 @@ function Invite({ code, game }: { code: string; game: string }) {
     }
   };
   return (
-    <div className="mt-5 flex flex-wrap gap-2">
-      <Button onClick={share}><Share2 aria-hidden="true" /> Invite friends</Button>
-      <Button variant="white" onClick={copy}>{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />} {copied ? "Copied" : "Copy link"}</Button>
+    <div className="mt-4 flex flex-wrap gap-2">
+      {children}
+      {children ? (
+        <Button variant="white" size="icon" className="size-12" aria-label="Invite friends" onClick={share}><Share2 /></Button>
+      ) : (
+        <Button onClick={share}><Share2 aria-hidden="true" /> Invite friends</Button>
+      )}
+      <Button variant="white" size="icon" className="size-12" aria-label={copied ? "Copied" : "Copy link"} onClick={copy}>{copied ? <Check /> : <Copy />}</Button>
     </div>
   );
 }
@@ -76,7 +84,7 @@ export function Lobby({
       top={
         <>
           <Wordmark />
-          {me && <Button variant="white" className="h-11" disabled={busy} onClick={onLeave}>Leave</Button>}
+          {me && <div className="flex items-center gap-2"><ReactButton /><Button variant="white" className="h-11" disabled={busy} onClick={onLeave}>Leave</Button></div>}
         </>
       }
       header={
@@ -87,25 +95,23 @@ export function Lobby({
             {name}, {FORMATS[format].label}. {secondsLabel(turnSeconds)} {GAMES[game].time.per}
             {game === "trumps" && `, ${callsEach} calls each`}{game === "whoami" && `, ${rounds} players to name`}{game === "draft" && hideRatings && ", ratings hidden"}.
           </p>
-          {isHost && <button type="button" className="link min-h-11 font-medium" disabled={busy} onClick={onSettings}>Change the game</button>}
-          {me && <Invite code={room.code} game={name} />}
-        </>
-      }
-      bar={
-        <Bar className="p-3">
-          {isHost ? (
-            <Button variant="white" size="lg" className="w-full rounded-2xl sm:w-full" disabled={busy || missing > 0} onClick={onStart}>
-              {busy && <Ball className="size-6!" />}
-              {missing > 0 ? "Waiting for someone to join" : "Start the match"}
-            </Button>
-          ) : me ? (
-            <p className="flex h-14 items-center justify-center px-4 text-center font-medium">{host?.name} starts the match</p>
+          <div className="flex flex-wrap gap-x-5">
+            <Link href={`/rules/${game}`} className="link flex min-h-11 items-center font-medium">How to play</Link>
+            {isHost && <button type="button" className="link min-h-11 font-medium" disabled={busy} onClick={onSettings}>Change the game</button>}
+          </div>
+          {me ? (
+            <>
+              <Invite code={room.code} game={name}>
+                {isHost && missing <= 0 && <Button className="min-w-0 flex-1 px-4 sm:max-w-64" disabled={busy} onClick={onStart}>{busy && <Ball light className="size-6!" />}Start the match</Button>}
+              </Invite>
+              {(!isHost || missing > 0) && <p role="status" className="mt-3 text-sm">{isHost ? "You can start when someone joins." : `${host?.name} starts the match.`}</p>}
+            </>
           ) : full ? (
-            <p className="flex h-14 items-center justify-center px-4 text-center font-medium">This room is full</p>
+            <p className="mt-3 font-semibold">This room is full.</p>
           ) : (
-            <Button variant="white" size="lg" className="w-full rounded-2xl sm:w-full" disabled={busy} onClick={onJoin}>{busy && <Ball className="size-6!" />}Join this room</Button>
+            <Button className="mt-4 px-8" disabled={busy} onClick={onJoin}>{busy && <Ball light className="size-6!" />}Join this room</Button>
           )}
-        </Bar>
+        </>
       }
     >
       {notice}

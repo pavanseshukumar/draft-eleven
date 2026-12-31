@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { TeamsSheet } from "@/components/draft/draft-table";
 import { OverseasMark } from "@/components/draft/player-list";
 import { BenchGrid, XiGrid } from "@/components/draft/xi-list";
-import { Bar } from "@/components/layout/screen";
+import { Dock, DockNote } from "@/components/layout/screen";
 import { Table, type Seat } from "@/components/play/table";
 import { Button } from "@/components/ui/button";
 import { SideDot } from "@/components/ui/row";
@@ -16,8 +16,8 @@ import { playerLine, roleLabel } from "@/lib/player-line";
 import { cn } from "@/lib/utils";
 import { ArrangeXi } from "./arrange-xi";
 
-/** How much each button adds to the lowest bid allowed. */
-const RAISES = [0, 2, 5];
+/** How much each button adds to the highest bid, in crores. */
+const RAISES = [AUCTION.bidStep, 1, 5];
 
 /** Money, as an auctioneer would say it. */
 export const crores = (n: number) => `${n} cr`;
@@ -86,18 +86,9 @@ export function AuctionTable({
       title={open ? `Player ${match.sales.length + 1}` : last ? (last.side === null ? "Unsold" : "Sold") : "First up"}
       seat={seat}
       header={
-        <div aria-live="polite" className="min-h-36">
+        <div aria-live="polite" className="min-h-26">
           {open ? (
-            <>
-              <LotPlayer sp={lot.player} />
-              <p className="mt-1.5 flex h-9 items-center gap-2 text-lg">
-                {lot.bid ? (
-                  <><strong key={lot.bid.amount} className="tnum inline-block animate-roll-in text-2xl font-semibold">{crores(lot.bid.amount)}</strong> <span className="min-w-0 truncate">{name(lot.bid.side)}</span></>
-                ) : (
-                  <span>Bids start at <strong className="font-semibold">{crores(AUCTION.basePrice)}</strong></span>
-                )}
-              </p>
-            </>
+            <LotPlayer sp={lot.player} />
           ) : last ? (
             <Sold sale={last} name={name} />
           ) : (
@@ -105,30 +96,47 @@ export function AuctionTable({
           )}
         </div>
       }
-      bar={
+      strip={
+        open ? (
+          <p aria-live="polite" className="flex h-11 items-center gap-2 text-lg">
+            {lot.bid ? (
+              <><strong key={lot.bid.amount} className="tnum inline-block shrink-0 animate-roll-in text-2xl font-semibold">{crores(lot.bid.amount)}</strong> <span className="min-w-0 truncate">{name(lot.bid.side)}</span></>
+            ) : (
+              <span>Bids start at <strong className="font-semibold">{crores(AUCTION.basePrice)}</strong></span>
+            )}
+          </p>
+        ) : (
+          // As high as the bid, so the sheet doesn't jump.
+          <div className="h-11" />
+        )
+      }
+      dock={
         own && (
-          <Bar className="p-2.5">
+          <Dock>
             {message ? (
-              <p role="status" className="flex h-12 items-center justify-center px-3 text-center leading-tight font-medium">{message}</p>
+              <DockNote>{message}</DockNote>
             ) : (
               // Always one row, whatever the amounts.
-              <div className="flex gap-1.5">
-                <Button className="flex-1 bg-white/15 px-2 hover:bg-white/25" onClick={onDrop}>Pass</Button>
-                {RAISES.map((raise) => (
-                  <Button
-                    key={raise}
-                    variant="white"
-                    className="tnum flex-1 px-2"
-                    disabled={lowest + raise > maxBid(own)}
-                    aria-label={`Bid ${lowest + raise} crore`}
-                    onClick={() => onBid(lowest + raise)}
-                  >
-                    {raise === 0 ? `Bid ${lowest}` : lowest + raise}
-                  </Button>
-                ))}
-              </div>
+              <>
+                <Button variant="soft" className="flex-1 px-2" onClick={onDrop}>Pass</Button>
+                {RAISES.map((raise) => {
+                  const amount = (lot.bid?.amount ?? 0) + raise;
+                  return (
+                    <Button
+                      key={raise}
+                      className="flex-1 flex-col gap-0 px-1"
+                      disabled={amount > maxBid(own)}
+                      aria-label={`Bid ${amount} crore`}
+                      onClick={() => onBid(amount)}
+                    >
+                      <span className="text-xs leading-tight font-normal">Bid</span>
+                      <span className="tnum leading-tight">{amount}</span>
+                    </Button>
+                  );
+                })}
+              </>
             )}
-          </Bar>
+          </Dock>
         )
       }
     >
@@ -136,8 +144,11 @@ export function AuctionTable({
         {match.sides.map((side, i) => (
           <li key={i} className={cn("flex min-w-0 items-center gap-2 text-sm", open && !canBid(match, i) && lot.bid?.side !== i && "opacity-55")}>
             <SideDot side={i} />
-            <span className="min-w-0 flex-1 truncate">{name(i)}</span>
-            <span className="tnum shrink-0"><strong className="font-semibold">{crores(side.purse)}</strong> <span className="text-quiet">{side.picks.length}/{AUCTION.squadSize}</span></span>
+            {/* On a phone the name has a line of its own above the money. */}
+            <span className="flex min-w-0 flex-1 flex-col leading-tight sm:flex-row sm:gap-2">
+              <span className="min-w-0 flex-1 truncate">{name(i)}</span>
+              <span className="tnum shrink-0"><strong className="font-semibold">{crores(side.purse)}</strong> <span className="text-quiet">{side.picks.length}/{AUCTION.squadSize}</span></span>
+            </span>
           </li>
         ))}
       </ul>

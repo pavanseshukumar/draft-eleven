@@ -2,12 +2,11 @@
 
 import { X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Bar } from "@/components/layout/screen";
+import { Dock, DockNote } from "@/components/layout/screen";
 import { NameSearch } from "@/components/play/name-search";
-import { Table, type Seat } from "@/components/play/table";
+import { Scores, Table, type Seat } from "@/components/play/table";
 import { useCardSet } from "@/components/play/use-card-set";
 import { Button } from "@/components/ui/button";
-import { SideDot } from "@/components/ui/row";
 import { Sheet } from "@/components/ui/sheet";
 import { groupPlayers, type CardPlayer } from "@/domain/cards/cards";
 import { WHOAMI } from "@/domain/config/game-config";
@@ -55,36 +54,29 @@ export function WhoTable({ match, seat, onBuzz, onGuess }: { match: WhoSession; 
           )}
         </div>
       }
-      bar={
-        me === null ? undefined : (
-          <Bar className="p-3">
+      strip={<Scores name="Points" players={match.names.map((n, i) => ({ side: i, name: i === me ? "You" : n, score: scores[i], out: phase !== "reveal" && lockedOut(round, i) }))} />}
+      dock={
+        me !== null && (
+          <Dock>
             {answering ? (
-              <Button variant="white" size="lg" className="w-full rounded-2xl sm:w-full" onClick={() => setClosed(null)}>Name the player</Button>
-            ) : (
+              <Button className="flex-1" onClick={() => setClosed(null)}>Name the player</Button>
+            ) : phase === "clues" && !out ? (
               <Button
-                variant="white"
-                size="lg"
-                className="w-full rounded-2xl sm:w-full"
-                disabled={phase !== "clues" || out}
+                className="flex-1 text-lg"
                 onClick={() => {
                   setClosed(null);
                   onBuzz();
                 }}
               >
-                {out && phase !== "reveal" ? "Out until the next player" : phase === "reveal" ? (match.rounds.length < match.length ? "Next player coming up" : "Final scores coming up") : "Buzz"}
+                Buzz
               </Button>
+            ) : (
+              <DockNote>{phase === "reveal" ? (match.rounds.length < match.length ? "Next player coming up" : "Final scores coming up") : out ? "Out until the next player" : `${name(round.buzz!)} is answering`}</DockNote>
             )}
-          </Bar>
+          </Dock>
         )
       }
     >
-      <ul aria-label="Points" className="flex flex-wrap gap-x-5 gap-y-1 pt-1 pb-3">
-        {match.names.map((n, i) => (
-          <li key={i} className={cn("flex max-w-full min-w-0 items-center gap-1.5 text-sm", phase !== "reveal" && lockedOut(round, i) && "text-quiet line-through")}>
-            <SideDot side={i} /> <span className="truncate">{i === me ? "You" : n}</span> <strong className="tnum text-lg leading-none font-semibold">{scores[i]}</strong>
-          </li>
-        ))}
-      </ul>
       <Clues round={round} />
       {round.wrong.length > 0 && (
         <ul className="mt-3 space-y-1 text-sm">
@@ -96,7 +88,7 @@ export function WhoTable({ match, seat, onBuzz, onGuess }: { match: WhoSession; 
       <Sheet
         open={answering && closed !== attempt}
         keyboard
-        side={me ?? 0}
+        side={me}
         clock={seat.clock}
         onOpenChange={(open) => !open && setClosed(attempt)}
         title="Who am I?"
