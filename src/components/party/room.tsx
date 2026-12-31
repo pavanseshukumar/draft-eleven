@@ -90,13 +90,9 @@ function Room({ code, options }: { code: string; options: Options }) {
   const { account } = useAccount();
   const feed = usePartyRoom(code);
   const room = feed.state.status === "open" ? feed.state.room : null;
-  return (
-    <>
-      <RoomScreens code={code} options={options} feed={feed} />
-      {/* Beside the screens, so that one sent as a match ends is still there on the result. */}
-      {room && <Reactions room={room} uid={account.uid} low={room.match !== null && !isPlaying(room)} />}
-    </>
-  );
+  const screens = <RoomScreens code={code} options={options} feed={feed} />;
+  // Around the screens, so that one sent as a match ends is still there on the result.
+  return room ? <Reactions room={room} uid={account.uid}>{screens}</Reactions> : screens;
 }
 
 function RoomScreens({ code, options, feed }: { code: string; options: Options; feed: ReturnType<typeof usePartyRoom> }) {
@@ -241,6 +237,7 @@ function RoomScreens({ code, options, feed }: { code: string; options: Options; 
       <SideColors value={sideColors(room)}>
       <Result
         match={room.match}
+        viewer={me && room.order.includes(me.id) ? room.order.indexOf(me.id) : null}
         actions={
           <>
             {isHost && <Button disabled={busy} onClick={() => act({ type: "lobby" })}>Play again</Button>}

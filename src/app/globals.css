@@ -5,10 +5,10 @@
 @custom-variant short (@media (max-height: 800px));
 
 /*
- * Gully Club. One soft colour fills the screen and belongs to whoever is playing.
+ * Gully Club. One soft colour fills the top section and belongs to whoever is playing.
  * `data-side="0"` to `"11"` sets that player's colours for everything inside it.
- *   tint    the screen
- *   ink     text, primary buttons and the bottom bar
+ *   tint    the top section
+ *   ink     text, and primary buttons
  *   bright  the light accent on ink
  *   mark    a small dot that has to stand out on white
  */
@@ -66,7 +66,7 @@
   --quiet: color-mix(in oklab, var(--ink) 76%, var(--tint));
   --line: color-mix(in oklab, var(--ink) 13%, white);
 }
-/* The one piece of motion the app is built around: the whole screen changes hands. */
+/* The one piece of motion the app is built around: the top section changes hands. */
 [data-side] {
   transition: --tint 0.25s ease-out, --ink 0.25s ease-out, --bright 0.25s ease-out, --mark 0.25s ease-out;
 }

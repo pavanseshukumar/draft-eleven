@@ -2,8 +2,7 @@
 
 import { Check, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Bar } from "@/components/layout/screen";
-import { isMine, Table, turnTitle, type Seat } from "@/components/play/table";
+import { isMine, Scores, Table, turnTitle, type Seat } from "@/components/play/table";
 import { useCardSet } from "@/components/play/use-card-set";
 import { Button } from "@/components/ui/button";
 import { groupPlayers, type CardPlayer } from "@/domain/cards/cards";
@@ -37,29 +36,25 @@ export function NoughtsTable({
       title={turnTitle(seat, side, match.names[side])}
       seat={seat}
       header={<LastTurn match={match} mine={mine} />}
-      bar={
-        <Bar className="flex items-center gap-4 p-3 pl-5">
-          <ul aria-label="Squares held" className="grid min-w-0 flex-1 grid-cols-2 gap-3">
-            {match.names.map((name, i) => (
-              <li key={i} className="min-w-0">
-                <span className="flex items-center gap-1.5 text-sm"><Mark side={i} className="size-4 shrink-0 text-bright" /> <span className="truncate">{name}</span></span>
-                <span className="block text-sm leading-tight">
-                  <strong className="text-lg font-semibold text-bright">{squaresHeld(match, i as NoughtsSide)}</strong>
-                  {stealsLeft(match, i as NoughtsSide) > 0 ? " and a steal" : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {mine && <Button variant="white" disabled={seat.busy} onClick={onPass}>Pass</Button>}
-        </Bar>
+      strip={
+        <Scores
+          name="Squares held"
+          players={match.names.map((name, i) => ({
+            side: i,
+            name,
+            mark: <Mark side={i} className="size-4 shrink-0" />,
+            score: <>{squaresHeld(match, i as NoughtsSide)}{stealsLeft(match, i as NoughtsSide) > 0 && <span className="text-sm font-normal"> and a steal</span>}</>,
+          }))}
+        />
       }
     >
       <div className="pt-3"><Grid match={match} onPick={mine && !seat.busy ? (c) => setPicked({ turn: match.turns.length, cell: c }) : undefined} /></div>
+      {mine && <div className="mt-4 flex justify-center"><Button variant="soft" disabled={seat.busy} onClick={onPass}>Pass this turn</Button></div>}
       {cell !== null && (
         <AnswerSheet
           key={cell}
           criteria={cellCriteria(match, cell)}
-          side={side}
+          side={seat.viewer ?? null}
           clock={seat.clock}
           stealFrom={match.cells[cell] ? match.names[1 - side] : null}
           players={players}

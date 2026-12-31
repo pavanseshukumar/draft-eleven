@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Bar, TileSkeletons } from "@/components/layout/screen";
+import { TileSkeletons } from "@/components/layout/screen";
 import { isMine, Notice, Table, turnTitle, type Seat } from "@/components/play/table";
 import { Ball } from "@/components/ui/ball";
 import { Button } from "@/components/ui/button";
@@ -117,17 +117,15 @@ export function DraftTable({
           onReroll={onReroll}
         />
       }
-      bar={
-        <Bar>
-          <button type="button" className="block w-full rounded-3xl px-5 pt-3.5 pb-4 text-base font-semibold focus-visible:outline-offset-4" onClick={() => setTeamsOpen(true)}>
-            <span className="mb-2.5 flex justify-between gap-3">
-              <span>{homeDraft.selections.length} of {POSITIONS.length} picked</span>
-              <span>{homeRating === null ? "See every XI" : `Rating ${homeRating}`}</span>
-            </span>
-            <XiMeter draft={homeDraft} />
-            {homeRating !== null && <span className="sr-only">See every XI</span>}
-          </button>
-        </Bar>
+      strip={
+        <button type="button" className="block w-full rounded-2xl bg-white/60 px-3.5 pt-2 pb-2.5 text-sm font-semibold transition-colors hover:bg-white" onClick={() => setTeamsOpen(true)}>
+          <span className="mb-1.5 flex justify-between gap-3">
+            <span>{homeDraft.selections.length} of {POSITIONS.length} picked</span>
+            <span>{homeRating === null ? "Every XI" : `Rating ${homeRating}`}</span>
+          </span>
+          <XiMeter draft={homeDraft} />
+          {homeRating !== null && <span className="sr-only">See every XI</span>}
+        </button>
       }
     >
       {/* Each view fades in over the last. Waiting is one view, however long it takes. */}
@@ -159,13 +157,10 @@ export function DraftTable({
       )}
       </div>
 
-      {/* So the last player can be scrolled clear of the reactions button. */}
-      {seat.viewer !== undefined && <div className="h-14" />}
-
       <PlayerSheet
         // The turn can pass while this is open, when the clock runs out.
         entry={choosing && opened?.key === key ? opened.entry : null}
-        side={s}
+        side={seat.viewer ?? null}
         clock={seat.clock}
         team={draft.selections.map((x) => x.player)}
         busy={seat.busy}

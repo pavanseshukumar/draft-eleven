@@ -17,7 +17,7 @@ const button = cva(
       },
       size: {
         md: "h-12 px-5 text-base",
-        lg: "h-14 w-full px-6 text-lg sm:w-auto sm:min-w-56",
+        lg: "h-12 w-full px-6 text-lg sm:w-auto sm:min-w-56",
         icon: "size-11",
       },
     },

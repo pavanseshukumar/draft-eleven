@@ -11,10 +11,12 @@ const Colors = createContext<number[] | null>(null);
 /** Inside a match, says which colour each side chose. Elsewhere a side's number is its colour. */
 export const SideColors = Colors.Provider;
 
-/** The `data-side` for a side of the match. */
-export function useSideColor<T extends number | undefined>(side: T): T | number {
+/** The `data-side` for a side of the match. Null is nobody: the app's own colour. */
+export function useSideColor<T extends number | null | undefined>(side: T): number | Extract<T, undefined> {
   const colors = useContext(Colors);
-  return side === undefined ? side : (colors?.[side] ?? side);
+  if (side === null) return 0;
+  if (side === undefined) return side as Extract<T, undefined>;
+  return colors?.[side as number] ?? (side as number);
 }
 
 /** Puts a side's colours on the one element inside it, for lists where a hook can't be called. */

@@ -14,7 +14,7 @@ export function Sheet({
   onOpenChange,
   title,
   description,
-  side = 0,
+  side = null,
   keyboard = false,
   clock,
   children,
@@ -23,8 +23,8 @@ export function Sheet({
   onOpenChange: (open: boolean) => void;
   title: React.ReactNode;
   description?: React.ReactNode;
-  /** Whose colours to use. */
-  side?: number;
+  /** Whose colours to use. Null is nobody's. */
+  side?: number | null;
   /** Has a text field: sits at the top on phones so the keyboard does not cover it. */
   keyboard?: boolean;
   /** Time left in the turn, so an open sheet never hides it. */

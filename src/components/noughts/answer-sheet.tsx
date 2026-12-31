@@ -20,7 +20,7 @@ export function AnswerSheet({
   onClose,
 }: {
   criteria: [Criterion, Criterion];
-  side: number;
+  side: number | null;
   /** Time left, in party mode. */
   clock?: React.ReactNode;
   /** The other player's name when this is a steal. */

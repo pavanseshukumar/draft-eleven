@@ -139,11 +139,11 @@ export function xiProgress(draft: DraftSession): string {
 /** Eleven segments, one per place, filled as players are picked. */
 export function XiMeter({ draft }: { draft: DraftSession }) {
   return (
-    <span aria-hidden="true" className="grid grid-cols-11 gap-1.5">
+    <span aria-hidden="true" className="grid grid-cols-11 gap-1">
       {BATTING_ORDER.map((pos) => (
         <span
           key={pos.id}
-          className={cn("h-2 rounded-full transition-colors duration-250", draft.selections.some((s) => s.positionId === pos.id) ? "bg-bright" : "bg-white/20")}
+          className={cn("h-1.5 rounded-full transition-colors duration-250", draft.selections.some((s) => s.positionId === pos.id) ? "bg-ink" : "bg-ink/15")}
         />
       ))}
     </span>

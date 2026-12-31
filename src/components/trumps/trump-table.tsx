@@ -1,8 +1,8 @@
 "use client";
 
 import { Fragment } from "react";
-import { Bar } from "@/components/layout/screen";
-import { isMine, Table, turnTitle, type Seat } from "@/components/play/table";
+import { Dock } from "@/components/layout/screen";
+import { isMine, Scores, Table, turnTitle, type Seat } from "@/components/play/table";
 import { Button } from "@/components/ui/button";
 import { SideDot } from "@/components/ui/row";
 import { yearsLabel, type StatCard } from "@/domain/cards/cards";
@@ -45,18 +45,7 @@ export function TrumpTable({ match, seat, onCall, onNext }: { match: TrumpSessio
   const clock = sideOnClock({ game: "trumps", session: match })!;
   const mine = isMine(seat, clock);
 
-  const bar = (action?: React.ReactNode) => (
-    <Bar className="flex items-center gap-4 p-3 pl-5">
-      <ul aria-label="Points" className="flex min-w-0 flex-1 flex-wrap gap-x-5 gap-y-0.5 text-sm">
-        {match.names.map((name, i) => (
-          <li key={i} className="flex max-w-full min-w-0 items-baseline gap-1.5">
-            <span className="truncate">{name}</span> <strong className="tnum text-lg font-semibold text-bright">{scores[i]}</strong>
-          </li>
-        ))}
-      </ul>
-      {action ?? <span className="shrink-0 pr-2 text-sm">{stageName(match)}</span>}
-    </Bar>
-  );
+  const strip = <Scores name="Points" label={stageName(match)} players={match.names.map((name, side) => ({ side, name, score: scores[side] }))} />;
 
   if (round.stat) {
     const stat = trumpStat(round.stat);
@@ -74,7 +63,8 @@ export function TrumpTable({ match, seat, onCall, onNext }: { match: TrumpSessio
             {!mine && <p className="mt-2">{match.names[clock]} {next.kind === "finish" ? "ends the match" : "deals the next round"}.</p>}
           </>
         }
-        bar={bar(mine ? <Button variant="white" disabled={seat.busy} onClick={onNext}>{label}</Button> : undefined)}
+        strip={strip}
+        dock={mine && <Dock><Button className="flex-1" disabled={seat.busy} onClick={onNext}>{label}</Button></Dock>}
       >
         <Reveal round={round} names={match.names} />
       </Table>
@@ -92,7 +82,7 @@ export function TrumpTable({ match, seat, onCall, onNext }: { match: TrumpSessio
       title={turnTitle(seat, caller, match.names[caller], "call")}
       seat={seat}
       header={card ? <CardHeader card={card} format={FORMATS[match.format].careerLabel} /> : <h2 className="text-3xl">{match.names[caller]} is choosing a number</h2>}
-      bar={bar()}
+      strip={strip}
     >
       {card && (
         <>

@@ -1,6 +1,6 @@
 ---
 name: Gully Club
-description: Cricket games to play with friends, where the whole screen belongs to whoever is playing.
+description: Cricket games to play with friends, where the top of the screen belongs to whoever is playing.
 colors:
   blue-tint: "#dcebfa"
   blue-ink: "#12355b"
@@ -73,7 +73,6 @@ typography:
 rounded:
   chip: "14px"
   field: "16px"
-  bar: "24px"
   sheet: "28px"
   pill: "9999px"
 spacing:
@@ -111,10 +110,10 @@ components:
     rounded: "{rounded.field}"
     padding: "0 16px"
     height: "52px"
-  bar:
-    backgroundColor: "{colors.blue-ink}"
-    textColor: "{colors.sheet}"
-    rounded: "{rounded.bar}"
+  dock:
+    backgroundColor: "{colors.sheet}"
+    textColor: "{colors.blue-ink}"
+    height: "64px"
 ---
 
 # Design System: Gully Club
@@ -123,25 +122,25 @@ components:
 
 **Creative North Star: "Whose turn is it?"**
 
-One soft colour fills the screen and belongs to whoever is playing now. When the turn passes, the whole screen changes to the next player's colour. People can tell whose go it is from across the room, before they read a word.
+One soft colour fills the top section, which everyone shares, and belongs to whoever is playing now. When the turn passes, it changes to the next player's colour. The rest of the screen is the player's own and keeps their colour all match, or the app's blue on a shared phone. People can tell whose go it is before they read a word, and nothing they are reading or tapping changes under them.
 
-Everything else stays quiet: one typeface, flat colour, a white sheet of rows, and one dark bar at the bottom. Each screen puts one big fact on the colour (the season, the card, the question) and the details on white below it.
+Everything else stays quiet: one typeface, flat colour, and a white sheet of rows. Each screen puts one big fact on the colour (the season, the card, the question), then how the match stands, and the details on white below it.
 
 **Key Characteristics:**
 - Six players, six pairs of pale tint and deep ink of the same hue.
 - One big fact on the tint; rows on the white sheet.
-- A floating ink bar holds navigation, the score or the next step.
+- Nothing floats over the content. What there is to do now sits in the page, or in a slim dock at the bottom.
 - Phones first: 390px is the design width and 320px has to work.
 
 ## Colors
 
-Six pale tints, each with an ink of the same hue dark enough to be text, a button or the bottom bar.
+Six pale tints, each with an ink of the same hue dark enough to be text, or a button.
 
 ### Primary
-The primary colour is the current player's, set with `data-side="0"` to `"5"` on any element. Everything inside follows. Order: Blue, Peach, Green, Lilac, Butter, Rose. Blue is also the colour of every screen outside a match.
-- **Tint:** the screen itself, and a player's initial.
-- **Ink:** text, the main button, the bottom bar, the winning chip.
-- **Bright:** scores and the current tab, only on ink.
+The primary colour is set with `data-side="0"` to `"5"` on any element. Everything inside follows. In a match the top section has the current player's (`side` on `Screen`), and the sheet, dock and dialogs have the viewer's (`base`). Order: Blue, Peach, Green, Lilac, Butter, Rose. Blue is also the colour of every screen outside a match.
+- **Tint:** the top section, and a player's initial.
+- **Ink:** text, the main button, the winning chip.
+- **Bright:** accents on ink, and pressed tiles.
 - **Mark:** the small dot that identifies a player on white. Never text.
 
 ### Neutral
@@ -155,7 +154,7 @@ Derived from the pair, so nothing on screen is plain grey.
 - **Bad** (#b3261e): errors, and buttons that end or delete something. Always with words.
 
 ### Named Rules
-**The Turn Rule.** The screen's colour says whose turn it is. Never use a player's colour for decoration. The one exception is before a match, when nobody has a turn: each game has a colour of its own on the home page, in the lists of games and on its setup page.
+**The Turn Rule.** The top section's colour says whose turn it is, and nothing else on the screen changes with it. Never use a player's colour for decoration. The one exception is before a match, when nobody has a turn: each game has a colour of its own on the home page, in the lists of games and on its setup page.
 **The Named Colour Rule.** A colour never stands alone: the player's name, or a cross or nought, is always beside it.
 
 ## Typography
@@ -176,26 +175,26 @@ Derived from the pair, so nothing on screen is plain grey.
 
 ## Layout
 
-A single column, at most 64rem wide with 24px gutters. The header sits on the tint; the sheet fills the rest. Rows are 76px high. From 1024px, lists become two columns or gain an aside; nothing else is rearranged. The bottom bar is 16px from the sides and 20px from the bottom, or the safe area. Pages leave 6.5rem under their content for it.
+A single column, at most 64rem wide with 24px gutters. The header sits on the tint; the sheet fills the rest. Rows are 76px high. From 1024px, lists become two columns or gain an aside; nothing else is rearranged. The dock is as wide as the screen, 64px high plus the safe area, and has its own place at the end of the page, so no page has to leave room for it.
 
 ## Elevation & Depth
 
 Flat. Depth comes from white on tint and ink on white.
 
 **Shadow Vocabulary**
-- **Bar** (`0 10px 28px -10px rgb(0 0 0 / 0.45)`): the floating bar, because rows scroll under it.
+- **Reactions** (`0 10px 28px -10px rgb(0 0 0 / 0.45)`): the open row of emoji.
 - **Toast** (`0 8px 24px -8px rgb(0 0 0 / 0.35)`): short messages.
 
 Dialogs dim what is behind them with 35% ink and have no shadow.
 
 ## Shapes
 
-Generous, consistent corners: 28px on sheets and dialogs, 24px on the bar, 16px on fields and tiles, 14px on chips, and full pills for buttons. No borders on containers; a 1px line only separates rows of figures.
+Generous, consistent corners: 28px on sheets and dialogs, 16px on fields and tiles, 14px on chips, and full pills for buttons. No borders on containers; a 1px line only separates rows of figures.
 
 ## Components
 
 ### Buttons
-Full pills, 48px high, or 56px for the main action of a screen, and 44px round for icons. Solid ink for the next thing to do, white on the tint, mist on the sheet, red for ending or deleting. They shrink to 98% when pressed, and fade to 45% when disabled. Focus is a 2.5px ink outline, 2px away.
+Full pills, 48px high, and 44px round for icons. Solid ink for the next thing to do, white on the tint, mist on the sheet, red for ending or deleting. They shrink to 98% when pressed, and fade to 45% when disabled. Focus is a 2.5px ink outline, 2px away.
 
 ### Rows
 Name in Row, small print in Quiet, and one number chip at the end. A tappable row highlights 12px past its text on each side.
@@ -207,7 +206,13 @@ Name in Row, small print in Quiet, and one number chip at the end. A tappable ro
 52px high on mist, no border until focus, then an ink border on white. Text is at least 16px so iPhones don't zoom. Errors use a red border and a sentence below.
 
 ### Navigation
-Three tabs in the ink bar: Play, History, Account. The current one is filled with Bright. From 768px they become pills at the top of the page. During a match the bar shows the score instead, and leaving is behind the menu button.
+Three tabs in the dock: Play, History, Account. The current one is filled with tint. From 768px they become pills at the top of the page. During a match there are no tabs, and leaving is behind the menu button.
+
+### Dock
+For a match action that has to be in reach of a thumb: bidding, buzzing, the next round, confirming an XI. White, with a line above it, edge to edge. It is there only for someone who has something to do, or in games where everyone plays at once, where it says what they are waiting for. Everything else (Start, Join, Resume, Roll, Pass in Noughts & Crosses) is a button in the page.
+
+### How the match stands
+The last row of the top section: the round and everyone's points, squares held, the highest bid, or how full your XI is (which opens every XI). The reaction button is at its end.
 
 ### Tiles
 Places in an XI and the players of a roll are mist tiles, two across on phones, three or four on wider screens, 6px apart. All eleven places fit one phone screen without scrolling; a filled place turns tint. In an auction the bench follows in tiles of its own, and your tiles can be dragged (after a short hold on a phone) or tapped: places the player can go to get a dashed ink outline, and the rest fade. A player tile has three short lines: name, role, and the one figure they are known by. Long first names shorten to an initial.
@@ -225,7 +230,7 @@ Twelve, numbered 0 to 11 in `COLORS` and `data-side`. Players choose one in the 
 The same in every game. The ways out come first, in one row: leaving or finishing later, and ending the match. The rules are under them.
 
 ### Reactions
-A round ink button above the bar opens one row of six emoji, which stays open until a tap elsewhere. A reaction rises at the bottom left as a pill in the sender's ink, always with their name, for 2.6 seconds. A person's next one replaces their last. They never cover the turn or the clock.
+A round white button at the end of the top section, or beside Leave in the lobby, opens one row of six emoji, which stays open until a tap elsewhere. A reaction rises at the bottom left as a pill in the sender's ink, always with their name, for 2.6 seconds. A person's next one replaces their last. They never cover the turn or the clock.
 
 ### Sounds
 Short and quiet, and never the only signal. Everyone hears the buzzer, the hammer, bids, clues and results; only the player it concerns hears their turn and the last five seconds of it. In an auction everyone hears the last three.
@@ -249,7 +254,7 @@ During a game the turn and clock stay at the top, with the search and filters un
 During a timed turn the clock is in the sheet too, beside the close button. The title and close button stay put; only the content under them scrolls, inside the rounded corners. Rise from the bottom on phones and sit in the middle on larger screens. A sheet with a text field opens from the top, clear of the keyboard.
 
 ### The Handover (signature)
-- The tint, ink, bright and mark cross-fade together in 250ms, ease-out, when the turn changes.
+- The tint, ink, bright and mark of the top section cross-fade together in 250ms, ease-out, when the turn changes.
 - On a shared phone the next player's colour covers the screen with their name until they take it.
 - With reduced motion, colours change at once and rolls don't spin.
 

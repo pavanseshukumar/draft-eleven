@@ -3,10 +3,12 @@
 import { ArrowLeftRight, Ellipsis, Pause } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ReactButton } from "@/components/party/react-button";
 import { Screen } from "@/components/layout/screen";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/field";
 import { Confirm, Sheet } from "@/components/ui/sheet";
+import { SideDot } from "@/components/ui/row";
 import { useSideColor } from "@/components/ui/side-colors";
 import type { GameId } from "@/domain/match/match";
 import { mutedStore } from "@/lib/sound";
@@ -49,31 +51,57 @@ export const isMine = ({ viewer }: Seat, side: number) => viewer === undefined |
 export const turnTitle = ({ viewer }: Seat, side: number, name: string, what = "turn") =>
   viewer === side ? `Your ${what}, ${name}` : `${name}'s ${what}`;
 
-/** A match in progress. The screen takes the colour of `side`. */
+/** Everyone in the match and how they stand, for the top section. `label` says how far the match is. */
+export function Scores({ name, label, players }: { /** What the numbers are, for screen readers. */ name: string; label?: string; players: { side: number; name: string; score: React.ReactNode; /** Instead of a dot in their colour. */ mark?: React.ReactNode; out?: boolean }[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm">
+      {label && <p className="font-semibold">{label}</p>}
+      {/* Its items wrap along with the label. */}
+      <ul aria-label={name} className="contents">
+        {players.map((p) => (
+          <li key={p.side} className={cn("flex max-w-full min-w-0 items-center gap-1.5", p.out && "line-through opacity-70")}>
+            {p.mark ?? <SideDot side={p.side} />} <span className="max-w-32 truncate">{p.name}</span> <strong className="tnum text-lg font-semibold">{p.score}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * A match in progress. The top section is what everyone shares, and takes the colour of `side`. The rest is this
+ * player's own, and keeps their colour, or the app's on a phone that goes round.
+ */
 export function Table({
   game,
   side,
   title,
   seat,
   header,
+  strip,
   children,
-  bar,
+  dock,
 }: {
   game: GameId;
   side: number;
   title: string;
   seat: Seat;
   header: React.ReactNode;
+  /** The last row of the top section: how the match stands. */
+  strip?: React.ReactNode;
   children: React.ReactNode;
-  bar?: React.ReactNode;
+  /** A `Dock` with what this player can do now. */
+  dock?: React.ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
   const muted = useDeviceStore(mutedStore) ?? false;
   const { exit } = seat;
+  const base = seat.viewer ?? null;
   return (
     <Screen
       pinned
       side={side}
+      base={base}
       top={
         <>
           <h1 className="min-w-0 truncate text-lg font-semibold" aria-live="polite">{title}</h1>
@@ -84,12 +112,21 @@ export function Table({
           </div>
         </>
       }
-      header={header}
-      bar={bar}
+      header={
+        <>
+          {header}
+          <div className="mt-3 flex items-center gap-3">
+            {strip && <div className="min-w-0 flex-1">{strip}</div>}
+            {/* At the end of the row, with or without a strip. */}
+            <div className="ml-auto empty:hidden"><ReactButton /></div>
+          </div>
+        </>
+      }
+      dock={dock}
     >
       {seat.notice}
       {children}
-      <Sheet open={menu} onOpenChange={setMenu} side={side} clock={seat.clock} title="Menu">
+      <Sheet open={menu} onOpenChange={setMenu} side={base} clock={seat.clock} title="Menu">
         {/* Always one row. */}
         <div className="flex gap-2 *:min-w-0 *:flex-1 *:px-3">
           {exit.saved && <Button asChild variant="soft"><Link href="/">Finish it later</Link></Button>}

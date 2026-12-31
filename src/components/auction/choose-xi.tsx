@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { BenchGrid, XiGrid } from "@/components/draft/xi-list";
-import { Bar } from "@/components/layout/screen";
+import { Dock, DockNote } from "@/components/layout/screen";
 import { Table, type Seat } from "@/components/play/table";
 import { Button } from "@/components/ui/button";
 import { SideDot } from "@/components/ui/row";
@@ -36,19 +36,18 @@ export function ChooseXi({ match, seat, onMove, onReady }: { match: AuctionSessi
           <p className="mt-1">Only these eleven count towards the team rating. Ratings appear in the result.</p>
         </>
       }
-      bar={
+      strip={<p className="font-semibold">{match.choosing!.ready.length} of {match.sides.filter((_, i) => match.choosing!.ready.includes(i) || isChoosing(match, i)).length} ready</p>}
+      dock={
         me !== null && (
-          <Bar className="p-2.5">
+          <Dock>
             {able && !ready ? (
-              <Button variant="white" className="w-full" disabled={open > 0} onClick={onReady}>
+              <Button className="flex-1" disabled={open > 0} onClick={onReady}>
                 {open > 0 ? `${open} ${open === 1 ? "place" : "places"} to fill` : "Confirm my XI"}
               </Button>
             ) : (
-              <p role="status" className="flex h-12 items-center justify-center px-3 text-center leading-tight font-medium">
-                {ready ? "You're ready. Waiting for the others" : "Your squad can't make a full XI"}
-              </p>
+              <DockNote>{ready ? "You're ready. Waiting for the others" : "Your squad can't make a full XI"}</DockNote>
             )}
-          </Bar>
+          </Dock>
         )
       }
     >
