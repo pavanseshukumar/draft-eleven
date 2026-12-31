@@ -1,5 +1,5 @@
 /**
- * Versus snake draft. Two to six teams ("sides") take turns, on one device or in a party room; each
+ * Draft XI, a snake draft. Two to six teams ("sides") take turns, on one device or in a party room; each
  * turn is one ROLL (franchise + season, or a country) resolved by the side on the clock. Turn order
  * snakes: A, B, C, C, B, A, A, … Each side fills its own eleven positions under the normal
  * draft rules, including its own rerolls, and a player drafted by any side (any season) is

@@ -24,7 +24,7 @@ export interface PartySettings {
   format: Format;
   /** For a turn, a clue or the first bid: see `GAMES[game].time`. */
   turnSeconds: number;
-  /** Snake Draft only. An auction always hides them until the result. */
+  /** Draft XI only. An auction always hides them until the result. */
   hideRatings: boolean;
   /** Trump Cards only. */
   callsEach: number;
@@ -50,7 +50,7 @@ export type PartyMove =
   | { type: "join"; seat: string; name: string }
   | { type: "color"; seat: string; color: number }
   | { type: "leave" | "away" | "back"; seat: string }
-  /** Snake Draft only. Anyone playing can do either. */
+  /** Draft XI only. Anyone playing can do either. */
   | { type: "pause" | "resume"; seat: string }
   /** Seat ids in playing order. The seed deals the cards or draws the grid. */
   | { type: "start"; order: string[]; seed: number }
@@ -59,7 +59,7 @@ export type PartyMove =
   | { type: "stop"; seat: string }
   /** The game, format or turn time for the matches from here on. */
   | { type: "settings"; settings: PartySettings }
-  // Snake Draft
+  // Draft XI
   | ({ type: "roll" | "reroll" } & RolledTeam)
   | { type: "pick"; player: SeasonPlayer; positionId: string; auto?: boolean }
   | { type: "skip"; auto?: boolean }

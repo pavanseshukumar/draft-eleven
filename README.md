@@ -2,7 +2,7 @@
 
 Cricket games to play with friends, built on real match records. Five games, for 2 to 6 people:
 
-- **Snake Draft:** roll a team, pick a player who was in it, and build the strongest XI.
+- **Draft XI:** roll a team, pick a player who was in it, and build the strongest XI.
 - **Auction Room:** bid against each other for a squad of 15, then pick your strongest XI from it. Party only.
 - **Who Am I?:** clues about a mystery player appear one by one. Buzz first and name them. Party only.
 - **Trump Cards:** call your card's best number. The top number wins the point.
@@ -54,7 +54,7 @@ The eleven positions are the same everywhere. Eligibility thresholds and rating 
   - Each team gets 2 rerolls per draft (`maxRerolls`). A reroll swaps the pending franchise and season for a new one. It does not use up a roll, and it never brings back a team-season you rerolled away.
   - If no available player fits an open position, you may skip, and the reason is recorded. Voluntary skips and replacements are off.
   - There are at most 25 rolls. If they run out before the XI is complete, the draft is exhausted.
-- **Snake Draft:** 2 to 6 players pick in snake order (for three teams: A, B, C, C, B, A, A, …).
+- **Draft XI:** 2 to 6 players pick in snake order (for three teams: A, B, C, C, B, A, A, …).
   - Each turn is one ROLL for the team on the clock, which fills one of its own eleven positions under the rules above. Each team has its own 2 rerolls, and a reroll keeps the turn.
   - A player drafted by any team, in any season, is off the board for everyone.
   - Ratings can be hidden for the whole draft. They are revealed with the final standings.
@@ -72,7 +72,7 @@ The eleven positions are the same everywhere. Eligibility thresholds and rating 
   - The highest bid wins when the time runs out. A bid leaves at least 6 seconds to answer it, and one already on its way when the clock stops still counts (`graceMs`). A lot ends early when nobody could or would bid higher.
   - Each side buys 15 players (`squadSize`). They go into an XI, under the same positions and team limits as a draft, or onto the bench, which has no limits. Their owner can drag them to another place, or on and off the bench, at any time. A bid must leave 1 crore for every place in the squad, and a player who would make a full XI impossible can't be bought.
   - Each lot fits a place that somebody needs. A player nobody bids for goes unsold and does not come up again; nobody is ever given one. The buying ends when everyone still in the room has a full squad, or when no player is left that they can use.
-  - Then everyone has 90 seconds (`chooseSeconds`) to pick the final XI. It ends early when all have confirmed, and gaps are filled from the bench. Ratings are hidden until the result. The best team rating wins, as in Snake Draft, and an XI with gaps cannot win. The server draws the lots in `src/server/lots.ts`.
+  - Then everyone has 90 seconds (`chooseSeconds`) to pick the final XI. It ends early when all have confirmed, and gaps are filled from the bench. Ratings are hidden until the result. The best team rating wins, as in Draft XI, and an XI with gaps cannot win. The server draws the lots in `src/server/lots.ts`.
 - **Who Am I?:** 2 to 6 players, and 5, 10 or 15 mystery players from the 150 with the most matches in the format.
   - Six clues go from vague to obvious. The first to buzz stops them and has 15 seconds to answer: 6 points on the first clue, down to 1 on the last. A wrong answer, or none, puts them out until the next player.
   - The first buzz to reach the server wins. Clues come from the records in `src/data/mysteries.ts`.
@@ -117,7 +117,7 @@ On a host such as Netlify, set the four public variables plus `FIREBASE_CLIENT_E
 - Phones never write to a room. They ask `/api/party`, which checks the move against the rules, draws the rolls and deals, and writes the next entry. The write only succeeds if that number is still free, so two simultaneous taps can't both count.
 - Between matches the host can change the game, format, turn time and other options. The room, its code and everyone in it stay, as long as the new game has enough places.
 - The clock waits 3 seconds at each handover, so the next player doesn't pay for the time their turn takes to reach them. It also stops for 3 seconds per roll. Both are in `PARTY` in `src/domain/config/game-config.ts`.
-- Anyone playing a Snake Draft can pause it, and anyone can resume it. The turn keeps the time it had left, nothing is played for anybody, and the players on offer are hidden until it resumes.
+- Anyone playing Draft XI can pause it, and anyone can resume it. The turn keeps the time it had left, nothing is played for anybody, and the players on offer are hidden until it resumes.
 - The host can end any party match early, from the menu. Everyone goes back to the lobby, and nothing is added to anybody's history. On a shared phone, anyone holding it can.
 - **Reactions:** anyone in a room can send one of six emoji (`src/domain/party/reactions.ts`). They go through the server to `rooms/<code>/reactions/<uid>`, where each replaces the person's last one. They are not in the room's log, so they never hold up a move.
 - **Sounds** are made with Web Audio in `src/lib/sound.ts`, from what changed in the match (`src/domain/match/sounds.ts`), in parties and on a shared phone. There are no audio files. The switch is in the match menu and is kept per device. Browsers allow sound only after the first tap.

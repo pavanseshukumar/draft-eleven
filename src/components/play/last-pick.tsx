@@ -9,7 +9,7 @@ export function lastPickLine(duel: DuelSession, auto = false): React.ReactNode {
   if (!last) return null;
   const { name, draft } = duel.sides[last.side];
   const picked = draft.selections.find((s) => s.rollIndex === last.rollIndex);
-  const again = sideOnClock({ game: "draft", session: duel }) === last.side && ` ${name} goes again, because the order snakes.`;
+  const again = sideOnClock({ game: "draft", session: duel }) === last.side && ` ${name} goes again, because the order turns around each round.`;
   if (!picked) return <>Nobody fitted, so {name} skipped.{again}</>;
   const position = positionName(POSITIONS.find((p) => p.id === picked.positionId)!).toLowerCase();
   return (

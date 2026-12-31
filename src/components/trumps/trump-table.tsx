@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { Bar } from "@/components/layout/screen";
 import { isMine, Table, turnTitle, type Seat } from "@/components/play/table";
 import { Button } from "@/components/ui/button";
@@ -133,7 +134,10 @@ export function TrumpTable({ match, seat, onCall, onNext }: { match: TrumpSessio
   );
 }
 
-/** Every card side by side, with the number that was called on top. Two cards are read outwards from the labels. */
+/**
+ * Every card side by side, with the number that was called on top. Two cards are read outwards from the labels.
+ * With more, a phone has no room for a column of labels, so each label sits above its numbers instead.
+ */
 function Reveal({ round, names }: { round: TrumpRound; names: string[] }) {
   const called = trumpStat(round.stat!);
   const many = round.players.length > 2;
@@ -143,15 +147,15 @@ function Reveal({ round, names }: { round: TrumpRound; names: string[] }) {
     return many ? [label, ...all] : [all[0], label, all[1]];
   };
   return (
-    <div className="-mx-6 overflow-x-auto px-6 pt-4">
-      <table className={cn("tnum w-full table-fixed border-separate border-spacing-x-1.5 border-spacing-y-0", many && "min-w-[32rem]")}>
-        <colgroup>{cells(<col key="label" className="w-24" />, (i) => <col key={i} />)}</colgroup>
+    <div className={cn("relative pt-4", many && "max-sm:-mx-4")}>
+      <table className={cn("tnum w-full table-fixed border-separate border-spacing-x-1.5 border-spacing-y-0", many && "max-sm:border-spacing-x-1")}>
+        <colgroup>{cells(<col key="label" className={cn("w-24", many && "max-sm:hidden")} />, (i) => <col key={i} />)}</colgroup>
         <thead>
-          <tr className="align-bottom">
-            {cells(<td key="label" />, (i) => (
+          <tr className="align-top">
+            {cells(<td key="label" className={cn(many && "max-sm:hidden")} />, (i) => (
               <th key={i} scope="col" className="pb-3 font-normal">
-                <span className="flex items-center justify-center gap-1.5 text-sm text-quiet"><SideDot side={round.players[i]} /> <span className="truncate">{names[round.players[i]]}</span></span>
-                <span className="mt-1 block text-base leading-snug font-semibold break-words">{round.cards[i].name}</span>
+                <span className="flex items-center justify-center gap-1.5 text-sm text-quiet"><SideDot side={round.players[i]} /> <span className="min-w-0 truncate">{names[round.players[i]]}</span></span>
+                <span className={cn("mt-1 block text-base leading-snug font-semibold break-words", many && "max-sm:text-xs max-sm:tracking-tight")}>{round.cards[i].name}</span>
               </th>
             ))}
           </tr>
@@ -160,19 +164,26 @@ function Reveal({ round, names }: { round: TrumpRound; names: string[] }) {
           {[called, ...TRUMP_STATS.filter((s) => s.id !== called.id)].map((stat) => {
             const top = stat === called;
             return (
-              <tr key={stat.id}>
-                {cells(
-                  <th key="label" scope="row" className={cn("px-1 text-sm font-normal", many ? "text-left" : "text-center", top ? "font-semibold" : "text-quiet")}>{stat.label}</th>,
-                  (i) => {
-                    const won = top && round.winner === round.players[i];
-                    return (
-                      <td key={i} className={cn("text-center", top ? "rounded-2xl py-4 text-2xl font-semibold" : "h-11 text-lg", won ? "bg-ink text-white" : top && "bg-mist")}>
-                        {statText(stat, round.cards[i])}{won && <span className="sr-only"> wins</span>}
-                      </td>
-                    );
-                  },
+              <Fragment key={stat.id}>
+                {many && (
+                  <tr className="sm:hidden">
+                    <th colSpan={round.players.length} className={cn("text-sm", top ? "pb-1.5 font-semibold" : "pt-3 font-normal text-quiet")}>{stat.label}</th>
+                  </tr>
                 )}
-              </tr>
+                <tr>
+                  {cells(
+                    <th key="label" scope="row" className={cn("px-1 text-sm font-normal", many ? "text-left max-sm:hidden" : "text-center", top ? "font-semibold" : "text-quiet")}>{stat.label}</th>,
+                    (i) => {
+                      const won = top && round.winner === round.players[i];
+                      return (
+                        <td key={i} className={cn("text-center", top ? cn("rounded-2xl py-4 text-2xl font-semibold", many && "max-sm:text-xl") : cn("h-11 text-lg", many && "max-sm:h-8"), won ? "bg-ink text-white" : top && "bg-mist")}>
+                          {statText(stat, round.cards[i])}{won && <span className="sr-only"> wins</span>}
+                        </td>
+                      );
+                    },
+                  )}
+                </tr>
+              </Fragment>
             );
           })}
         </tbody>
