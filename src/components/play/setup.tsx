@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronLeft } from "lucide-react";
+import { ChevronLeft, CircleHelp } from "lucide-react";
 import Link from "next/link";
 import { startTransition, useState } from "react";
 import { Screen } from "@/components/layout/screen";
@@ -15,7 +15,6 @@ import { TRUMPS, WHOAMI } from "@/domain/config/game-config";
 import { GAMES, playersLabel, type GameId, type MatchMode } from "@/domain/match/match";
 import { MAX_NAME_LENGTH } from "@/domain/names";
 import { GameArt, gameSide } from "./game-art";
-import { Rules } from "./rules";
 
 export interface SetupValues {
   mode: MatchMode;
@@ -92,7 +91,12 @@ export function Setup({
   return (
     <Screen
       side={gameSide(game)}
-      top={<Link href="/" className="-ml-2 flex min-h-11 items-center gap-1 rounded-lg pr-2 font-medium"><ChevronLeft className="size-6" aria-hidden="true" /> All games</Link>}
+      top={
+        <>
+          <Link href="/" className="-ml-2 flex min-h-11 items-center gap-1 rounded-lg pr-2 font-medium"><ChevronLeft className="size-6" aria-hidden="true" /> All games</Link>
+          <Button asChild variant="white" className="h-11 px-4"><Link href={`/rules/${game}`}><CircleHelp aria-hidden="true" /> How to play</Link></Button>
+        </>
+      }
       header={
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0"><h1 className="text-2xl md:text-3xl">{name}</h1><p className="mt-1 max-w-prose">{pitch}</p></div>
@@ -195,13 +199,6 @@ export function Setup({
           {error && <FormError>{error}</FormError>}
         </div>
       </form>
-
-      <details className="group mt-4 border-t border-line pt-1">
-        <summary className="flex min-h-11 items-center justify-between text-lg font-semibold">
-          How to play <ChevronDown className="size-5 transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
-        </summary>
-        <div className="pt-2 pb-4"><Rules game={game} party={party} /></div>
-      </details>
     </Screen>
   );
 }

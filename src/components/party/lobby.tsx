@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Copy, Share2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Screen, Wordmark } from "@/components/layout/screen";
@@ -94,7 +95,10 @@ export function Lobby({
             {name}, {FORMATS[format].label}. {secondsLabel(turnSeconds)} {GAMES[game].time.per}
             {game === "trumps" && `, ${callsEach} calls each`}{game === "whoami" && `, ${rounds} players to name`}{game === "draft" && hideRatings && ", ratings hidden"}.
           </p>
-          {isHost && <button type="button" className="link min-h-11 font-medium" disabled={busy} onClick={onSettings}>Change the game</button>}
+          <div className="flex flex-wrap gap-x-5">
+            <Link href={`/rules/${game}`} className="link flex min-h-11 items-center font-medium">How to play</Link>
+            {isHost && <button type="button" className="link min-h-11 font-medium" disabled={busy} onClick={onSettings}>Change the game</button>}
+          </div>
           {me ? (
             <>
               <Invite code={room.code} game={name}>

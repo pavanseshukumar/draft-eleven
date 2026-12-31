@@ -2,7 +2,7 @@ import { AUCTION, NOUGHTS, PARTY, RULES, WHOAMI } from "@/domain/config/game-con
 import { GAMES, type GameId } from "@/domain/match/match";
 import { pluralize } from "@/lib/format";
 
-const RULES_OF: Record<GameId, string[]> = {
+export const RULES_OF: Record<GameId, string[]> = {
   draft: [
     "On your turn, roll. In the IPL you get a team and a season; in ODIs, Tests and T20s you get a country.",
     "Pick one player from it for an open place in your XI. They have to have done that job in real matches.",
@@ -58,12 +58,13 @@ const TIMEOUT: Partial<Record<GameId, string>> = {
   noughts: "you pass",
 };
 
-export function Rules({ game, party = true }: { game: GameId; party?: boolean }) {
-  return (
-    <ul className="max-w-prose space-y-2.5">
-      {RULES_OF[game].map((r) => <li key={r}>{r}</li>)}
-      {party && game === "draft" && <li>In a party, anyone can pause the draft and anyone can resume it. The clock stops, and the players on offer are hidden.</li>}
-      {party && !GAMES[game].partyOnly && <li>In a party, if your time runs out, {TIMEOUT[game]}. After that your turns take {PARTY.awaySeconds} seconds until you&apos;re back.</li>}
-    </ul>
-  );
-}
+/** What is different when everyone has a phone, for games that can also share one. */
+export const partyRules = (game: GameId): string[] => [
+  ...(game === "draft" ? ["In a party, anyone can pause the draft and anyone can resume it. The clock stops, and the players on offer are hidden."] : []),
+  ...(GAMES[game].partyOnly ? [] : [`In a party, if your time runs out, ${TIMEOUT[game]}. After that your turns take ${PARTY.awaySeconds} seconds until you're back.`]),
+];
+
+/** For the menu of a match. Before one, the rules have a page of their own. */
+export const Rules = ({ game }: { game: GameId }) => (
+  <ul className="max-w-prose space-y-2.5">{[...RULES_OF[game], ...partyRules(game)].map((r) => <li key={r}>{r}</li>)}</ul>
+);
