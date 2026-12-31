@@ -176,7 +176,10 @@ export function cannotTake(side: AuctionSide, sp: SeasonPlayer, format: Format):
 /** The most a side can bid and still afford the base price for every place left after this one. */
 export const maxBid = (side: AuctionSide) => side.purse - (AUCTION.squadSize - side.picks.length - 1) * AUCTION.basePrice;
 
-export const nextBid = (lot: Lot) => (lot.bid ? lot.bid.amount + 1 : AUCTION.basePrice);
+export const nextBid = (lot: Lot) => (lot.bid ? lot.bid.amount + AUCTION.bidStep : AUCTION.basePrice);
+
+/** Whether an amount is one that can be bid at all. */
+export const isBid = (amount: unknown): amount is number => typeof amount === "number" && Number.isInteger(amount / AUCTION.bidStep);
 
 /** Whether a side could still make a higher bid on this lot. */
 export function canBid(s: AuctionSession, side: number): boolean {
@@ -203,7 +206,8 @@ export function placeBid(s: AuctionSession, side: number, amount: number, now: s
   if (lot.bid?.side === side) throw new AuctionRuleError("You already have the highest bid.");
   const problem = cannotTake(s.sides[side], lot.player, s.format);
   if (problem) throw new AuctionRuleError(problem);
-  if (!Number.isInteger(amount) || amount < nextBid(lot))
+  if (!isBid(amount)) throw new AuctionRuleError("Bids go up in steps of 25 lakh.");
+  if (amount < nextBid(lot))
     throw new AuctionRuleError(lot.bid ? `${s.sides[lot.bid.side].name} got to ${lot.bid.amount} first.` : `Bids start at ${AUCTION.basePrice}.`);
   if (amount > maxBid(s.sides[side])) throw new AuctionRuleError(`The most you can bid is ${maxBid(s.sides[side])}. You need the rest to fill your squad.`);
   const answer = plus(now, AUCTION.answerSeconds);

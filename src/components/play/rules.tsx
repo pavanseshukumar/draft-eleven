@@ -15,6 +15,7 @@ const RULES_OF: Record<GameId, string[]> = {
   auction: [
     `You each have ${AUCTION.purse} crore to buy a squad of ${AUCTION.squadSize}. Players come up one at a time, and everyone bids at once.`,
     `The highest bid when the time runs out wins. Every bid leaves at least ${AUCTION.answerSeconds} seconds to answer it.`,
+    "Amounts are in crores. Bids start at 0.25 (25 lakh) and go up by at least that much.",
     "Not interested? Pass. When everyone else has passed, the hammer falls at once.",
     "New players go into your XI or onto your bench by themselves. Drag them to change that, or tap one and then a place. After that, nobody moves unless you move them. Each can only do jobs they did in real matches.",
     "You always keep enough to fill your squad, so there's a limit to what you can bid.",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asDuel, auctionDraft, benchOf, canBid, canMove, nextBid, type AuctionSession, type AuctionSide } from "@/domain/auction/auction";
+import { asDuel, auctionDraft, benchOf, canBid, canMove, maxBid, nextBid, type AuctionSession, type AuctionSide } from "@/domain/auction/auction";
 import { FORMATS } from "@/domain/config/formats";
 import { AUCTION, PARTY, POSITIONS, WHOAMI } from "@/domain/config/game-config";
 import { rerollsRemaining } from "@/domain/draft/draft";
@@ -579,7 +579,7 @@ describe("party auction", () => {
       const s = auctionOf(r);
       if (s.status === "finished") break;
       const bidder = s.sides.findIndex((_, i) => canBid(s, i) && (guard * 7 + i) % 3 > 0);
-      if (bidder >= 0 && (s.lot!.bid?.amount ?? 0) < 14) await p.act(r.order[bidder], { type: "bid", turn: lotKey(r), amount: nextBid(s.lot!) });
+      if (bidder >= 0 && (s.lot!.bid?.amount ?? 0) < 14) await p.act(r.order[bidder], { type: "bid", turn: lotKey(r), amount: Math.min(nextBid(s.lot!) + 0.75, maxBid(s.sides[bidder])) });
       else {
         for (const i of s.sides.keys()) legal(s, i);
         p.wait(s.choosing ? 100 : 20);
@@ -632,11 +632,14 @@ describe("party auction", () => {
     await p.act("u0", { type: "bid", turn: first, amount: 5 });
     await expect(p.act("u1", { type: "bid", turn: first, amount: 5 })).rejects.toThrow("A got to 5 first");
     await expect(p.act("u0", { type: "bid", turn: first, amount: 6 })).rejects.toThrow(/already have the highest/);
-    await expect(p.act("u1", { type: "bid", turn: first, amount: 87 })).rejects.toThrow("The most you can bid is 86");
+    await expect(p.act("u1", { type: "bid", turn: first, amount: 96.75 })).rejects.toThrow("The most you can bid is 96.5");
+    await expect(p.act("u1", { type: "bid", turn: first, amount: 5.1 })).rejects.toThrow("steps of 25 lakh");
     // Opens after 3 seconds and runs for 10. The timer is not believed until the grace is over.
     p.wait(13.5);
     await p.act("u2", { type: "timeout", turn: turnKey(r = await p.room())! });
     expect(auctionOf(await p.room()).sales).toHaveLength(0);
+    await p.act("u1", { type: "bid", turn: first, amount: 5.25 });
+    await p.act("u0", { type: "bid", turn: first, amount: 5.5 });
     await p.act("u1", { type: "bid", turn: first, amount: 6 });
     r = await p.room();
     expect((turnDeadline(r)! - Date.parse(auctionOf(r).updatedAt)) / 1000).toBe(AUCTION.answerSeconds);

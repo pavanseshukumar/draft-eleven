@@ -136,12 +136,14 @@ export const WHOAMI = {
   poolSize: 150,
 } as const;
 
-/** Auction Room: see `src/domain/auction/`. Money is in whole crores. */
+/** Auction Room: see `src/domain/auction/`. Money is in crores. */
 export const AUCTION = {
   minPlayers: 2,
   maxPlayers: 6,
   purse: 100,
-  basePrice: 1,
+  basePrice: 0.25,
+  /** Every bid is a multiple of this: 25 lakh. A quarter adds up exactly, which a tenth would not. */
+  bidStep: 0.25,
   /** Players each side buys. Eleven of them make the final XI. */
   squadSize: 15,
   /** Time to pick the final XI once the buying is over. */

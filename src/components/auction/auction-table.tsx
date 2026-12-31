@@ -16,8 +16,8 @@ import { playerLine, roleLabel } from "@/lib/player-line";
 import { cn } from "@/lib/utils";
 import { ArrangeXi } from "./arrange-xi";
 
-/** How much each button adds to the lowest bid allowed. */
-const RAISES = [0, 2, 5];
+/** How much each button adds to the highest bid, in crores. */
+const RAISES = [AUCTION.bidStep, 1, 5];
 
 /** Money, as an auctioneer would say it. */
 export const crores = (n: number) => `${n} cr`;
@@ -119,17 +119,21 @@ export function AuctionTable({
               // Always one row, whatever the amounts.
               <>
                 <Button variant="soft" className="flex-1 px-2" onClick={onDrop}>Pass</Button>
-                {RAISES.map((raise) => (
-                  <Button
-                    key={raise}
-                    className="tnum flex-1 px-2"
-                    disabled={lowest + raise > maxBid(own)}
-                    aria-label={`Bid ${lowest + raise} crore`}
-                    onClick={() => onBid(lowest + raise)}
-                  >
-                    {raise === 0 ? `Bid ${lowest}` : lowest + raise}
-                  </Button>
-                ))}
+                {RAISES.map((raise) => {
+                  const amount = (lot.bid?.amount ?? 0) + raise;
+                  return (
+                    <Button
+                      key={raise}
+                      className="flex-1 flex-col gap-0 px-1"
+                      disabled={amount > maxBid(own)}
+                      aria-label={`Bid ${amount} crore`}
+                      onClick={() => onBid(amount)}
+                    >
+                      <span className="text-xs leading-tight font-normal">Bid</span>
+                      <span className="tnum leading-tight">{amount}</span>
+                    </Button>
+                  );
+                })}
               </>
             )}
           </Dock>
@@ -140,8 +144,11 @@ export function AuctionTable({
         {match.sides.map((side, i) => (
           <li key={i} className={cn("flex min-w-0 items-center gap-2 text-sm", open && !canBid(match, i) && lot.bid?.side !== i && "opacity-55")}>
             <SideDot side={i} />
-            <span className="min-w-0 flex-1 truncate">{name(i)}</span>
-            <span className="tnum shrink-0"><strong className="font-semibold">{crores(side.purse)}</strong> <span className="text-quiet">{side.picks.length}/{AUCTION.squadSize}</span></span>
+            {/* On a phone the name has a line of its own above the money. */}
+            <span className="flex min-w-0 flex-1 flex-col leading-tight sm:flex-row sm:gap-2">
+              <span className="min-w-0 flex-1 truncate">{name(i)}</span>
+              <span className="tnum shrink-0"><strong className="font-semibold">{crores(side.purse)}</strong> <span className="text-quiet">{side.picks.length}/{AUCTION.squadSize}</span></span>
+            </span>
           </li>
         ))}
       </ul>
