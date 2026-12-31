@@ -350,7 +350,7 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
   if (action.type === "pause") return room.paused ? [] : [...back, { type: "pause", seat }];
   if (action.type === "resume") return room.paused ? [...back, { type: "resume", seat }] : [];
 
-  if (action.type === "move") return [...back, { type: "move", seat, playerId: action.playerId, to: action.to }];
+  if (action.type === "move") return [...back, { type: "move", seat, playerId: action.playerId, to: action.to, keep: true }];
 
   if (action.type === "ready") {
     if (action.turn !== turnKey(room)) throw new PartyRuleError("The final XIs are in.");

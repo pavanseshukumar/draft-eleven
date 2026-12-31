@@ -409,7 +409,7 @@ function LiveMatch({
       />
     );
   if (match.game === "auction") {
-    const onMove = (playerId: string, to: string) => act({ type: "move", playerId, to }, [{ type: "move", seat: me!.id, playerId, to }]);
+    const onMove = (playerId: string, to: string) => act({ type: "move", playerId, to }, [{ type: "move", seat: me!.id, playerId, to, keep: true }]);
     if (match.session.choosing) return <ChooseXi match={match.session} seat={seat} onMove={onMove} onReady={() => act({ type: "ready", turn }, [{ type: "ready", seat: me!.id }])} />;
     return (
       <AuctionTable

@@ -24,6 +24,8 @@ export interface AuctionSide {
   name: string;
   purse: number;
   picks: AuctionPick[];
+  /** They have moved someone themselves. From then on nobody in the squad is moved for them. */
+  arranged?: boolean;
 }
 
 export interface Lot {
@@ -147,6 +149,18 @@ function rearrange(side: AuctionSide, playerId: string, to: string, format: Form
 
 export const canMove = (side: AuctionSide, playerId: string, to: string, format: Format) => rearrange(side, playerId, to, format) !== null;
 
+/** The squad with a new player in it. One its owner has arranged stays as it is: the player gets an open place, or the bench. */
+function withPick(side: AuctionSide, pick: AuctionPick, format: Format): AuctionPick[] {
+  const picks = [...side.picks, pick];
+  if (!side.arranged) return fillXi(picks, format);
+  const open = places(pick.player).filter((id) => side.picks.every((p) => p.positionId !== id));
+  for (const id of open) {
+    const seated = rearrange({ ...side, picks }, pick.player.player.id, id, format);
+    if (seated) return seated;
+  }
+  return picks;
+}
+
 export const isFull = (side: AuctionSide) => side.picks.length >= AUCTION.squadSize;
 
 /** Why this player can't join the squad, or null when they can. A squad must always be able to end up with a full XI. */
@@ -210,7 +224,7 @@ export function dropOut(s: AuctionSession, side: number, now: string): AuctionSe
 export function hammer(s: AuctionSession, now: string): AuctionSession {
   const { player, bid } = requireLot(s);
   const sides = s.sides.map((x, i) =>
-    i === bid?.side ? { ...x, purse: x.purse - bid.amount, picks: fillXi([...x.picks, { player, price: bid.amount, positionId: null }], s.format) } : x,
+    i === bid?.side ? { ...x, purse: x.purse - bid.amount, picks: withPick(x, { player, price: bid.amount, positionId: null }, s.format) } : x,
   );
   const next: AuctionSession = { ...s, sides, lot: null, sales: [...s.sales, { player, side: bid?.side ?? null, price: bid?.amount ?? 0 }], updatedAt: now };
   return sides.every(isFull) ? closeAuction(next, now) : next;
@@ -219,18 +233,18 @@ export function hammer(s: AuctionSession, now: string): AuctionSession {
 /** Ends the buying, whether or not every squad is full. Without a full XI in any of them the match is over. */
 export function closeAuction(s: AuctionSession, now: string): AuctionSession {
   if (s.status !== "in-progress" || s.choosing) throw new AuctionRuleError("The buying is over.");
-  const next: AuctionSession = { ...s, lot: null, sides: s.sides.map((x) => ({ ...x, picks: fillXi(x.picks, s.format) })), updatedAt: now };
+  const next: AuctionSession = { ...s, lot: null, sides: s.sides.map((x) => (x.arranged ? x : { ...x, picks: fillXi(x.picks, s.format) })), updatedAt: now };
   return next.sides.some((x) => canComplete(x, s.format)) ? { ...next, choosing: { endsAt: plus(now, AUCTION.chooseSeconds), ready: [] } } : { ...next, status: "finished" };
 }
 
-/** Moves a player within a side's squad, at any time. A side that was ready has to say so again. */
-export function movePlayer(s: AuctionSession, side: number, playerId: string, to: string, now: string): AuctionSession {
+/** Moves a player within a side's squad, at any time. A side that was ready has to say so again. With `keep`, later purchases leave the squad as it is. */
+export function movePlayer(s: AuctionSession, side: number, playerId: string, to: string, now: string, keep: boolean): AuctionSession {
   if (s.status !== "in-progress") throw new AuctionRuleError("This match is over.");
   const picks = rearrange(s.sides[side], playerId, to, s.format);
   if (!picks) throw new AuctionRuleError("That player can't move there.");
   return {
     ...s,
-    sides: s.sides.map((x, i) => (i === side ? { ...x, picks } : x)),
+    sides: s.sides.map((x, i) => (i === side ? { ...x, picks, ...(keep && { arranged: true }) } : x)),
     choosing: s.choosing && { ...s.choosing, ready: s.choosing.ready.filter((x) => x !== side) },
     updatedAt: now,
   };

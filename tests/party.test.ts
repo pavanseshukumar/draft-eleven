@@ -6,6 +6,7 @@ import { rerollsRemaining } from "@/domain/draft/draft";
 import { activeSide, duelEvaluate, duelResult } from "@/domain/duel/duel";
 import {
   actionKey,
+  applyMove,
   cardFormats,
   hostOf,
   isPlaying,
@@ -22,6 +23,7 @@ import {
   turnKey,
   type PartyAction,
   type PartyEntry,
+  type PartyMove,
   type PartyRoom,
   type PartySettings,
 } from "@/domain/party/party";
@@ -685,6 +687,58 @@ describe("party auction", () => {
     expect(moved).toBeGreaterThan(0);
     expect(moved + swapped).toBeGreaterThan(3);
     expect(own(await p.room()).picks).toHaveLength(AUCTION.squadSize);
+  });
+
+  it.each(["ipl", "test"] as const)("never moves an arranged %s squad when a new player joins it", async (format) => {
+    const p = await setup(["A", "B"], { ...SALE, format });
+    await p.act("u0", { type: "start" });
+    const side = (await p.room()).order.indexOf("u0");
+    const picks = async () => auctionOf(await p.room()).sides[side].picks;
+    let benched = "";
+    let joined = 0;
+    for (let guard = 0; guard < 600 && !auctionOf(await p.room()).choosing; guard++) {
+      const before = await picks();
+      const r = await p.room();
+      const turn = lotKey(r);
+      const buyer = canBid(auctionOf(r), side) ? side : 1 - side;
+      if (canBid(auctionOf(r), buyer)) await p.act(r.order[buyer], { type: "bid", turn, amount: 1 });
+      if (lotKey(await p.room()) === turn) await p.act(r.order[1 - buyer], { type: "drop", turn });
+      const after = await picks();
+      if (benched) {
+        // Everyone is where they were, on the bench too, also when the buying ends.
+        expect(after.slice(0, before.length)).toEqual(before);
+        joined += after.length - before.length;
+        legal(auctionOf(await p.room()), side);
+      } else if (after.length === 3) {
+        benched = after.find((x) => x.positionId !== null)!.player.player.id;
+        await p.act("u0", { type: "move", playerId: benched, to: "bench" });
+      }
+    }
+    expect(joined).toBe(AUCTION.squadSize - 3);
+    expect((await picks()).filter((x) => x.positionId !== null).length).toBeGreaterThan(0);
+    // Whatever was left open is still filled when time runs out.
+    p.wait(AUCTION.chooseSeconds + 10);
+    await p.act("u1", { type: "timeout", turn: turnKey(await p.room())! });
+    expect(auctionDraft(auctionOf(await p.room()), side).status).toBe("complete");
+  });
+
+  it("replays moves from before arranged squads were kept as they were played", async () => {
+    const p = await setup(["A", "B"], SALE);
+    await p.act("u0", { type: "start" });
+    const r = await p.room();
+    const side = r.order.indexOf("u0");
+    const at = auctionOf(r).lot!.opensAt;
+    const run = (keep?: true) => {
+      const sale: PartyMove[] = [{ type: "bid", seat: "u0", amount: 1 }, { type: "hammer" }];
+      const bought = sale.reduce((x, m) => applyMove(x, m, at), r);
+      const playerId = auctionOf(bought).sides[side].picks[0].player.player.id;
+      const benched = applyMove(bought, { type: "move", seat: "u0", playerId, to: "bench", ...(keep && { keep }) }, at);
+      const other = getDataset("ipl").dataset.teamSeasons.flatMap((t) => getDataset("ipl").playerPool(t.franchiseId, t.season) ?? []).find((x) => x.player.id !== playerId && eligiblePositionIds(x).length > 0)!;
+      const next = [{ type: "lot", player: other } as PartyMove, ...sale].reduce((x, m) => applyMove(x, m, at), benched);
+      return auctionOf(next).sides[side].picks[0].positionId;
+    };
+    expect(run()).not.toBeNull();
+    expect(run(true)).toBeNull();
   });
 
   it("lets everyone pick their XI from their squad, and ends when all have confirmed", async () => {

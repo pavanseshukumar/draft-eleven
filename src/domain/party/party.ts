@@ -74,7 +74,7 @@ export type PartyMove =
   | { type: "bid"; seat: string; amount: number }
   | { type: "drop"; seat: string }
   /** Within their own squad. `to` is a place or the bench. */
-  | { type: "move"; seat: string; playerId: string; to: string }
+  | { type: "move"; seat: string; playerId: string; to: string; /** Missing in rooms from before arranged squads were kept, which have to replay as they were played. */ keep?: boolean }
   | { type: "hammer" }
   /** The buying ended with places still open. */
   | { type: "close" }
@@ -486,7 +486,7 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
     case "drop":
       return auction(dropOut(auctionOf(room), sideOf(room, move.seat), at));
     case "move":
-      return auction(movePlayer(auctionOf(room), sideOf(room, move.seat), move.playerId, move.to, at));
+      return auction(movePlayer(auctionOf(room), sideOf(room, move.seat), move.playerId, move.to, at, move.keep ?? false));
     case "hammer":
       return auction(hammer(auctionOf(room), at));
     case "ready":
