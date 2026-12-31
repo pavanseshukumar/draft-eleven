@@ -127,6 +127,10 @@ On a host such as Netlify, set the four public variables plus `FIREBASE_CLIENT_E
 - Matches are saved under `users/<uid>/history`, which only that account can read. The server writes party matches for every player. A Pass & Play match is written by the phone it was played on, and waits there if the connection is down.
 - Deleting an account deletes its history.
 
+## Installing it as an app
+
+`src/app/manifest.ts` makes the site installable. The Install button is on the home page and the account page (`src/components/layout/install-button.tsx`). Chrome, Edge and Samsung Internet ask by themselves; on iPhones and in other Android browsers it explains which menu to use. It is hidden once the app is installed, and where the browser can't install. There is no service worker, so the app needs a connection. The icons in `public/icons` and `src/app/apple-icon.png` are drawn from `src/app/icon.svg`.
+
 ## Data, licensing and limitations
 
 See [data/README.md](data/README.md) and `data/processed/validation_report.md`.
