@@ -41,7 +41,7 @@ const TURN = { label: "Time for each turn", per: "a turn", options: PARTY.turnSe
 export const GAMES: Record<GameId, GameInfo> = {
   draft: {
     id: "draft",
-    name: "Snake Draft",
+    name: "Draft XI",
     minPlayers: VERSUS.minTeams,
     maxPlayers: VERSUS.maxTeams,
     short: "Roll a team, pick a player and build the best XI.",
@@ -233,7 +233,7 @@ export interface HistoryEntry {
   players: { name: string; rank: number | null; score: string }[];
   /** Which of `players` the account holder was. Null on a shared device, where nobody in particular was. */
   me: number | null;
-  /** Snake Draft and Auction Room only, in the order of `players`. */
+  /** Draft XI and Auction Room only, in the order of `players`. */
   xis?: HistoryXI[];
 }
 

@@ -6,7 +6,7 @@ const RULES_OF: Record<GameId, string[]> = {
   draft: [
     "On your turn, roll. In the IPL you get a team and a season; in ODIs, Tests and T20s you get a country.",
     "Pick one player from it for an open place in your XI. They have to have done that job in real matches.",
-    "The order snakes: whoever picks last in one round picks first in the next.",
+    "The order turns around each round: whoever picks last in one round picks first in the next.",
     "Once someone is picked, nobody else can have them.",
     `You get ${RULES.maxRerolls} rerolls and ${RULES.maxRolls} rolls. You can skip only when nobody fits.`,
     "An IPL XI can have 4 overseas players. The other formats allow 3 players from one country.",
