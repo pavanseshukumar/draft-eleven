@@ -1,7 +1,7 @@
 /** What the versus games have in common: whose turn it is, when it ends and how it went. */
 import type { Format } from "../config/formats";
 import { asDuel, type AuctionSession } from "../auction/auction";
-import { nextClash, roundShown, sideToPlayCard, type ClashSession } from "../clash/clash";
+import { nextClash, roundShown, type ClashSession } from "../clash/clash";
 import { AUCTION, CLASH, PARTY, POSITIONS, TRUMPS, VERSUS, WHOAMI } from "../config/game-config";
 import { activeSide, duelResult, type DuelSession } from "../duel/duel";
 import { noughtsOutcome, sideToPlay, squaresHeld, type NoughtsSession } from "../noughts/noughts";
@@ -99,7 +99,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     short: "Pick which card to play from your hand.",
     pitch: "Hold a hand of players and choose which to play each round. Win the most rounds.",
     partyOnly: false,
-    time: TURN,
+    time: { label: "Time for each round", per: "a round", options: CLASH.roundSeconds, default: CLASH.defaultRoundSeconds },
   },
 };
 
@@ -108,18 +108,21 @@ export const isGame = (x: unknown): x is GameId => typeof x === "string" && Obje
 
 export const playersLabel = ({ minPlayers: a, maxPlayers: b }: GameInfo) => (a === b ? `${a} players` : `${a} to ${b} players`);
 
+/** Someone goes first, so a toss decides who. Not where everyone plays at once from the start. */
+export const hasToss = (game: GameId) => !GAMES[game].partyOnly;
+
 export const sideNames = (m: Match): string[] => (m.game === "draft" || m.game === "auction" ? m.session.sides.map((s) => s.name) : m.session.names);
 
 /** True while the cards of a round lie face up and the next round has yet to be dealt. */
 export const cardsShown = (m: Match) =>
   m.session.status === "in-progress" && ((m.game === "trumps" && currentRound(m.session).stat !== null) || (m.game === "clash" && roundShown(m.session)));
 
-/** The side that must act next. Null when the match is over, and in games where everyone plays at once. Whoever calls next deals the next round. */
+/** The side that must act next. Null when the match is over, and while everyone plays at once, as when cards are chosen in Card Clash. Whoever calls next deals the next round. */
 export function sideOnClock(m: Match): number | null {
   if (m.session.status !== "in-progress" || m.game === "auction" || m.game === "whoami") return null;
   if (m.game === "draft") return activeSide(m.session);
   if (m.game === "noughts") return sideToPlay(m.session);
-  if (!cardsShown(m)) return m.game === "clash" ? sideToPlayCard(m.session) : currentRound(m.session).caller;
+  if (!cardsShown(m)) return m.game === "clash" ? null : currentRound(m.session).caller;
   const next = m.game === "clash" ? nextClash(m.session) : nextStep(m.session);
   return next.kind === "round" ? next.caller : currentRound(m.session).caller;
 }
@@ -141,7 +144,8 @@ export interface MatchSummary {
   players: PlayerResult[];
 }
 
-const list = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+/** "Ann, Ben and Cat" */
+export const list = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /** The average player rating on the display scale. Averaging first keeps the order of the totals that break a tie. */
 export const tieBreakScore = (ratingSum: number) => scaleRating(ratingSum / POSITIONS.length).toFixed(2);

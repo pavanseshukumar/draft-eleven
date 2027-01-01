@@ -29,8 +29,8 @@ export function PartySheet({ formats, onClose }: { formats: Format[]; onClose: (
     setError(null);
     try {
       // Games where everyone plays at once have a pace of their own.
-      const { time, partyOnly } = GAMES[game];
-      const code = await openRoom({ game, format, turnSeconds: partyOnly ? time.default : turnSeconds, hideRatings: false, callsEach: TRUMPS.defaultCalls, rounds: WHOAMI.defaultRounds, handSize: CLASH.defaultHand }, account.name);
+      const { time } = GAMES[game];
+      const code = await openRoom({ game, format, turnSeconds: time.options === PARTY.turnSeconds ? turnSeconds : time.default, hideRatings: false, callsEach: TRUMPS.defaultCalls, rounds: WHOAMI.defaultRounds, handSize: CLASH.defaultHand }, account.name);
       savesFor(account.uid).room.set(code);
       // The sheet stays up until the room is there, and is closed for coming back.
       startTransition(() => {
@@ -52,7 +52,7 @@ export function PartySheet({ formats, onClose }: { formats: Format[]; onClose: (
           value={turnSeconds}
           options={PARTY.turnSeconds.map((s) => ({ value: s as number, label: s < 60 ? `${s} sec` : `${s / 60} min` }))}
           onChange={setTurnSeconds}
-          hint="Auction Room and Who Am I? set their own pace. You can change it in the room."
+          hint="Auction Room, Who Am I? and Card Clash set their own pace. You can change it in the room."
         />
       </div>
       <ul className="mt-4">

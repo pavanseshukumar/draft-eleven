@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceClash, bestPlay, createClash, nextClash, playCard, roundShown, sideToPlayCard, type ClashSession } from "@/domain/clash/clash";
+import { advanceClash, bestPlay, createClash, nextClash, playCard, roundShown, sidesToPlay, type ClashSession } from "@/domain/clash/clash";
 import { FORMAT_IDS } from "@/domain/config/formats";
 import { CLASH } from "@/domain/config/game-config";
 import { sideOnClock, summarize, type Match } from "@/domain/match/match";
@@ -14,8 +14,9 @@ const create = (players = 2, seed = 1, handSize = 7, format: (typeof FORMAT_IDS)
 
 const step = (s: ClashSession): ClashSession => {
   if (roundShown(s)) return advanceClash(s, NOW);
-  const { cardId, stat } = bestPlay(s);
-  return playCard(s, cardId, stat, NOW);
+  const [side] = sidesToPlay(s);
+  const { cardId, stat } = bestPlay(s, side);
+  return playCard(s, side, cardId, stat, NOW);
 };
 const playRound = (s: ClashSession): ClashSession => {
   do s = step(s);
@@ -33,7 +34,7 @@ describe("Card Clash", () => {
             expect(guard).toBeLessThan(400);
             s = step(s);
           }
-          const ids = s.rounds.flatMap((r) => r.cards.map((c) => c.id));
+          const ids = s.rounds.flatMap((r) => r.cards.map((c) => c!.id));
           expect(new Set(ids).size).toBe(ids.length);
           expect(summarize({ game: "clash", session: s }).winner).toBe(trumpWinners(s).length === 1 ? trumpWinners(s)[0] : null);
         }
@@ -47,39 +48,50 @@ describe("Card Clash", () => {
     expect(() => create(1)).toThrow(/2 to 6/);
   });
 
-  it("has the leader name a number, and the others answer with any card of their own", () => {
+  it("takes cards in any order, and only the leader names a number", () => {
     const s = create(3);
     const [a, b] = [s.hands[0][4], s.hands[1][2]];
-    expect(() => playCard(s, a.id, null, NOW)).toThrow(/Choose a number/);
-    expect(() => playCard(s, b.id, "runs", NOW)).toThrow(/isn't in your hand/);
-    const led = playCard(s, a.id, "runs", NOW);
-    expect(sideToPlayCard(led)).toBe(1);
-    expect(led.hands[0]).toHaveLength(6);
-    expect(() => playCard(led, b.id, "sixes", NOW)).toThrow(/has been named/);
-    expect(() => advanceClash(led, NOW)).toThrow(/Not everyone/);
-    const shown = playCard(playCard(led, b.id, null, NOW), s.hands[2][0].id, null, NOW);
+    expect(() => playCard(s, 0, a.id, null, NOW)).toThrow(/Choose a number/);
+    expect(() => playCard(s, 0, b.id, "runs", NOW)).toThrow(/isn't in your hand/);
+    expect(() => playCard(s, 1, b.id, "sixes", NOW)).toThrow(/Only whoever leads/);
+    // The leader is the last to play here.
+    const first = playCard(s, 2, s.hands[2][0].id, null, NOW);
+    expect(sidesToPlay(first)).toEqual([0, 1]);
+    expect(() => playCard(first, 2, s.hands[2][1].id, null, NOW)).toThrow(/already played/);
+    expect(() => advanceClash(first, NOW)).toThrow(/Not everyone/);
+    const shown = playCard(playCard(first, 1, b.id, null, NOW), 0, a.id, "runs", NOW);
     const { cards, winner } = currentRound(shown);
-    expect(cards[winner!].runs).toBe(Math.max(...cards.map((c) => c.runs)));
-    expect(() => playCard(shown, s.hands[0][0].id, "runs", NOW)).toThrow(/Everyone has played/);
+    expect(cards.map((c) => c!.id)).toEqual([a.id, b.id, s.hands[2][0].id]);
+    expect(shown.hands.map((h) => h.length)).toEqual([6, 6, 6]);
+    expect(cards[winner!]!.runs).toBe(Math.max(...cards.map((c) => c!.runs)));
+    expect(() => playCard(shown, 0, s.hands[0][0].id, "runs", NOW)).toThrow(/Everyone has played/);
+  });
+
+  it("carries on with a match saved when cards were played in turn", () => {
+    const s = create(3);
+    const led = playCard(s, 0, s.hands[0][0].id, "runs", NOW);
+    const saved = { ...led, rounds: [{ ...currentRound(led), cards: [s.hands[0][0]] }] };
+    expect(sidesToPlay(saved)).toEqual([1, 2]);
+    const shown = playRound(saved);
+    expect(currentRound(shown).cards).toHaveLength(3);
+    expect(roundShown(shown)).toBe(true);
   });
 
   it("won't let the leader name a number their card doesn't have, but lets others throw such a card away", () => {
     const s = create();
     const blank = (c: (typeof s.hands)[0][0]) => ({ ...c, ballsBowled: 0, economy: null });
     const t = { ...s, hands: s.hands.map((h) => h.map((c, i) => (i === 0 ? blank(c) : { ...c, ballsBowled: 600, economy: 8 }))) };
-    expect(() => playCard(t, t.hands[0][0].id, "economy", NOW)).toThrow(/no record/);
-    const shown = playCard(playCard(t, t.hands[0][1].id, "economy", NOW), t.hands[1][0].id, null, NOW);
+    expect(() => playCard(t, 0, t.hands[0][0].id, "economy", NOW)).toThrow(/no record/);
+    const shown = playCard(playCard(t, 0, t.hands[0][1].id, "economy", NOW), 1, t.hands[1][0].id, null, NOW);
     expect(currentRound(shown).winner).toBe(0);
   });
 
   it("never lets a card be played twice", () => {
     let s = create();
     const used = s.hands[0][0].id;
-    s = playCard(s, used, "runs", NOW);
-    s = advanceClash(playCard(s, s.hands[1][0].id, null, NOW), NOW);
-    s = playCard(s, s.hands[1][0].id, "runs", NOW);
-    expect(sideToPlayCard(s)).toBe(0);
-    expect(() => playCard(s, used, null, NOW)).toThrow(/isn't in your hand/);
+    s = playCard(s, 0, used, "runs", NOW);
+    s = advanceClash(playCard(s, 1, s.hands[1][0].id, null, NOW), NOW);
+    expect(() => playCard(s, 0, used, null, NOW)).toThrow(/isn't in your hand/);
   });
 
   it("passes the lead on each round, and lets a number be named again", () => {
@@ -88,8 +100,8 @@ describe("Card Clash", () => {
     for (let i = 0; i < 4; i++) {
       leads.push(currentRound(s).caller);
       expect(currentRound(s).players[0]).toBe(currentRound(s).caller);
-      s = playCard(s, s.hands[sideToPlayCard(s)][0].id, "matches", NOW);
-      while (!roundShown(s)) s = playCard(s, s.hands[sideToPlayCard(s)][0].id, null, NOW);
+      expect(sideOnClock({ game: "clash", session: s })).toBeNull();
+      for (const side of sidesToPlay(s)) s = playCard(s, side, s.hands[side][0].id, side === currentRound(s).caller ? "matches" : null, NOW);
       expect(sideOnClock({ game: "clash", session: s })).toBe((i + 1) % 3);
       s = advanceClash({ ...s, rounds: s.rounds.map((r) => ({ ...r, winner: null })) }, NOW);
     }
@@ -119,8 +131,8 @@ describe("Card Clash", () => {
 
   it("plays for someone who is out of time without using the secret number", () => {
     const s = create(2, 4);
-    expect(bestPlay(s).stat).not.toBeNull();
-    const plays = (["runs", "matches", "catches", "wickets"] as const).map((stat) => bestPlay(playCard(s, s.hands[0][0].id, stat, NOW)));
+    expect(bestPlay(s, 0).stat).not.toBeNull();
+    const plays = (["runs", "matches", "catches", "wickets"] as const).map((stat) => bestPlay(playCard(s, 0, s.hands[0][0].id, stat, NOW), 1));
     for (const play of plays) expect(play).toEqual({ ...plays[0], stat: null });
   });
 

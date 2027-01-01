@@ -70,11 +70,12 @@ The eleven positions are the same everywhere. Eligibility thresholds and rating 
   - Three in a row wins. If the grid fills up, or 6 turns in a row go unanswered, whoever holds more squares wins.
   - Every square has at least 6 possible answers. Feats cover the whole career in the format, for any team. If a player's record is too incomplete to check, the answer is refused without costing the turn.
 - **Card Clash:** 2 to 6 players, each dealt 7, 9 or 11 of the Trump Cards, or any number from 7 to 20 (`CLASH`).
-  - Whoever leads plays a card and names a stat, which stays secret. The others answer in turn with a card of their own, then the cards and the stat are shown together. The best number wins the round, and a shared one wins nothing.
+  - Everyone plays a card at the same time, in any order, and whoever leads also names a stat, which stays secret. Once every card is down, the cards and the stat are shown together. On one phone, it goes round instead. The best number wins the round, and a shared one wins nothing.
   - The lead moves on one player each round. Stats can be repeated; a card is played only once.
   - Most rounds won wins. Level leaders get new cards and lead once each in a Super Over, up to 3 times.
-  - In a party, a card picked before time runs out is played. If none was, the server plays a strong one without using the secret stat. The stat is hidden on screen but is in the room's log, as the deal is.
+  - In a party, one clock runs for the whole round: 20, 30, 45 or 60 seconds (`roundSeconds`). It doesn't wait for people who are away. A card picked before time runs out is played. If none was, the server plays a strong one without using the secret stat. The stat is hidden on screen but is in the room's log, as the deal is.
   - Logic lives in `src/domain/clash/`.
+- **The toss:** in every game where someone goes first, a toss decides who, and every phone shows it for 4 seconds (`PARTY.tossSeconds`) before the first clock starts. Nobody starts twice in a row in a room, or when a match on one phone is played again.
 - **Auction Room:** 2 to 6 players with 100 crore each. Players come up one at a time and everyone bids at once, from 25 lakh and in steps of 25 lakh (`basePrice` and `bidStep`, in crores).
   - The highest bid wins when the time runs out. A bid leaves at least 6 seconds to answer it, and one already on its way when the clock stops still counts (`graceMs`). A lot ends early when nobody could or would bid higher.
   - Each side buys 15 players (`squadSize`). They go into an XI, under the same positions and team limits as a draft, or onto the bench, which has no limits. Their owner can drag them to another place, or on and off the bench, at any time. Once they have, a purchase moves nobody: the new player takes an open place, or goes to the bench. A bid must leave 25 lakh for every place in the squad, and a player who would make a full XI impossible can't be bought.

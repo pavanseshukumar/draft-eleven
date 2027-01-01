@@ -17,13 +17,14 @@ import { NoughtsTable } from "@/components/noughts/noughts-table";
 import { lastPickLine } from "@/components/play/last-pick";
 import { Result } from "@/components/play/result";
 import { END_MATCH, Notice, type Seat } from "@/components/play/table";
+import { Toss } from "@/components/play/toss";
 import { TrumpTable } from "@/components/trumps/trump-table";
 import { WhoTable } from "@/components/whoami/who-table";
 import { Button } from "@/components/ui/button";
 import { SideColors } from "@/components/ui/side-colors";
 import type { Format } from "@/domain/config/formats";
 import { PARTY } from "@/domain/config/game-config";
-import { cardsShown, GAMES } from "@/domain/match/match";
+import { cardsShown, GAMES, hasToss, sideNames } from "@/domain/match/match";
 import {
   actionKey,
   applyMove,
@@ -32,6 +33,7 @@ import {
   parseCode,
   seatOf,
   seatOnClock,
+  seatsWaiting,
   sideColors,
   timeUpAt,
   turnDeadline,
@@ -271,6 +273,7 @@ function RoomScreens({ code, options, feed }: { code: string; options: Options; 
       act={act}
       onLeave={leave}
     />
+    {hasToss(room.match.game) && <Toss key={room.match.session.id} names={sideNames(room.match)} startedAt={Date.parse(room.match.session.createdAt) - clockOffset} viewer={me && room.order.indexOf(me.id)} />}
     </SideColors>
   );
 }
@@ -315,7 +318,7 @@ function LiveMatch({
   const together = GAMES[match.game].partyOnly;
   const rank = room.seats.filter((s) => !s.left).findIndex((s) => s.id === uid);
   const me = seatOf(room, uid);
-  const myTurn = me !== null && seatOnClock(room)?.id === me.id;
+  const myTurn = me !== null && seatsWaiting(room).some((s) => s.id === me.id);
   const latest = entries.at(-1)!.moves;
   const code = room.code;
 
@@ -397,8 +400,8 @@ function LiveMatch({
       <ClashTable
         match={match.session}
         seat={seat}
-        playAt={me?.away ? null : deadline - clockOffset - SEND_EARLY_MS}
-        onPlay={(cardId, stat) => act({ type: "play", turn, cardId, stat }, [{ type: "play", cardId, stat }])}
+        playAt={!myTurn || me.away ? null : deadline - clockOffset - SEND_EARLY_MS}
+        onPlay={(cardId, stat) => act({ type: "play", turn, cardId, stat }, [{ type: "play", seat: me!.id, cardId, stat }])}
         onNext={() => act({ type: "next", turn }, [{ type: "next" }])}
       />
     );

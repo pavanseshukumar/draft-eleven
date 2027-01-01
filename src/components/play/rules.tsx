@@ -1,9 +1,12 @@
 import { AUCTION, CLASH, NOUGHTS, PARTY, RULES, WHOAMI } from "@/domain/config/game-config";
-import { GAMES, type GameId } from "@/domain/match/match";
+import { GAMES, list, type GameId } from "@/domain/match/match";
 import { pluralize } from "@/lib/format";
+
+const TOSS = "A toss decides who starts, and nobody starts twice in a row.";
 
 export const RULES_OF: Record<GameId, string[]> = {
   draft: [
+    TOSS,
     "On your turn, roll. In the IPL you get a team and a season; in ODIs, Tests and T20s you get a country.",
     "Pick one player from it for an open place in your XI. They have to have done that job in real matches.",
     "The order turns around each round: whoever picks last in one round picks first in the next.",
@@ -34,6 +37,7 @@ export const RULES_OF: Record<GameId, string[]> = {
     "Most points at the end wins.",
   ],
   trumps: [
+    TOSS,
     "Each round, everyone is dealt a player with their career numbers.",
     "Whoever is calling names a number from their own card. Then all the cards are turned over.",
     "The best number takes the point: the highest, or the lowest for bowling average and economy.",
@@ -43,6 +47,7 @@ export const RULES_OF: Record<GameId, string[]> = {
     "A dash means there is no fair number for that player. It can't be called and never wins.",
   ],
   noughts: [
+    TOSS,
     "Pick a square, then name a player who fits both its row and its column.",
     "Right, and the square is yours. Wrong, and the turn passes.",
     "Feats count a whole career in the format, for any team.",
@@ -52,10 +57,10 @@ export const RULES_OF: Record<GameId, string[]> = {
   ],
   clash: [
     `Everyone is dealt the same number of players as cards: ${CLASH.handOptions.join(", ").replace(/, (\d+)$/, " or $1")}, or any number from ${CLASH.minHand} to ${CLASH.maxHand}.`,
-    "Whoever leads plays any card from their hand and names one of its numbers. Both stay secret.",
-    "Then the others take turns to play a card of their own face down, without knowing the number.",
+    "Each round, everyone picks a card at the same time and plays it face down. On one phone, you pass it round.",
+    "Whoever leads also names a number on their card. It stays secret, so the others choose without knowing it.",
     "When every card is down, the cards and the number are shown, and the best number wins the round: the highest, or the lowest for bowling average and economy.",
-    "The lead moves on one player each round. A number can be named as often as you like, but each card is played only once.",
+    "A toss decides who leads first. Then the lead moves on one player each round. A number can be named as often as you like, but each card is played only once.",
     "If the best number is shared, nobody wins the round. A dash never wins.",
     "Most rounds won wins the match. It ends early when nobody can catch the leader.",
     "Level at the end? The leaders get new cards and lead once each in a Super Over.",
@@ -72,7 +77,8 @@ const TIMEOUT: Partial<Record<GameId, string>> = {
 /** What is different when everyone has a phone, for games that can also share one. */
 export const partyRules = (game: GameId): string[] => [
   ...(game === "draft" ? ["In a party, anyone can pause the draft and anyone can resume it. The clock stops, and the players on offer are hidden."] : []),
-  ...(GAMES[game].partyOnly ? [] : [`In a party, if your time runs out, ${TIMEOUT[game]}. After that your turns take ${PARTY.awaySeconds} seconds until you're back.`]),
+  ...(game === "clash" ? [`In a party, one clock runs for the whole round: ${list(CLASH.roundSeconds.map(String))} seconds. The cards turn over as soon as everyone has played.`] : []),
+  ...(GAMES[game].partyOnly ? [] : [`In a party, if your time runs out, ${TIMEOUT[game]}. ${game === "clash" ? "After that the others don't wait for you until you're back." : `After that your turns take ${PARTY.awaySeconds} seconds until you're back.`}`]),
 ];
 
 /** For the menu of a match. Before one, the rules have a page of their own. */
