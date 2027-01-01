@@ -6,14 +6,14 @@
  * same room. Two people acting at once compete for the same number, so only one of them succeeds.
  */
 import { closeAuction, confirmXi, createAuction, dropOut, finishAuction, hammer, isBid, movePlayer, openLot, placeBid, type AuctionSession } from "../auction/auction";
-import { advanceClash, createClash, isHandSize, playCard, roundShown, type ClashSession } from "../clash/clash";
+import { advanceClash, createClash, isHandSize, playCard, roundShown, sidesToPlay, type ClashSession } from "../clash/clash";
 import { groupPlayers, type CardPlayer, type CardSet } from "../cards/cards";
 import { COLORS, freeColor, isColor } from "../colors";
 import { isFormat, type Format } from "../config/formats";
 import { AUCTION, CLASH, PARTY, WHOAMI } from "../config/game-config";
 import { pendingRoll, type RolledTeam } from "../draft/draft";
 import { activeSide, createDuel, duelRecordRoll, duelSelect, duelSkip, type DuelSession } from "../duel/duel";
-import { cardsShown, GAMES, isGame, sideOnClock, type GameId, type Match } from "../match/match";
+import { cardsShown, GAMES, hasToss, isGame, sideOnClock, type GameId, type Match } from "../match/match";
 import { cleanName } from "../names";
 import { answer, createNoughts, pass, type NoughtsSession } from "../noughts/noughts";
 import { advance, callStat, createTrumps, currentRound, isCalls, TRUMP_STATS, type TrumpSession, type TrumpStatId } from "../trumps/trumps";
@@ -55,7 +55,7 @@ export type PartyMove =
   | { type: "leave" | "away" | "back"; seat: string }
   /** Draft XI only. Anyone playing can do either. */
   | { type: "pause" | "resume"; seat: string }
-  /** Seat ids in playing order. The seed deals the cards or draws the grid. */
+  /** Seat ids in playing order, after the toss. The seed deals the cards or draws the grid. */
   | { type: "start"; order: string[]; seed: number }
   | { type: "lobby" }
   /** The host ended a match early, for everyone. It has no result. */
@@ -71,7 +71,7 @@ export type PartyMove =
   /** Also turns to the next round of Card Clash. */
   | { type: "next" }
   // Card Clash. Only whoever leads the round names a stat.
-  | { type: "play"; cardId: string; stat: TrumpStatId | null; auto?: boolean }
+  | { type: "play"; /** Missing in rooms from when cards were played in turn, which have to replay as they were played. */ seat?: string; cardId: string; stat: TrumpStatId | null; auto?: boolean }
   // Noughts & Crosses
   | { type: "answer"; cell: number; playerId: string }
   | { type: "pass"; auto?: boolean }
@@ -117,6 +117,8 @@ export interface PartyRoom {
   clockHeldUntil: string;
   /** Who stopped the match, and when. Nobody can play until somebody resumes it. */
   paused: { seat: string; at: string } | null;
+  /** Who won the last toss, so that nobody starts twice running. */
+  started: string | null;
   /** How many matches this room has started. */
   matches: number;
   /** Who has been the mystery player in this room, so nobody comes up twice. */
@@ -205,11 +207,13 @@ export function parseCode(raw: string): string | null {
   return code.length === PARTY.codeLength && [...code].every((c) => CODE_LETTERS.includes(c)) ? code : null;
 }
 
-export function parseSettings(raw: unknown): PartySettings | null {
+/** `stored` also takes a time that Card Clash no longer offers, so that rooms opened with one still work. */
+export function parseSettings(raw: unknown, stored = false): PartySettings | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { game, format, hideRatings, turnSeconds, callsEach, rounds: rawRounds, handSize: rawHand } = raw as Record<string, unknown>;
   if (!isGame(game) || !isFormat(format) || typeof hideRatings !== "boolean") return null;
-  const seconds = GAMES[game].time.options.find((s) => s === turnSeconds);
+  const times = stored && game === "clash" ? [...CLASH.roundSeconds, ...PARTY.turnSeconds] : GAMES[game].time.options;
+  const seconds = times.find((s) => s === turnSeconds);
   // Rooms opened before Who Am I? existed don't say.
   const rounds = WHOAMI.roundOptions.find((n) => n === (rawRounds ?? WHOAMI.defaultRounds));
   // The same goes for Card Clash.
@@ -233,6 +237,13 @@ export function seatOnClock(room: PartyRoom): PartySeat | null {
   return side === null ? null : seatOf(room, room.order[side]);
 }
 
+/** Everyone the match is waiting for: more than one while cards are chosen in Card Clash. Empty in an auction and in Who Am I?, which keep time themselves. */
+export function seatsWaiting(room: PartyRoom): PartySeat[] {
+  if (room.match?.game === "clash" && isPlaying(room) && !cardsShown(room.match)) return sidesToPlay(room.match.session).map((side) => seatOf(room, room.order[side])!);
+  const seat = seatOnClock(room);
+  return seat ? [seat] : [];
+}
+
 /** When the current turn runs out, in milliseconds since 1970. Null when nothing is being played. */
 export function turnDeadline(room: PartyRoom): number | null {
   if (!isPlaying(room)) return null;
@@ -242,27 +253,28 @@ export function turnDeadline(room: PartyRoom): number | null {
     const ends = choosing?.endsAt ?? lot?.closesAt;
     return ends ? Date.parse(ends) : null;
   }
-  const seat = seatOnClock(room);
-  if (!room.match || !seat) return null;
-  const seconds = seat.away ? PARTY.awaySeconds : cardsShown(room.match) ? PARTY.revealSeconds : room.settings.turnSeconds;
+  const waiting = seatsWaiting(room);
+  if (!room.match || waiting.length === 0) return null;
+  const seconds = waiting.every((s) => s.away) ? PARTY.awaySeconds : cardsShown(room.match) ? PARTY.revealSeconds : room.settings.turnSeconds;
   return Date.parse(room.turnStartedAt) + seconds * 1000;
 }
 
-/** When the server will act on the clock running out. Never while the match is paused. A bid that left in time may still be on its way. */
+/** When the server will act on the clock running out. Never while the match is paused. A bid or a card that left in time may still be on its way. */
 export function timeUpAt(room: PartyRoom): number | null {
   if (room.paused) return null;
   const deadline = turnDeadline(room);
-  return deadline !== null && room.match?.game === "auction" ? deadline + AUCTION.graceMs : deadline;
+  if (deadline === null || !room.match) return null;
+  if (room.match.game === "auction") return deadline + AUCTION.graceMs;
+  return room.match.game === "clash" && !cardsShown(room.match) ? deadline + CLASH.graceMs : deadline;
 }
 
 const later = (at: string, seconds: number) => new Date(Date.parse(at) + seconds * 1000).toISOString();
 
 /** Starts the clock on a new turn, once it has had time to reach the player's phone. */
-function beginTurn(room: PartyRoom, at: string): PartyRoom {
-  const seat = seatOnClock(room);
+function beginTurn(room: PartyRoom, at: string, hold: number = PARTY.handoverSeconds): PartyRoom {
   // Nobody is waiting to act for an away player, and turned-over cards are only there to be read.
-  const wait = seat && !seat.away && !cardsShown(room.match!);
-  const start = wait ? later(at, PARTY.handoverSeconds) : at;
+  const wait = seatsWaiting(room).some((s) => !s.away) && !cardsShown(room.match!);
+  const start = wait ? later(at, hold) : at;
   return { ...room, turnStartedAt: start, clockHeldUntil: start };
 }
 
@@ -295,7 +307,7 @@ export function turnKey(room: PartyRoom): string | null {
     return `${matches}:${match.session.rounds.length}:${round?.clues.length}:${round?.wrong.length}:${whoPhase(match.session)}`;
   }
   if (match.game === "trumps") return `${matches}:${match.session.rounds.length}:${currentRound(match.session).stat ? "shown" : "call"}`;
-  if (match.game === "clash") return `${matches}:${match.session.rounds.length}:${roundShown(match.session) ? "shown" : currentRound(match.session).cards.length}`;
+  if (match.game === "clash") return `${matches}:${match.session.rounds.length}:${roundShown(match.session) ? "shown" : "choose"}`;
   return `${matches}:${match.session.turns.length}:${match.session.sides[activeSide(match.session)!].draft.rolls.length}`;
 }
 
@@ -455,7 +467,8 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
       if (seats.length < minPlayers) throw new PartyRuleError(`You need at least ${minPlayers} players.`);
       const matches = room.matches + 1;
       const match = startMatch(room, `${room.code}-${matches}`, move.seed, seats.map((s) => s!.name), at, cards);
-      return beginTurn({ ...room, match, order: move.order, matches }, at);
+      if (!hasToss(match.game)) return beginTurn({ ...room, match, order: move.order, matches }, at);
+      return beginTurn({ ...room, match, order: move.order, matches, started: move.order[0] }, at, PARTY.tossSeconds);
     }
     case "lobby":
       if (!room.match || isPlaying(room)) throw new PartyRuleError("Finish this match first.");
@@ -489,8 +502,14 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
       return beginTurn(draft(duelSkip(draftOf(room), [], at)), at);
     case "call":
       return beginTurn({ ...room, match: { game: "trumps", session: callStat(trumpsOf(room), move.stat, at) } }, at);
-    case "play":
-      return beginTurn({ ...room, match: { game: "clash", session: playCard(clashOf(room), move.cardId, move.stat, at) } }, at);
+    case "play": {
+      const s = clashOf(room);
+      const side = move.seat === undefined ? sidesToPlay(s)[0] : sideOf(room, move.seat);
+      const session = playCard(s, side, move.cardId, move.stat, at);
+      const next: PartyRoom = { ...room, match: { game: "clash", session } };
+      // One clock for the whole round, however many cards are down.
+      return roundShown(session) ? beginTurn(next, at) : next;
+    }
     case "next":
       if (room.match?.game === "clash") return beginTurn({ ...room, match: { game: "clash", session: advanceClash(room.match.session, at) } }, at);
       return beginTurn({ ...room, match: { game: "trumps", session: advance(trumpsOf(room), at) } }, at);
@@ -533,7 +552,7 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
 /** What a room was opened with, or null when the entries make no sense. */
 export function settingsOf(entries: PartyEntry[]): PartySettings | null {
   const open = entries[0]?.moves[0];
-  return open?.type === "open" ? parseSettings(open.settings) : null;
+  return open?.type === "open" ? parseSettings(open.settings, true) : null;
 }
 
 /**
@@ -548,7 +567,7 @@ export function replay(code: string, entries: PartyEntry[], cards: CardSource = 
   if (!settings) throw new PartyRuleError("This room can't be read.");
   const last = entries.findLastIndex((e) => after.get(e)?.code === code);
   const [first] = entries;
-  const empty: PartyRoom = { code, settings, seats: [], match: null, order: [], turnStartedAt: first.at, clockHeldUntil: first.at, paused: null, matches: 0, asked: [] };
+  const empty: PartyRoom = { code, settings, seats: [], match: null, order: [], turnStartedAt: first.at, clockHeldUntil: first.at, paused: null, started: null, matches: 0, asked: [] };
   let room = last < 0 ? empty : after.get(entries[last])!;
   for (let i = last + 1; i < entries.length; i++) {
     const { at, moves } = entries[i];

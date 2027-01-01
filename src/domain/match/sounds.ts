@@ -1,4 +1,4 @@
-import { roundShown } from "../clash/clash";
+import { roundShown, sidesToPlay } from "../clash/clash";
 import { currentRound } from "../trumps/trumps";
 import { whoRound } from "../whoami/whoami";
 import type { Match } from "./match";
@@ -39,7 +39,7 @@ export function soundBetween(before: Match | null, now: Match | null): MatchSoun
   }
   if (now.game === "clash" && before.game === "clash") {
     if (now.session.rounds.length !== before.session.rounds.length) return null;
-    if (currentRound(now.session).cards.length <= currentRound(before.session).cards.length) return null;
+    if (sidesToPlay(now.session).length >= sidesToPlay(before.session).length) return null;
     return roundShown(now.session) ? "flip" : "pick";
   }
   if (now.game === "noughts" && before.game === "noughts") {

@@ -188,7 +188,7 @@ export function Setup({
                   />
                 </div>
               ) : (
-                <p className="text-sm text-quiet">Tap a circle to change that player&apos;s colour.</p>
+                <p className="text-sm text-quiet">A toss decides who starts. Tap a circle to change that player&apos;s colour.</p>
               )}
             </fieldset>
           </div>

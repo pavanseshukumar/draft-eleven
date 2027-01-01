@@ -194,9 +194,9 @@ function Rounds({ match }: { match: CardMatch }) {
                   <li key={p} className="flex items-baseline gap-2.5">
                     <SideDot side={p} />
                     <span className={cn("min-w-0 flex-1 truncate", r.winner === p && "font-semibold")}>
-                      {r.cards[j].name}{r.winner === p && <span className="sr-only"> (won by {match.names[p]})</span>}
+                      {r.cards[j]!.name}{r.winner === p && <span className="sr-only"> (won by {match.names[p]})</span>}
                     </span>
-                    <span className={cn("tnum", r.winner === p ? "font-semibold" : "text-quiet")}>{statText(stat, r.cards[j])}</span>
+                    <span className={cn("tnum", r.winner === p ? "font-semibold" : "text-quiet")}>{statText(stat, r.cards[j]!)}</span>
                   </li>
                 ))}
               </ul>

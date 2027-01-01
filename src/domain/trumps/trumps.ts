@@ -82,7 +82,9 @@ export interface TrumpSession {
 export class TrumpRuleError extends Error {}
 
 /** The part of a match that says who won what. Card Clash keeps its rounds in the same way. */
-export type CardMatch = Pick<TrumpSession, "names" | "rounds">;
+export type CardMatch = { names: string[]; rounds: CardRound[] };
+/** In Card Clash a card is null until its player puts it down. */
+export type CardRound = Omit<TrumpRound, "cards"> & { cards: (StatCard | null)[] };
 
 /** The most experienced players, so the cards are mostly familiar names. One card per person. */
 export function trumpPool(cards: StatCard[]): StatCard[] {
@@ -152,7 +154,7 @@ function deal(s: TrumpSession, next: { stage: number; players: number[]; caller:
   };
 }
 
-export const currentRound = (s: CardMatch): TrumpRound => s.rounds.at(-1)!;
+export const currentRound = <R extends CardRound>(s: { rounds: R[] }): R => s.rounds.at(-1)!;
 
 export const trumpScores = (s: CardMatch): number[] =>
   s.names.map((_, i) => s.rounds.filter((r) => r.winner === i).length);

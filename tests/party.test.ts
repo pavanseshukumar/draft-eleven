@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { asDuel, auctionDraft, benchOf, canBid, canMove, maxBid, nextBid, type AuctionSession, type AuctionSide } from "@/domain/auction/auction";
-import { roundShown, sideToPlayCard, type ClashSession } from "@/domain/clash/clash";
+import { roundShown, type ClashSession } from "@/domain/clash/clash";
 import { FORMATS } from "@/domain/config/formats";
-import { AUCTION, PARTY, POSITIONS, WHOAMI } from "@/domain/config/game-config";
+import { AUCTION, CLASH, PARTY, POSITIONS, WHOAMI } from "@/domain/config/game-config";
 import { rerollsRemaining } from "@/domain/draft/draft";
 import { activeSide, duelEvaluate, duelResult } from "@/domain/duel/duel";
 import {
@@ -18,6 +18,7 @@ import {
   partyRoll,
   replay,
   seatOnClock,
+  seatsWaiting,
   sideColors,
   timeUpAt,
   turnDeadline,
@@ -178,7 +179,7 @@ describe("the clock at a handover", () => {
     const start = Date.parse("2026-01-01T00:00:00Z");
     const seconds = async () => (turnDeadline(await p.room())! - start) / 1000;
     await p.act("u0", { type: "start" });
-    expect(await seconds()).toBe(63);
+    expect(await seconds()).toBe(PARTY.tossSeconds + 60);
     // Rolling at once: the waits overlap instead of adding up.
     p.wait(1);
     const { id, turn } = await p.onClock();
@@ -377,7 +378,7 @@ describe("party draft", () => {
     const p = await setup(["Asha", "Ben", "Cy"]);
     await p.act(p.ids[0], { type: "start" });
     const { id, turn } = await p.onClock();
-    p.wait(PARTY.handoverSeconds + 59);
+    p.wait(PARTY.tossSeconds + 59);
     await p.act(p.ids[1], { type: "timeout", turn });
     expect(turnKey(await p.room())).toBe(turn);
     p.wait(1);
@@ -392,7 +393,7 @@ describe("party draft", () => {
     const p = await setup(["Asha", "Ben"]);
     await p.act(p.ids[0], { type: "start" });
     const { id: first, turn } = await p.onClock();
-    p.wait(PARTY.handoverSeconds + 60);
+    p.wait(PARTY.tossSeconds + 60);
     await p.act(first, { type: "timeout", turn });
     await playTurn(p);
     await playTurn(p);
@@ -498,7 +499,7 @@ describe("party trump cards", () => {
     const p = await setup(["A", "B"], { ...SETTINGS, game: "trumps" });
     await p.act("u0", { type: "start" });
     const { id, turn } = await p.onClock();
-    p.wait(PARTY.handoverSeconds + 60);
+    p.wait(PARTY.tossSeconds + 60);
     await p.act("u0", { type: "timeout", turn });
     let r = await p.room();
     expect(currentRound(session(r)).stat).not.toBeNull();
@@ -514,44 +515,114 @@ describe("party trump cards", () => {
 describe("party card clash", () => {
   const session = (r: PartyRoom) => r.match!.session as ClashSession;
 
-  it("plays a whole match, one card at a time and in turn", async () => {
-    const p = await setup(["A", "B", "C"], { ...SETTINGS, game: "clash" });
+  const CLASH_SETTINGS: PartySettings = { ...SETTINGS, game: "clash", turnSeconds: 30 };
+  /** A legal card for someone in the room. */
+  const cardFor = (r: PartyRoom, id: string) => {
+    const s = session(r);
+    const side = r.order.indexOf(id);
+    return { type: "play" as const, turn: turnKey(r)!, cardId: s.hands[side][0].id, stat: side === currentRound(s).caller ? ("runs" as const) : null };
+  };
+
+  it("plays a whole match with everyone choosing at once, in any order", async () => {
+    const p = await setup(["A", "B", "C"], CLASH_SETTINGS);
     await p.act("u0", { type: "start" });
     for (let guard = 0; guard < 200; guard++) {
       const r = await p.room();
-      const seat = seatOnClock(r);
-      if (!seat) break;
-      const turn = turnKey(r)!;
-      const s = session(r);
-      if (roundShown(s)) {
-        await p.act(seat.id, { type: "next", turn });
+      if (!isPlaying(r)) break;
+      if (roundShown(session(r))) {
+        await p.act(seatOnClock(r)!.id, { type: "next", turn: turnKey(r)! });
         continue;
       }
-      const action = { type: "play" as const, turn, cardId: s.hands[sideToPlayCard(s)][0].id, stat: currentRound(s).stat ? null : ("runs" as const) };
-      await expect(p.act(p.ids.find((x) => x !== seat.id)!, action)).rejects.toThrow(/not your turn/);
-      await p.act(seat.id, action);
-      // A second tap belongs to a turn that is over.
-      await expect(p.act(seat.id, action)).rejects.toThrow(/not your turn|moved on/);
+      // The leader is last every other round.
+      const ids = seatsWaiting(r).map((s) => s.id);
+      if (guard % 4 === 0) ids.reverse();
+      const plays = ids.map((id) => [id, cardFor(r, id)] as const);
+      // All of them were looking at the same round, and all of them count.
+      for (const [id, action] of plays) await p.act(id, action);
+      await expect(p.act(...(plays[0] as [string, PartyAction]))).rejects.toThrow(/moved on/);
     }
     const done = await p.room();
     expect(done.match!.session.status).toBe("finished");
     expect(p.history.u2[0]).toMatchObject({ game: "clash", headline: summarize(done.match!).headline });
   });
 
-  it("plays for people who run out of time, leading or not, then turns to the next round", async () => {
-    const p = await setup(["A", "B"], { ...SETTINGS, game: "clash" });
+  it("takes six cards sent at the same moment, and one from nobody twice", async () => {
+    const p = await setup(["A", "B", "C", "D", "E", "F"], CLASH_SETTINGS);
     await p.act("u0", { type: "start" });
-    for (let i = 0; i < 2; i++) {
-      p.wait(PARTY.handoverSeconds + 60);
-      await p.act("u0", { type: "timeout", turn: turnKey(await p.room())! });
-    }
+    const r = await p.room();
+    await p.act("u1", cardFor(r, "u1"));
+    await expect(p.act("u1", cardFor(await p.room(), "u1"))).rejects.toThrow(/Only whoever|already played|Choose/);
+    await Promise.all(p.ids.filter((id) => id !== "u1").map((id) => p.act(id, cardFor(r, id))));
+    expect(roundShown(session(await p.room()))).toBe(true);
+  });
+
+  it("has one clock for the round, and plays for everyone who let it run out", async () => {
+    const p = await setup(["A", "B", "C"], CLASH_SETTINGS);
+    await p.act("u0", { type: "start" });
     let r = await p.room();
+    const ends = turnDeadline(r)!;
+    expect(ends - p.now()).toBe((PARTY.tossSeconds + 30) * 1000);
+    p.wait(PARTY.tossSeconds + 10);
+    await p.act("u0", cardFor(r, "u0"));
+    r = await p.room();
+    expect(turnDeadline(r)).toBe(ends);
+    p.wait(20);
+    // A card that left in time still counts.
+    await p.act("u2", { type: "timeout", turn: turnKey(r)! });
+    await p.act("u1", cardFor(r, "u1"));
+    p.wait(CLASH.graceMs / 1000);
+    await p.act("u2", { type: "timeout", turn: turnKey(r)! });
+    r = await p.room();
     expect(roundShown(session(r))).toBe(true);
-    expect(r.seats.every((s) => s.away)).toBe(true);
+    expect(r.seats.map((s) => s.away)).toEqual([false, false, true]);
     p.wait(PARTY.revealSeconds);
     await p.act("u0", { type: "timeout", turn: turnKey(r)! });
     r = await p.room();
     expect(session(r).rounds).toHaveLength(2);
+    // Nobody waits out the clock for someone who has gone.
+    for (const id of ["u0", "u1"]) await p.act(id, cardFor(await p.room(), id));
+    r = await p.room();
+    expect(turnDeadline(r)! - p.now()).toBe((PARTY.handoverSeconds + PARTY.awaySeconds) * 1000);
+  });
+
+  it("still opens rooms from when cards were played in turn, with the longer times", async () => {
+    const p = await setup(["A", "B"], CLASH_SETTINGS);
+    await p.act("u0", { type: "start" });
+    const r = await p.room();
+    const s = session(r);
+    const at = r.turnStartedAt;
+    const entries: PartyEntry[] = [
+      { at, moves: [{ type: "open", settings: { ...CLASH_SETTINGS, turnSeconds: 300 } }, ...["u0", "u1"].map((seat) => ({ type: "join" as const, seat, name: seat }))] },
+      { at, moves: [{ type: "start", order: r.order, seed: s.seed }] },
+      { at, moves: [{ type: "play", cardId: s.hands[0][0].id, stat: "runs" }] },
+      { at, moves: [{ type: "play", cardId: s.hands[1][0].id, stat: null }] },
+    ];
+    expect(roundShown(session(replay("BCDFG", entries, getCardSet)))).toBe(true);
+    // But nobody can choose one now.
+    expect(parseSettings({ ...CLASH_SETTINGS, turnSeconds: 300 })).toBeNull();
+    for (const turnSeconds of [20, 30, 45, 60]) expect(parseSettings({ ...CLASH_SETTINGS, turnSeconds })).not.toBeNull();
+  });
+});
+
+describe("the toss", () => {
+  it("never has the same person start twice running, even when the game changes", async () => {
+    const p = await setup(["A", "B", "C"]);
+    const starters: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const game = (["draft", "trumps", "clash"] as const)[i % 3];
+      await p.act("u0", { type: "settings", settings: { ...SETTINGS, game } });
+      await p.act("u0", { type: "start" });
+      starters.push((await p.room()).order[0]);
+      await p.act("u0", { type: "stop" });
+    }
+    expect(starters.some((id, i) => id === starters[i - 1])).toBe(false);
+    expect(new Set(starters).size).toBe(3);
+  });
+
+  it("holds the first clock while it is shown", async () => {
+    const p = await setup(["A", "B"]);
+    await p.act("u0", { type: "start" });
+    expect(turnDeadline(await p.room())! - p.now()).toBe((PARTY.tossSeconds + 60) * 1000);
   });
 });
 
@@ -583,7 +654,7 @@ describe("party noughts and crosses", () => {
     await p.act("u0", { type: "start" });
     const { id, turn } = await p.onClock();
     await expect(p.act(id, { type: "answer", turn, cell: 0, playerId: "nobody" })).rejects.toThrow(/Unknown player/);
-    p.wait(PARTY.handoverSeconds + 60);
+    p.wait(PARTY.tossSeconds + 60);
     await p.act("u0", { type: "timeout", turn });
     expect(session(await p.room()).turns.map((t) => t.result)).toEqual(["passed"]);
   });
@@ -945,7 +1016,7 @@ describe("pausing a party draft", () => {
     let r = await p.room();
     const [first, second] = r.order;
     const turn = turnKey(r)!;
-    p.wait(PARTY.handoverSeconds + 20);
+    p.wait(PARTY.tossSeconds + 20);
     expect(left(await p.room(), p)).toBe(40);
     await p.act(second, { type: "pause" });
     // Someone else pausing at the same moment changes nothing.

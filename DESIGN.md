@@ -223,6 +223,13 @@ Each game has a picture drawn from how it is played (the snake of picks, a gavel
 ### Hand of cards
 In Card Clash a hand is a fan: one card in front with its numbers, and the edges of three more on each side in red, orange, yellow, green, blue and purple. These colours tell cards apart and belong to no player. The front card follows a finger while the next one rises; let go, and it flies off and slides in behind (0.48s). Arrows, the edges and the list of names under the fan do the same. With reduced motion the cards change places at once.
 
+While cards are chosen, the top section has the leader's colour. A dot in the scores becomes a tick when that player's card is down. Once yours is, "On the table" shows a place for everyone: a dashed outline while they choose, their ink when they have played. A hand with no cards left is an outline of a fan and a sentence, never a blank.
+
+When every card is down they turn over one by one, worst first, within 2.4 seconds. Only then do the headline, the scores and the colour say who won. Under them are your hand and the rounds so far.
+
+### The toss
+Before the first turn, the app's colour covers the screen and a marker runs down the names, slows and lands on whoever starts. Then the screen takes their colour. It goes by the server's time, so every phone shows the same thing at once, and the clock waits for it. Names are in alphabetical order, because the playing order would give it away.
+
 ### Side by side
 A finished draft puts the teams in columns, each in its own colour, with the places level across. The best rating at each place is on ink. More than two teams slide sideways on a phone. The order of picks opens in a sheet.
 

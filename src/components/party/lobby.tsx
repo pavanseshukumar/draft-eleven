@@ -129,7 +129,7 @@ export function Lobby({
           </li>
         ))}
       </ul>
-      <p className="mt-3 max-w-prose text-sm text-quiet">{GAMES[game].partyOnly ? "Everyone plays at once, so keep your phone ready." : "The playing order is drawn when the match starts."}</p>
+      <p className="mt-3 max-w-prose text-sm text-quiet">{GAMES[game].partyOnly ? "Everyone plays at once, so keep your phone ready." : "A toss decides who starts, and nobody starts twice in a row."}</p>
     </Screen>
   );
 }

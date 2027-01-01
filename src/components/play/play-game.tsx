@@ -12,14 +12,15 @@ import { NoughtsTable } from "@/components/noughts/noughts-table";
 import { TrumpTable } from "@/components/trumps/trump-table";
 import { Button } from "@/components/ui/button";
 import { SideColors } from "@/components/ui/side-colors";
-import { advanceClash, createClash, playCard, roundShown, type ClashSession } from "@/domain/clash/clash";
+import { advanceClash, createClash, playCard, roundShown, sidesToPlay, type ClashSession } from "@/domain/clash/clash";
 import { freeColor } from "@/domain/colors";
+import { cleanNames } from "@/domain/names";
 import type { Format } from "@/domain/config/formats";
 import { CLASH, POSITIONS, TRUMPS, VERSUS, WHOAMI } from "@/domain/config/game-config";
 import { createDuel, duelReroll, duelRoll, duelSelect, duelSkip, type DuelSession } from "@/domain/duel/duel";
 import { GAMES, historyEntry, sideNames, sideOnClock, type GameId, type Match } from "@/domain/match/match";
 import { answer, createNoughts, pass, type NoughtsSession } from "@/domain/noughts/noughts";
-import { randomSeed } from "@/domain/rng";
+import { createRng, randomSeed } from "@/domain/rng";
 import { advance, callStat, createTrumps, currentRound, type TrumpSession } from "@/domain/trumps/trumps";
 import type { RollOptions } from "@/domain/types";
 import { useMatchSounds, useSoundUnlock } from "@/lib/sound";
@@ -31,6 +32,7 @@ import { lastPickLine } from "./last-pick";
 import { Result } from "./result";
 import { Setup, type SetupValues } from "./setup";
 import { END_MATCH, PassPhone, type Seat } from "./table";
+import { Toss } from "./toss";
 import { loadCardSet } from "./use-card-set";
 
 const now = () => new Date().toISOString();
@@ -56,7 +58,15 @@ const setupOf = (m: Match, blank: SetupValues): SetupValues => ({
   ...(m.game === "clash" ? { handSize: m.session.handSize } : {}),
 });
 
-const rotated = <T,>([first, ...rest]: T[]): T[] => [...rest, first];
+const rotated = <T,>(list: T[], by: number): T[] => [...list.slice(by), ...list.slice(0, by)];
+
+/** Anyone may start, and the phone still goes round in the same order. `again` leaves out whoever went first last time. */
+function tossed({ names, colors, ...rest }: SetupValues, again: boolean): SetupValues {
+  const n = names.length;
+  const by = again ? 1 + createRng(randomSeed()).int(n - 1) : createRng(randomSeed()).int(n);
+  // Players without a name get their number before they move.
+  return { ...rest, names: rotated(cleanNames(names), by), colors: rotated(colors.slice(0, n), by) };
+}
 
 async function newMatch(game: GameId, { format, names, hideRatings, callsEach, handSize }: SetupValues): Promise<Match> {
   const id = crypto.randomUUID();
@@ -99,7 +109,7 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
     turnSeconds: GAMES[game].time.default,
   };
 
-  const start = async (values: SetupValues) => {
+  const start = async (values: SetupValues, again = false) => {
     if (values.mode === "party") {
       const { format, hideRatings, callsEach, rounds, handSize, turnSeconds } = values;
       const code = await openRoom({ game, format, hideRatings, callsEach, rounds, handSize, turnSeconds }, account.name);
@@ -107,7 +117,8 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
       router.push(`/party/${code}`);
       return;
     }
-    store.set({ ...(await newMatch(game, values)), colors: values.colors.slice(0, values.names.length) });
+    const drawn = tossed(values, again);
+    store.set({ ...(await newMatch(game, drawn)), colors: drawn.colors });
     setSetup(null);
     window.scrollTo({ top: 0 });
   };
@@ -122,14 +133,7 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
         match={match}
         actions={
           <>
-            <Button
-              onClick={() =>
-                // Whoever went first now goes last.
-                start({ ...again, names: rotated(again.names), colors: withSpares(rotated(again.colors.slice(0, again.names.length))) }).catch((e: Error) => toast(e.message))
-              }
-            >
-              Play again
-            </Button>
+            <Button onClick={() => start(again, true).catch((e: Error) => toast(e.message))}>Play again</Button>
             <Button variant="white" onClick={() => { store.set(null); setSetup(again); }}>Change setup</Button>
             <Button asChild variant="white"><Link href="/">Home</Link></Button>
           </>
@@ -153,6 +157,8 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
     },
   };
 
+  const toss = <Toss key={match.session.id} names={sideNames(match)} startedAt={Date.parse(match.session.createdAt)} />;
+
   /** Makes a move. A move the rules refuse is explained and changes nothing. */
   const move = (f: () => Match): Match | null => {
     try {
@@ -170,27 +176,30 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
     const play = (f: (s: TrumpSession) => TrumpSession) => {
       if (move(() => ({ game: "trumps", session: f(match.session) }))) window.scrollTo({ top: 0 });
     };
-    return <SideColors value={match.colors ?? null}><TrumpTable match={match.session} seat={seat} onCall={(stat) => play((s) => callStat(s, stat, now()))} onNext={() => play((s) => advance(s, now()))} /></SideColors>;
+    return <SideColors value={match.colors ?? null}><TrumpTable match={match.session} seat={seat} onCall={(stat) => play((s) => callStat(s, stat, now()))} onNext={() => play((s) => advance(s, now()))} />{toss}</SideColors>;
   }
   if (match.game === "noughts") {
     const play = (f: (s: NoughtsSession) => NoughtsSession) => move(() => ({ game: "noughts", session: f(match.session) }));
-    return <SideColors value={match.colors ?? null}><NoughtsTable match={match.session} seat={seat} onAnswer={(cell, player) => play((s) => answer(s, cell, player, now()))} onPass={() => play((s) => pass(s, now()))} /></SideColors>;
+    return <SideColors value={match.colors ?? null}><NoughtsTable match={match.session} seat={seat} onAnswer={(cell, player) => play((s) => answer(s, cell, player, now()))} onPass={() => play((s) => pass(s, now()))} />{toss}</SideColors>;
   }
 
   if (match.game === "clash") {
     const session = match.session;
     const round = currentRound(session);
-    const turn = `${session.id}:${session.rounds.length}:${round.cards.length}`;
+    const waiting = sidesToPlay(session);
+    const [holder] = waiting;
+    const turn = `${session.id}:${session.rounds.length}:${waiting.length}`;
     const play = (f: (s: ClashSession) => ClashSession) => {
       if (move(() => ({ game: "clash", session: f(session) }))) window.scrollTo({ top: 0 });
     };
     return (
       <SideColors value={match.colors ?? null}>
         {roundShown(session) || holding === turn ? (
-          <ClashTable match={session} seat={seat} onPlay={(cardId, named) => play((s) => playCard(s, cardId, named, now()))} onNext={() => play((s) => advanceClash(s, now()))} />
+          <ClashTable match={session} seat={seat} onPlay={(cardId, named) => play((s) => playCard(s, holder, cardId, named, now()))} onNext={() => play((s) => advanceClash(s, now()))} />
         ) : (
-          <PassPhone key={turn} side={side} name={session.names[side]} note={round.stat ? `${session.names[round.caller]} has named a number. Answer with a card.` : "You lead this round"} onReady={() => setHolding(turn)} />
+          <PassPhone key={turn} side={holder} name={session.names[holder]} note={round.stat ? `${session.names[round.caller]} has named a number. Answer with a card.` : "You lead this round"} onReady={() => setHolding(turn)} />
         )}
+        {toss}
       </SideColors>
     );
   }
@@ -234,6 +243,7 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
           onReady={() => setHandoff(null)}
         />
       )}
+      {toss}
     </SideColors>
   );
 }

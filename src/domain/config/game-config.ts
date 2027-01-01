@@ -82,6 +82,8 @@ export const PARTY = {
   defaultTurnSeconds: 60,
   /** The clock waits this long at the start of a turn, while word of it reaches the next phone. */
   handoverSeconds: 3,
+  /** The toss that shows everyone who starts. The first turn's clock waits for it. */
+  tossSeconds: 4,
   /** The clock stops this long for each roll, while the names spin and the players load. */
   rollSeconds: 3,
   /** A player who has stopped responding only holds the others up this long. */
@@ -122,6 +124,11 @@ export const CLASH = {
   /** Six players then use 120 of the 200 cards. */
   maxHand: 20,
   maxSuperOvers: 3,
+  /** In a party everyone chooses at once, so this is for a whole round. */
+  roundSeconds: [20, 30, 45, 60],
+  defaultRoundSeconds: 30,
+  /** A card that was on its way when the clock ran out still counts this much later. */
+  graceMs: 800,
 } as const;
 
 /** Noughts & Crosses: see `src/domain/noughts/`. */

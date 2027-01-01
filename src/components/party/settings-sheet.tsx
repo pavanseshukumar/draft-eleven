@@ -10,7 +10,7 @@ import { Choice } from "@/components/ui/field";
 import { RowText, TAP_ROW } from "@/components/ui/row";
 import { Sheet } from "@/components/ui/sheet";
 import { FORMATS, type Format } from "@/domain/config/formats";
-import { GAME_IDS, GAMES, playersLabel } from "@/domain/match/match";
+import { GAME_IDS, GAMES, playersLabel, type GameId } from "@/domain/match/match";
 import { CLASH } from "@/domain/config/game-config";
 import type { PartySettings } from "@/domain/party/party";
 import { cn } from "@/lib/utils";
@@ -32,8 +32,10 @@ export function SettingsSheet({
   onSave: (settings: PartySettings) => void;
   onClose: () => void;
 }) {
+  /** Each game has its own times to choose from. */
+  const timeFor = (game: GameId, seconds: number) => (GAMES[game].time.options.includes(seconds) ? seconds : GAMES[game].time.default);
   // A room from before Card Clash doesn't say how many cards to deal.
-  const [v, setV] = useState({ ...settings, handSize: settings.handSize ?? CLASH.defaultHand });
+  const [v, setV] = useState({ ...settings, handSize: settings.handSize ?? CLASH.defaultHand, turnSeconds: timeFor(settings.game, settings.turnSeconds) });
   const set = (change: Partial<PartySettings>) => setV((old) => ({ ...old, ...change }));
   const tooMany = players > GAMES[v.game].maxPlayers;
   return (
@@ -44,7 +46,7 @@ export function SettingsSheet({
           const full = players > GAMES[id].maxPlayers;
           return (
             <label key={id} className={cn(TAP_ROW, "group has-focus-visible:outline-2 has-focus-visible:outline-ink", full && "opacity-50")}>
-              <input type="radio" name="game" className="sr-only" checked={v.game === id} disabled={full} onChange={() => set({ game: id, turnSeconds: GAMES[id].time.options.includes(v.turnSeconds) ? v.turnSeconds : GAMES[id].time.default })} />
+              <input type="radio" name="game" className="sr-only" checked={v.game === id} disabled={full} onChange={() => set({ game: id, turnSeconds: timeFor(id, v.turnSeconds) })} />
               <GameBadge game={id} />
               <RowText name={GAMES[id].name} note={full ? `For ${playersLabel(GAMES[id])}. There are ${players} of you.` : `For ${playersLabel(GAMES[id])}`} />
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-mist group-has-checked:bg-ink group-has-checked:text-white">
