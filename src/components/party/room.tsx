@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useAccount } from "@/components/auth/auth-provider";
 import { DraftTable, rollKey } from "@/components/draft/draft-table";
 import { PausedDraft } from "@/components/draft/paused-draft";
+import { ClashTable } from "@/components/clash/clash-table";
 import { AuctionTable } from "@/components/auction/auction-table";
 import { ChooseXi } from "@/components/auction/choose-xi";
 import { AppScreen } from "@/components/layout/app-screen";
@@ -54,6 +55,8 @@ import { usePartyRoom } from "./use-party-room";
 const HURRY_SECONDS = 10;
 /** Where the whole clock is only a few seconds long. */
 const SHORT_HURRY_SECONDS = 3;
+/** A card picked in Card Clash is sent this long before time runs out, so that it gets there. */
+const SEND_EARLY_MS = 700;
 
 type Options = Partial<Record<Format, RollOptions>>;
 
@@ -389,6 +392,16 @@ function LiveMatch({
 
   if (match.game === "trumps")
     return <TrumpTable match={match.session} seat={seat} onCall={(stat) => act({ type: "call", turn, stat }, [{ type: "call", stat }])} onNext={() => act({ type: "next", turn }, [{ type: "next" }])} />;
+  if (match.game === "clash")
+    return (
+      <ClashTable
+        match={match.session}
+        seat={seat}
+        playAt={me?.away ? null : deadline - clockOffset - SEND_EARLY_MS}
+        onPlay={(cardId, stat) => act({ type: "play", turn, cardId, stat }, [{ type: "play", cardId, stat }])}
+        onNext={() => act({ type: "next", turn }, [{ type: "next" }])}
+      />
+    );
   if (match.game === "noughts")
     return (
       <NoughtsTable

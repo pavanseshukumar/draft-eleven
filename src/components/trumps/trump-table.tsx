@@ -15,6 +15,7 @@ import {
   TRUMP_STATS,
   trumpScores,
   trumpStat,
+  type CardMatch,
   type TrumpRound,
   type TrumpSession,
   type TrumpStat,
@@ -26,7 +27,7 @@ import { cn } from "@/lib/utils";
 export const statText = (stat: TrumpStat, card: StatCard) =>
   `${num(stat.value(card), stat.digits)}${stat.id === "highScore" && card.highScoreNotOut ? "*" : ""}`;
 
-const stageName = (match: TrumpSession) => {
+export const stageName = (match: CardMatch) => {
   const { stage } = currentRound(match);
   return stage === 0 ? `Round ${match.rounds.length}` : stage === 1 ? "Super Over" : `Super Over ${stage}`;
 };

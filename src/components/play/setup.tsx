@@ -6,12 +6,12 @@ import { startTransition, useState } from "react";
 import { Screen } from "@/components/layout/screen";
 import { Ball } from "@/components/ui/ball";
 import { Button } from "@/components/ui/button";
-import { Choice, FormError, Input, Switch } from "@/components/ui/field";
+import { Choice, CountChoice, FormError, Input, Switch } from "@/components/ui/field";
 import { SideMark } from "@/components/ui/row";
 import { ColorPicker } from "@/components/ui/side-colors";
 import { COLORS, swapColor } from "@/domain/colors";
 import { FORMATS, type Format } from "@/domain/config/formats";
-import { TRUMPS, WHOAMI } from "@/domain/config/game-config";
+import { CLASH, TRUMPS, WHOAMI } from "@/domain/config/game-config";
 import { GAMES, playersLabel, type GameId, type MatchMode } from "@/domain/match/match";
 import { MAX_NAME_LENGTH } from "@/domain/names";
 import { GameArt, gameSide } from "./game-art";
@@ -27,6 +27,8 @@ export interface SetupValues {
   callsEach: number;
   /** Who Am I? only. */
   rounds: number;
+  /** Card Clash only. */
+  handSize: number;
   /** Party only. */
   turnSeconds: number;
 }
@@ -38,7 +40,7 @@ const MODES = [
   { value: "pass" as const, label: "One phone", hint: "Pass & Play: this phone goes round the group." },
 ];
 
-type Options = Pick<SetupValues, "callsEach" | "turnSeconds" | "hideRatings" | "rounds">;
+type Options = Pick<SetupValues, "callsEach" | "turnSeconds" | "hideRatings" | "rounds" | "handSize">;
 
 /** The settings that depend on the game, and the turn time in a party. */
 export function GameOptions({ game, party, value, onChange }: { game: GameId; party: boolean; value: Options; onChange: (change: Partial<Options>) => void }) {
@@ -46,7 +48,10 @@ export function GameOptions({ game, party, value, onChange }: { game: GameId; pa
   return (
     <>
       {game === "trumps" && (
-        <Choice label="Calls each" value={value.callsEach} options={TRUMPS.callOptions.map((n) => ({ value: n as number, label: String(n) }))} onChange={(callsEach) => onChange({ callsEach })} />
+        <CountChoice label="Calls each" value={value.callsEach} options={TRUMPS.callOptions} min={TRUMPS.minCalls} max={TRUMPS.maxCalls} onChange={(callsEach) => onChange({ callsEach })} />
+      )}
+      {game === "clash" && (
+        <CountChoice label="Cards each" value={value.handSize} options={CLASH.handOptions} min={CLASH.minHand} max={CLASH.maxHand} onChange={(handSize) => onChange({ handSize })} />
       )}
       {game === "whoami" && (
         <Choice label="Players to name" value={value.rounds} options={WHOAMI.roundOptions.map((n) => ({ value: n as number, label: String(n) }))} onChange={(rounds) => onChange({ rounds })} />

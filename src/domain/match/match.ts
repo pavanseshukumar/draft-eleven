@@ -1,16 +1,17 @@
-/** What the three versus games have in common: whose turn it is, when it ends and how it went. */
+/** What the versus games have in common: whose turn it is, when it ends and how it went. */
 import type { Format } from "../config/formats";
 import { asDuel, type AuctionSession } from "../auction/auction";
-import { AUCTION, PARTY, POSITIONS, TRUMPS, VERSUS, WHOAMI } from "../config/game-config";
+import { nextClash, roundShown, sideToPlayCard, type ClashSession } from "../clash/clash";
+import { AUCTION, CLASH, PARTY, POSITIONS, TRUMPS, VERSUS, WHOAMI } from "../config/game-config";
 import { activeSide, duelResult, type DuelSession } from "../duel/duel";
 import { noughtsOutcome, sideToPlay, squaresHeld, type NoughtsSession } from "../noughts/noughts";
 import { displayRating, scaleRating } from "../rating/display";
 import { rateSeasonPlayer } from "../rating/rating";
-import { currentRound, nextStep, trumpScores, trumpWinners, type TrumpSession } from "../trumps/trumps";
+import { currentRound, nextStep, trumpScores, trumpWinners, type CardMatch, type TrumpSession } from "../trumps/trumps";
 import { displayName, recordLabel } from "../types";
 import { whoScores, type WhoSession } from "../whoami/whoami";
 
-export type GameId = "draft" | "auction" | "whoami" | "trumps" | "noughts";
+export type GameId = "draft" | "auction" | "whoami" | "trumps" | "noughts" | "clash";
 
 /** `colors` holds the colour each side chose. Without it, sides take the colours in order. */
 export type Match = { colors?: number[] } & (
@@ -19,6 +20,7 @@ export type Match = { colors?: number[] } & (
   | { game: "whoami"; session: WhoSession }
   | { game: "trumps"; session: TrumpSession }
   | { game: "noughts"; session: NoughtsSession }
+  | { game: "clash"; session: ClashSession }
 );
 
 export interface GameInfo {
@@ -89,6 +91,16 @@ export const GAMES: Record<GameId, GameInfo> = {
     partyOnly: false,
     time: TURN,
   },
+  clash: {
+    id: "clash",
+    name: "Card Clash",
+    minPlayers: CLASH.minPlayers,
+    maxPlayers: CLASH.maxPlayers,
+    short: "Pick which card to play from your hand.",
+    pitch: "Hold a hand of players and choose which to play each round. Win the most rounds.",
+    partyOnly: false,
+    time: TURN,
+  },
 };
 
 export const GAME_IDS = Object.keys(GAMES) as GameId[];
@@ -99,15 +111,16 @@ export const playersLabel = ({ minPlayers: a, maxPlayers: b }: GameInfo) => (a =
 export const sideNames = (m: Match): string[] => (m.game === "draft" || m.game === "auction" ? m.session.sides.map((s) => s.name) : m.session.names);
 
 /** True while the cards of a round lie face up and the next round has yet to be dealt. */
-export const cardsShown = (m: Match) => m.game === "trumps" && m.session.status === "in-progress" && currentRound(m.session).stat !== null;
+export const cardsShown = (m: Match) =>
+  m.session.status === "in-progress" && ((m.game === "trumps" && currentRound(m.session).stat !== null) || (m.game === "clash" && roundShown(m.session)));
 
 /** The side that must act next. Null when the match is over, and in games where everyone plays at once. Whoever calls next deals the next round. */
 export function sideOnClock(m: Match): number | null {
   if (m.session.status !== "in-progress" || m.game === "auction" || m.game === "whoami") return null;
   if (m.game === "draft") return activeSide(m.session);
   if (m.game === "noughts") return sideToPlay(m.session);
-  if (!cardsShown(m)) return currentRound(m.session).caller;
-  const next = nextStep(m.session);
+  if (!cardsShown(m)) return m.game === "clash" ? sideToPlayCard(m.session) : currentRound(m.session).caller;
+  const next = m.game === "clash" ? nextClash(m.session) : nextStep(m.session);
   return next.kind === "round" ? next.caller : currentRound(m.session).caller;
 }
 
@@ -163,7 +176,7 @@ const ranked = (names: string[], scores: number[]): PlayerResult[] =>
     .map((name, side) => ({ side, name, rank: 1 + scores.filter((x) => x > scores[side]).length, score: String(scores[side]) }))
     .sort((a, b) => a.rank - b.rank);
 
-function trumpsSummary(s: TrumpSession): MatchSummary {
+function trumpsSummary(s: CardMatch): MatchSummary {
   const scores = trumpScores(s);
   const winners = trumpWinners(s);
   const players = ranked(s.names, scores);
@@ -210,7 +223,7 @@ export function summarize(m: Match): MatchSummary {
   if (m.game === "draft") return draftSummary(m.session, "Nobody completed an XI before running out of rolls.");
   if (m.game === "auction") return draftSummary(asDuel(m.session), "Nobody bought enough players for a full XI.");
   if (m.game === "whoami") return whoSummary(m.session);
-  return m.game === "trumps" ? trumpsSummary(m.session) : noughtsSummary(m.session);
+  return m.game === "noughts" ? noughtsSummary(m.session) : trumpsSummary(m.session);
 }
 
 export type MatchMode = "party" | "pass";

@@ -1,7 +1,8 @@
 /**
  * Trump Cards. Two to four players share one device. Each round everyone is dealt one career
  * card and the player on the call, who sees only their own, names a stat. The best number wins
- * the point. Players call in turn and may call each stat once, so good calls have to be rationed.
+ * the point. Players call in turn and may call a stat again only after all the others on their card,
+ * so good calls have to be rationed.
  * Level scores go to a Super Over: one more call for each player who is level at the top.
  */
 import type { StatCard } from "../cards/cards";
@@ -80,15 +81,31 @@ export interface TrumpSession {
 
 export class TrumpRuleError extends Error {}
 
+/** The part of a match that says who won what. Card Clash keeps its rounds in the same way. */
+export type CardMatch = Pick<TrumpSession, "names" | "rounds">;
+
 /** The most experienced players, so the cards are mostly familiar names. One card per person. */
 export function trumpPool(cards: StatCard[]): StatCard[] {
   const seen = new Set<string>();
   return [...cards]
     .sort((a, b) => b.matches - a.matches || a.id.localeCompare(b.id))
-    // Matches, runs, high score, wickets and catches are then never blank, so a caller always has a stat left.
+    // Matches, runs, high score, wickets and catches are then never blank, so every card has something to call.
     .filter((c) => c.highScore !== null && !seen.has(c.id) && seen.add(c.id))
     .slice(0, TRUMPS.poolSize);
 }
+
+/** The pool in the order the seed deals it. */
+export function shuffledPool(cards: StatCard[], seed: number): StatCard[] {
+  const deck = trumpPool(cards);
+  const rng = createRng(seed);
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = rng.int(i + 1);
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+export const isCalls = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= TRUMPS.minCalls && (n as number) <= TRUMPS.maxCalls;
 
 export interface TrumpOptions {
   format: Format;
@@ -106,15 +123,10 @@ export function createTrumps(
   const n = names.length;
   if (n < TRUMPS.minPlayers || n > TRUMPS.maxPlayers)
     throw new TrumpRuleError(`Trump Cards needs ${TRUMPS.minPlayers} to ${TRUMPS.maxPlayers} players.`);
-  if (!(TRUMPS.callOptions as readonly number[]).includes(callsEach)) throw new TrumpRuleError("Unknown match length.");
-  const deck = trumpPool(cards);
+  if (!isCalls(callsEach)) throw new TrumpRuleError("Unknown match length.");
+  const deck = shuffledPool(cards, seed);
   const mainGame = callsEach * n * n;
   if (deck.length < mainGame) throw new TrumpRuleError("There are not enough players in this format for that match.");
-  const rng = createRng(seed);
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = rng.int(i + 1);
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
   const session: TrumpSession = {
     id,
     format,
@@ -140,17 +152,22 @@ function deal(s: TrumpSession, next: { stage: number; players: number[]; caller:
   };
 }
 
-export const currentRound = (s: TrumpSession): TrumpRound => s.rounds.at(-1)!;
+export const currentRound = (s: CardMatch): TrumpRound => s.rounds.at(-1)!;
 
-export const trumpScores = (s: TrumpSession): number[] =>
+export const trumpScores = (s: CardMatch): number[] =>
   s.names.map((_, i) => s.rounds.filter((r) => r.winner === i).length);
 
-/** Why the caller cannot name this stat, or null when they can. Each Super Over starts afresh. */
+/**
+ * Why the caller cannot name this stat, or null when they can. A stat comes back once they have called
+ * all the others on their card as often, so there is always one left. Each Super Over starts afresh.
+ */
 export function callBlocked(s: TrumpSession, stat: TrumpStatId): "used" | "no-record" | null {
   const round = currentRound(s);
-  const used = s.rounds.some((r) => r !== round && r.stage === round.stage && r.caller === round.caller && r.stat === stat);
-  if (used) return "used";
   const own = round.cards[round.players.indexOf(round.caller)];
+  const calls = s.rounds.filter((r) => r !== round && r.stage === round.stage && r.caller === round.caller);
+  const times = (id: TrumpStatId) => calls.filter((r) => r.stat === id).length;
+  const fewest = Math.min(...TRUMP_STATS.filter((x) => x.value(own) !== null).map((x) => times(x.id)));
+  if (times(stat) > fewest) return "used";
   return trumpStat(stat).value(own) === null ? "no-record" : null;
 }
 
@@ -178,23 +195,27 @@ export function callStat(s: TrumpSession, stat: TrumpStatId, now: string): Trump
   return { ...s, rounds: [...s.rounds.slice(0, -1), called], updatedAt: now };
 }
 
-type NextStep = { kind: "round"; stage: number; players: number[]; caller: number } | { kind: "finish" };
+export type NextStep = { kind: "round"; stage: number; players: number[]; caller: number } | { kind: "finish" };
 
 /** Rounds in a stage: every player in it calls the same number of times. */
 const stageLength = (s: TrumpSession, stage: number, players: number) => players * (stage === 0 ? s.callsEach : 1);
 
 /** What follows the round on the table once it has been called. */
-export function nextStep(s: TrumpSession): NextStep {
+export const nextStep = (s: TrumpSession): NextStep =>
+  stepAfter(s, stageLength(s, currentRound(s).stage, currentRound(s).players.length), (leaders) => currentRound(s).stage < TRUMPS.maxSuperOvers && s.deck.length >= leaders ** 2);
+
+/** The same for any game of rounds. `length` is how many the stage has, and `canGoOn` whether leaders who are level can play another. */
+export function stepAfter(s: CardMatch, length: number, canGoOn: (leaders: number) => boolean): NextStep {
   const { stage, players } = currentRound(s);
   const scores = trumpScores(s);
   const played = s.rounds.filter((r) => r.stage === stage).length;
-  const left = stageLength(s, stage, players.length) - played;
+  const left = length - played;
   const [first, second] = players.map((p) => scores[p]).sort((a, b) => b - a);
   // A lead that cannot be caught ends the match early.
   if (first - second > left) return { kind: "finish" };
   if (left > 0) return { kind: "round", stage, players, caller: players[played % players.length] };
   const leaders = players.filter((p) => scores[p] === first);
-  if (leaders.length === 1 || stage >= TRUMPS.maxSuperOvers || s.deck.length < leaders.length ** 2) return { kind: "finish" };
+  if (leaders.length === 1 || !canGoOn(leaders.length)) return { kind: "finish" };
   return { kind: "round", stage: stage + 1, players: leaders, caller: leaders[0] };
 }
 
@@ -209,7 +230,7 @@ export function advance(s: TrumpSession, now: string): TrumpSession {
 }
 
 /** Everyone level at the top. One entry is an outright win. */
-export function trumpWinners(s: TrumpSession): number[] {
+export function trumpWinners(s: CardMatch): number[] {
   const scores = trumpScores(s);
   const best = Math.max(...scores);
   return scores.flatMap((x, i) => (x === best ? [i] : []));

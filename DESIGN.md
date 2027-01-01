@@ -218,7 +218,10 @@ The last row of the top section: the round and everyone's points, squares held, 
 Places in an XI and the players of a roll are mist tiles, two across on phones, three or four on wider screens, 6px apart. All eleven places fit one phone screen without scrolling; a filled place turns tint. In an auction the bench follows in tiles of its own, and your tiles can be dragged (after a short hold on a phone) or tapped: places the player can go to get a dashed ink outline, and the rest fade. A player tile has three short lines: name, role, and the one figure they are known by. Long first names shorten to an initial.
 
 ### Games
-Each game has a picture drawn from how it is played (the snake of picks, a gavel, an unknown face, two cards, a grid) in `game-art.tsx`, on its own colour. The home page shows them as tiles: one wide and four small on a phone, two over three from 768px. Lists of games start each row with the same picture. A new game needs a picture and a colour that no other game has.
+Each game has a picture drawn from how it is played (the snake of picks, a gavel, an unknown face, two cards, a grid, a fanned hand) in `game-art.tsx`, on its own colour. The home page shows them as tiles: two across on a phone, three from 768px. Lists of games start each row with the same picture. A new game needs a picture and a colour that no other game has.
+
+### Hand of cards
+In Card Clash a hand is a fan: one card in front with its numbers, and the edges of three more on each side in red, orange, yellow, green, blue and purple. These colours tell cards apart and belong to no player. The front card follows a finger while the next one rises; let go, and it flies off and slides in behind (0.48s). Arrows, the edges and the list of names under the fan do the same. With reduced motion the cards change places at once.
 
 ### Side by side
 A finished draft puts the teams in columns, each in its own colour, with the places level across. The best rating at each place is on ink. More than two teams slide sideways on a phone. The order of picks opens in a sheet.

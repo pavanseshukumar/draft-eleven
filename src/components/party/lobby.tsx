@@ -71,7 +71,7 @@ export function Lobby({
   onColor: (color: number) => void;
   onSettings: () => void;
 }) {
-  const { game, format, hideRatings, turnSeconds, callsEach, rounds } = room.settings;
+  const { game, format, hideRatings, turnSeconds, callsEach, rounds, handSize } = room.settings;
   const { name, minPlayers, maxPlayers } = GAMES[game];
   const host = hostOf(room);
   const isHost = me !== null && me.id === host?.id;
@@ -93,7 +93,7 @@ export function Lobby({
           <p aria-hidden="true" className="-ml-0.5 text-[clamp(3rem,17vw,4.75rem)] leading-[1.1] font-semibold tracking-[0.02em]">{room.code}</p>
           <p className="mt-1">
             {name}, {FORMATS[format].label}. {secondsLabel(turnSeconds)} {GAMES[game].time.per}
-            {game === "trumps" && `, ${callsEach} calls each`}{game === "whoami" && `, ${rounds} players to name`}{game === "draft" && hideRatings && ", ratings hidden"}.
+            {game === "trumps" && `, ${callsEach} calls each`}{game === "clash" && `, ${handSize} cards each`}{game === "whoami" && `, ${rounds} players to name`}{game === "draft" && hideRatings && ", ratings hidden"}.
           </p>
           <div className="flex flex-wrap gap-x-5">
             <Link href={`/rules/${game}`} className="link flex min-h-11 items-center font-medium">How to play</Link>

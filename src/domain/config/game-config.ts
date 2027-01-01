@@ -97,14 +97,31 @@ export const PARTY = {
 export const TRUMPS = {
   minPlayers: 2,
   maxPlayers: 4,
-  /** Calls each player makes in the main game. At most 5: every card dealt has five stats that are never blank. */
-  callOptions: [3, 5],
+  /** Calls each player makes in the main game: the usual lengths, and the limits for any other. */
+  callOptions: [3, 5, 7, 9],
+  defaultCalls: 5,
+  minCalls: 1,
+  /** Four players then use 192 of the 200 cards. */
+  maxCalls: 12,
   maxSuperOvers: 3,
   /** Cards are dealt from this many of the most experienced players. */
   poolSize: 200,
   /** Batting rates need this many innings and bowling rates this many balls, or the card shows a dash. */
   minInnings: 10,
   minBallsBowled: 120,
+} as const;
+
+/** Card Clash: see `src/domain/clash/`. It is dealt from the same cards as Trump Cards. */
+export const CLASH = {
+  minPlayers: 2,
+  maxPlayers: 6,
+  /** Cards in each hand, and so rounds in the main game: the usual sizes, and the limits for any other. */
+  handOptions: [7, 9, 11],
+  defaultHand: 7,
+  minHand: 7,
+  /** Six players then use 120 of the 200 cards. */
+  maxHand: 20,
+  maxSuperOvers: 3,
 } as const;
 
 /** Noughts & Crosses: see `src/domain/noughts/`. */

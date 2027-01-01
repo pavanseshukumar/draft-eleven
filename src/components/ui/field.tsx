@@ -1,8 +1,9 @@
 "use client";
 
 import { cn } from "cn";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Minus, Plus } from "lucide-react";
 import { useId, useState } from "react";
+import { Button } from "./button";
 
 export function Input({ className, ...props }: React.ComponentProps<"input">) {
   return (
@@ -119,7 +120,7 @@ export function Choice<T extends string | number>({
   return (
     <fieldset>
       <legend className="mb-2 text-sm font-medium">{label}</legend>
-      <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-mist p-1 sm:inline-grid sm:auto-cols-[minmax(4.5rem,1fr)]">
+      <div className="grid auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-1 rounded-2xl bg-mist p-1 sm:inline-grid sm:auto-cols-[minmax(4.5rem,1fr)]">
         {options.map((o) => (
           <label
             key={o.value}
@@ -132,6 +133,32 @@ export function Choice<T extends string | number>({
       </div>
       {hint && <p className="mt-2 text-sm text-quiet">{hint}</p>}
     </fieldset>
+  );
+}
+
+/** A few usual numbers, and any other between `min` and `max`. */
+export function CountChoice({ label, value, options, min, max, onChange }: { label: string; value: number; options: readonly number[]; min: number; max: number; onChange: (value: number) => void }) {
+  const [custom, setCustom] = useState(!options.includes(value));
+  return (
+    <div>
+      <Choice<number | "custom">
+        label={label}
+        value={custom ? "custom" : value}
+        options={[...options.map((n) => ({ value: n, label: String(n) })), { value: "custom", label: "Custom" }]}
+        onChange={(next) => {
+          setCustom(next === "custom");
+          if (next !== "custom") onChange(next);
+        }}
+      />
+      {custom && (
+        <div role="group" aria-label={`${label}, custom`} className="mt-3 flex animate-appear items-center gap-3">
+          <Button variant="soft" size="icon" aria-label="One fewer" disabled={value <= min} onClick={() => onChange(value - 1)}><Minus /></Button>
+          <output aria-live="polite" className="tnum min-w-10 text-center text-xl font-semibold">{value}</output>
+          <Button variant="soft" size="icon" aria-label="One more" disabled={value >= max} onClick={() => onChange(value + 1)}><Plus /></Button>
+          <span className="text-sm text-quiet">{min} to {max}</span>
+        </div>
+      )}
+    </div>
   );
 }
 

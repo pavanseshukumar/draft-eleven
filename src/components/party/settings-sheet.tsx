@@ -11,6 +11,7 @@ import { RowText, TAP_ROW } from "@/components/ui/row";
 import { Sheet } from "@/components/ui/sheet";
 import { FORMATS, type Format } from "@/domain/config/formats";
 import { GAME_IDS, GAMES, playersLabel } from "@/domain/match/match";
+import { CLASH } from "@/domain/config/game-config";
 import type { PartySettings } from "@/domain/party/party";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +32,8 @@ export function SettingsSheet({
   onSave: (settings: PartySettings) => void;
   onClose: () => void;
 }) {
-  const [v, setV] = useState(settings);
+  // A room from before Card Clash doesn't say how many cards to deal.
+  const [v, setV] = useState({ ...settings, handSize: settings.handSize ?? CLASH.defaultHand });
   const set = (change: Partial<PartySettings>) => setV((old) => ({ ...old, ...change }));
   const tooMany = players > GAMES[v.game].maxPlayers;
   return (

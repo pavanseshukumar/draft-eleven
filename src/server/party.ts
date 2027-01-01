@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomInt } from "node:crypto";
 import { AuctionRuleError, canBid, isChoosing } from "@/domain/auction/auction";
+import { bestPlay, ClashRuleError } from "@/domain/clash/clash";
 import { PARTY, WHOAMI } from "@/domain/config/game-config";
 import { DraftRuleError } from "@/domain/draft/draft";
 import { activeSide, DuelRuleError, duelCanSkip, duelEvaluate, duelReroll, duelRoll, pendingRollFor, type DuelSession } from "@/domain/duel/duel";
@@ -56,7 +57,7 @@ export interface PartyLog {
 export class RoomNotFoundError extends Error {}
 
 export const isRuleError = (e: unknown): e is Error =>
-  [PartyRuleError, DuelRuleError, DraftRuleError, TrumpRuleError, NoughtsRuleError, AuctionRuleError, WhoRuleError].some((type) => e instanceof type);
+  [PartyRuleError, DuelRuleError, DraftRuleError, TrumpRuleError, ClashRuleError, NoughtsRuleError, AuctionRuleError, WhoRuleError].some((type) => e instanceof type);
 
 const MAX_ATTEMPTS = 6;
 /** Rooms are remembered between requests to save a trip to the database, but not for long. */
@@ -292,7 +293,9 @@ function playFor(room: PartyRoom, at: string): PartyMove[] {
       ? draftFor(room, match.session, at)
       : match.game === "trumps"
         ? [{ type: "call", stat: bestCall(match.session), auto: true }]
-        : [{ type: "pass", auto: true }];
+        : match.game === "clash"
+          ? [{ type: "play", ...bestPlay(match.session), auto: true }]
+          : [{ type: "pass", auto: true }];
   return seat.away ? moves : [...moves, { type: "away", seat: seat.id }];
 }
 
@@ -377,6 +380,8 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
   switch (action.type) {
     case "call":
       return [...back, { type: "call", stat: action.stat }];
+    case "play":
+      return [...back, { type: "play", cardId: action.cardId, stat: action.stat }];
     case "answer":
       return [...back, { type: "answer", cell: action.cell, playerId: action.playerId }];
     case "next":
