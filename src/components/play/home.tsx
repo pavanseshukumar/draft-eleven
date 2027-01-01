@@ -25,7 +25,7 @@ const RESUME = "flex min-h-11 items-center gap-1 rounded-full bg-tint pr-3 pl-4 
 export function Home({ formats }: { formats: Format[] }) {
   const { account } = useAccount();
   const { match, room, rooms } = savesFor(account.uid);
-  const saved = [useDeviceStore(match.draft), useDeviceStore(match.trumps), useDeviceStore(match.noughts), useDeviceStore(match.clash)];
+  const saved = [useDeviceStore(match.draft), useDeviceStore(match.trumps), useDeviceStore(match.noughts), useDeviceStore(match.clash), useDeviceStore(match.ring)];
   const unfinished = saved.filter((m): m is Match => m?.session.status === "in-progress");
   const lastRoom = useDeviceStore(room);
   const listed = useDeviceStore(rooms) ?? [];
@@ -61,8 +61,8 @@ export function Home({ formats }: { formats: Format[] }) {
       )}
       <section>
         <h2 className="mb-2 text-lg">New match</h2>
-        {/* Two across on a phone, then three. */}
-        <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3">
+        {/* Two across on a phone, then four. */}
+        <ul className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
           {GAME_IDS.map((id) => <GameTile key={id} game={id} />)}
         </ul>
       </section>

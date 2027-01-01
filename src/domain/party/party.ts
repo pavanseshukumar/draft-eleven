@@ -6,19 +6,19 @@
  * same room. Two people acting at once compete for the same number, so only one of them succeeds.
  */
 import { closeAuction, confirmXi, createAuction, dropOut, finishAuction, hammer, isBid, movePlayer, openLot, placeBid, type AuctionSession } from "../auction/auction";
-import { advanceClash, createClash, isHandSize, playCard, roundShown, sidesToPlay, type ClashSession } from "../clash/clash";
+import { advanceClash, createClash, isHandSize, maxHandIn, playCard, roundShown, sidesToPlay, type ClashSession } from "../clash/clash";
 import { groupPlayers, type CardPlayer, type CardSet } from "../cards/cards";
 import { COLORS, freeColor, isColor } from "../colors";
 import { isFormat, type Format } from "../config/formats";
 import { AUCTION, CLASH, PARTY, WHOAMI } from "../config/game-config";
 import { pendingRoll, type RolledTeam } from "../draft/draft";
 import { activeSide, createDuel, duelRecordRoll, duelSelect, duelSkip, type DuelSession } from "../duel/duel";
-import { cardsShown, GAMES, hasToss, isGame, sideOnClock, type GameId, type Match } from "../match/match";
+import { cardsShown, formatFor, GAMES, hasToss, isClash, isGame, isQuiz, sideOnClock, type GameId, type Match } from "../match/match";
 import { cleanName } from "../names";
 import { answer, createNoughts, pass, type NoughtsSession } from "../noughts/noughts";
-import { advance, callStat, createTrumps, currentRound, isCalls, TRUMP_STATS, type TrumpSession, type TrumpStatId } from "../trumps/trumps";
+import { advance, callStat, createTrumps, currentRound, isCalls, isStat, TRUMP_STATS, type TrumpSession, type TrumpStatId } from "../trumps/trumps";
 import type { SeasonPlayer } from "../types";
-import { addClue, buzz, createWho, finishWho, guess, openRound, reveal, whoPhase, whoRound, type Mystery, type WhoSession } from "../whoami/whoami";
+import { addClue, buzz, createWho, finishWho, guess, openRound, reveal, whoPhase, whoRound, type Mystery, type Shirt, type WhoSession } from "../whoami/whoami";
 
 export interface PartySettings {
   game: GameId;
@@ -87,7 +87,7 @@ export type PartyMove =
   /** Happy with their final XI. */
   | { type: "ready"; seat: string }
   // Who Am I?
-  | { type: "mystery"; sealed: string; clue: string }
+  | { type: "mystery"; sealed: string; clue: string; /** Jersey Number only. */ shirt?: Shirt }
   | { type: "clue"; clue: string }
   | { type: "buzz"; seat: string }
   /** `answer` is there when the guess is right. `name` is null when time ran out. */
@@ -181,8 +181,7 @@ export function parseAction(raw: unknown): PartyAction | null {
       return known ? { type, turn, stat: known.id } : null;
     }
     case "play": {
-      const known = TRUMP_STATS.find((s) => s.id === stat);
-      return typeof cardId === "string" && (known || stat === null) ? { type, turn, cardId, stat: known?.id ?? null } : null;
+      return typeof cardId === "string" && (stat === null || isStat(stat)) ? { type, turn, cardId, stat } : null;
     }
     case "answer":
       return typeof playerId === "string" && Number.isInteger(cell) && (cell as number) >= 0 && (cell as number) < 9
@@ -218,7 +217,7 @@ export function parseSettings(raw: unknown, stored = false): PartySettings | nul
   const rounds = WHOAMI.roundOptions.find((n) => n === (rawRounds ?? WHOAMI.defaultRounds));
   // The same goes for Card Clash.
   const handSize = rawHand ?? CLASH.defaultHand;
-  return seconds && rounds && isCalls(callsEach) && isHandSize(handSize) ? { game, format, hideRatings, turnSeconds: seconds, callsEach, rounds, handSize } : null;
+  return seconds && rounds && isCalls(callsEach) && isHandSize(handSize) ? { game, format: formatFor(game, format), hideRatings, turnSeconds: seconds, callsEach, rounds, handSize: game === "ring" ? Math.min(handSize, maxHandIn(game)) : handSize } : null;
 }
 
 export const seatOf = (room: PartyRoom, id: string | null) => room.seats.find((s) => s.id === id) ?? null;
@@ -239,7 +238,7 @@ export function seatOnClock(room: PartyRoom): PartySeat | null {
 
 /** Everyone the match is waiting for: more than one while cards are chosen in Card Clash. Empty in an auction and in Who Am I?, which keep time themselves. */
 export function seatsWaiting(room: PartyRoom): PartySeat[] {
-  if (room.match?.game === "clash" && isPlaying(room) && !cardsShown(room.match)) return sidesToPlay(room.match.session).map((side) => seatOf(room, room.order[side])!);
+  if (room.match && isClash(room.match) && isPlaying(room) && !cardsShown(room.match)) return sidesToPlay(room.match.session).map((side) => seatOf(room, room.order[side])!);
   const seat = seatOnClock(room);
   return seat ? [seat] : [];
 }
@@ -247,9 +246,10 @@ export function seatsWaiting(room: PartyRoom): PartySeat[] {
 /** When the current turn runs out, in milliseconds since 1970. Null when nothing is being played. */
 export function turnDeadline(room: PartyRoom): number | null {
   if (!isPlaying(room)) return null;
-  if (room.match!.game === "whoami") return Date.parse(room.match!.session.endsAt);
-  if (room.match!.game === "auction") {
-    const { lot, choosing } = room.match!.session;
+  const match = room.match!;
+  if (isQuiz(match)) return Date.parse(match.session.endsAt);
+  if (match.game === "auction") {
+    const { lot, choosing } = match.session;
     const ends = choosing?.endsAt ?? lot?.closesAt;
     return ends ? Date.parse(ends) : null;
   }
@@ -265,7 +265,7 @@ export function timeUpAt(room: PartyRoom): number | null {
   const deadline = turnDeadline(room);
   if (deadline === null || !room.match) return null;
   if (room.match.game === "auction") return deadline + AUCTION.graceMs;
-  return room.match.game === "clash" && !cardsShown(room.match) ? deadline + CLASH.graceMs : deadline;
+  return isClash(room.match) && !cardsShown(room.match) ? deadline + CLASH.graceMs : deadline;
 }
 
 const later = (at: string, seconds: number) => new Date(Date.parse(at) + seconds * 1000).toISOString();
@@ -302,12 +302,12 @@ export function turnKey(room: PartyRoom): string | null {
   if (match.game === "noughts") return `${matches}:${match.session.turns.length}`;
   if (match.game === "auction" && match.session.choosing) return `${matches}:xi`;
   if (match.game === "auction") return `${matches}:${match.session.sales.length}:${match.session.lot?.bids ?? "none"}`;
-  if (match.game === "whoami") {
+  if (isQuiz(match)) {
     const round = whoRound(match.session);
     return `${matches}:${match.session.rounds.length}:${round?.clues.length}:${round?.wrong.length}:${whoPhase(match.session)}`;
   }
   if (match.game === "trumps") return `${matches}:${match.session.rounds.length}:${currentRound(match.session).stat ? "shown" : "call"}`;
-  if (match.game === "clash") return `${matches}:${match.session.rounds.length}:${roundShown(match.session) ? "shown" : "choose"}`;
+  if (isClash(match)) return `${matches}:${match.session.rounds.length}:${roundShown(match.session) ? "shown" : "choose"}`;
   return `${matches}:${match.session.turns.length}:${match.session.sides[activeSide(match.session)!].draft.rolls.length}`;
 }
 
@@ -318,7 +318,7 @@ export function turnKey(room: PartyRoom): string | null {
 export function actionKey(room: PartyRoom, type: PartyAction["type"]): string | null {
   const { match, matches } = room;
   if (match && isPlaying(room)) {
-    if (type === "buzz" && match.game === "whoami") return `${matches}:${match.session.rounds.length}`;
+    if (type === "buzz" && isQuiz(match)) return `${matches}:${match.session.rounds.length}`;
     if ((type === "bid" || type === "drop") && match.game === "auction") return `${matches}:${match.session.sales.length}`;
   }
   return turnKey(room);
@@ -334,7 +334,7 @@ const trumpsOf = (room: PartyRoom): TrumpSession => {
   return room.match.session;
 };
 const clashOf = (room: PartyRoom): ClashSession => {
-  if (room.match?.game !== "clash") throw new PartyRuleError(WRONG_GAME);
+  if (!room.match || !isClash(room.match)) throw new PartyRuleError(WRONG_GAME);
   return room.match.session;
 };
 const noughtsOf = (room: PartyRoom): NoughtsSession => {
@@ -347,7 +347,7 @@ const auctionOf = (room: PartyRoom): AuctionSession => {
   return room.match.session;
 };
 const whoOf = (room: PartyRoom): WhoSession => {
-  if (room.match?.game !== "whoami") throw new PartyRuleError(WRONG_GAME);
+  if (!room.match || !isQuiz(room.match)) throw new PartyRuleError(WRONG_GAME);
   return room.match.session;
 };
 const sideOf = (room: PartyRoom, seat: string): number => {
@@ -369,8 +369,8 @@ export function personIn(set: CardSet, id: string): CardPlayer {
   return person;
 }
 
-/** The career cards, which every game but the two drafts is played with. */
-export const needsCards = ({ game }: PartySettings) => game !== "draft" && game !== "auction";
+/** The career cards, which every cricket game but the two drafts is played with. */
+export const needsCards = ({ game }: PartySettings) => game !== "draft" && game !== "auction" && game !== "ring";
 /** Where to find the cards of a format. A room can change format between matches. Null while they load. */
 export type CardSource = (format: Format) => CardSet | null;
 const cardsOf = (room: PartyRoom, cards: CardSource): CardSet => {
@@ -411,8 +411,9 @@ function startMatch(room: PartyRoom, id: string, seed: number, names: string[], 
   // The server draws every roll and records it, so a draft never uses its seed.
   if (game === "draft") return { game, session: createDuel(id, 0, names, at, { format, hideRatings }) };
   if (game === "auction") return { game, session: createAuction(id, names, at, { format }) };
-  if (game === "whoami") return { game, session: createWho(id, names, at, { format, rounds, clueSeconds: turnSeconds }) };
+  if (game === "whoami" || game === "jersey") return { game, session: createWho(id, names, at, { format, rounds, clueSeconds: turnSeconds }) };
   if (game === "trumps") return { game, session: createTrumps(id, seed, names, cardsOf(room, cards).cards, at, { format, callsEach }) };
+  if (game === "ring") return { game, session: createClash(id, seed, names, null, at, { format, handSize }) };
   if (game === "clash") return { game, session: createClash(id, seed, names, cardsOf(room, cards).cards, at, { format, handSize }) };
   return { game, session: createNoughts(id, seed, names, cardsOf(room, cards), at, format) };
 }
@@ -429,7 +430,9 @@ const toLobby = (room: PartyRoom): PartyRoom => ({
 export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: CardSource = () => null): PartyRoom {
   const draft = (session: DuelSession): PartyRoom => ({ ...room, match: { game: "draft", session } });
   const auction = (session: AuctionSession): PartyRoom => ({ ...room, match: { game: "auction", session }, clockHeldUntil: session.lot?.opensAt ?? at });
-  const who = (session: WhoSession, answer?: Mystery): PartyRoom => ({ ...room, match: { game: "whoami", session }, clockHeldUntil: at, asked: answer ? [...room.asked, answer.playerId] : room.asked });
+  const quiz = room.match?.game === "jersey" ? "jersey" : "whoami";
+  const clash = room.match?.game === "ring" ? "ring" : "clash";
+  const who = (session: WhoSession, answer?: Mystery): PartyRoom => ({ ...room, match: { game: quiz, session }, clockHeldUntil: at, asked: answer ? [...room.asked, answer.playerId] : room.asked });
   if (room.paused && (move.type === "roll" || move.type === "reroll" || move.type === "pick" || move.type === "skip")) throw new PartyRuleError("The draft is paused.");
   switch (move.type) {
     case "open":
@@ -506,12 +509,12 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
       const s = clashOf(room);
       const side = move.seat === undefined ? sidesToPlay(s)[0] : sideOf(room, move.seat);
       const session = playCard(s, side, move.cardId, move.stat, at);
-      const next: PartyRoom = { ...room, match: { game: "clash", session } };
+      const next: PartyRoom = { ...room, match: { game: clash, session } };
       // One clock for the whole round, however many cards are down.
       return roundShown(session) ? beginTurn(next, at) : next;
     }
     case "next":
-      if (room.match?.game === "clash") return beginTurn({ ...room, match: { game: "clash", session: advanceClash(room.match.session, at) } }, at);
+      if (room.match && isClash(room.match)) return beginTurn({ ...room, match: { game: clash, session: advanceClash(room.match.session, at) } }, at);
       return beginTurn({ ...room, match: { game: "trumps", session: advance(trumpsOf(room), at) } }, at);
     case "answer": {
       const session = answer(noughtsOf(room), move.cell, personIn(cardsOf(room, cards), move.playerId), at);
@@ -534,7 +537,7 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
     case "close":
       return auction(closeAuction(auctionOf(room), at));
     case "mystery":
-      return who(openRound(whoOf(room), move.sealed, move.clue, at));
+      return who(openRound(whoOf(room), move.sealed, move.clue, at, move.shirt));
     case "clue":
       return who(addClue(whoOf(room), move.clue, at));
     case "buzz":

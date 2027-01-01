@@ -11,7 +11,7 @@ import { RowText, TAP_ROW } from "@/components/ui/row";
 import { Sheet } from "@/components/ui/sheet";
 import { FORMATS, type Format } from "@/domain/config/formats";
 import { CLASH, PARTY, TRUMPS, WHOAMI } from "@/domain/config/game-config";
-import { GAME_IDS, GAMES, playersLabel, type GameId } from "@/domain/match/match";
+import { formatFor, GAME_IDS, GAMES, playersLabel, type GameId } from "@/domain/match/match";
 import { openRoom } from "@/persistence/party-api";
 import { savesFor } from "@/persistence/saves";
 
@@ -52,7 +52,7 @@ export function PartySheet({ formats, onClose }: { formats: Format[]; onClose: (
           value={turnSeconds}
           options={PARTY.turnSeconds.map((s) => ({ value: s as number, label: s < 60 ? `${s} sec` : `${s / 60} min` }))}
           onChange={setTurnSeconds}
-          hint="Auction Room, Who Am I? and Card Clash set their own pace. You can change it in the room."
+          hint="Games where everyone plays at once set their own pace. You can change it in the room."
         />
       </div>
       <ul className="mt-4">
@@ -60,7 +60,7 @@ export function PartySheet({ formats, onClose }: { formats: Format[]; onClose: (
           <li key={id}>
             <button type="button" disabled={opening !== null} className={TAP_ROW} onClick={() => open(id)}>
               <GameBadge game={id} />
-              <RowText name={GAMES[id].name} note={opening === id ? "Opening the room…" : `For ${playersLabel(GAMES[id])}`} />
+              <RowText name={GAMES[id].name} note={opening === id ? "Opening the room…" : `For ${playersLabel(GAMES[id])}${formatFor(id, format) === format ? "" : `, with ${FORMATS[formatFor(id, format)].plural}`}`} />
               <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-ink text-white">{opening === id ? <Ball className="size-11" /> : <ChevronRight className="size-5" aria-hidden="true" />}</span>
             </button>
           </li>

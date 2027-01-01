@@ -10,14 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Chip, ROW, RowText, SideDot, SideMark } from "@/components/ui/row";
 import { SideTint } from "@/components/ui/side-colors";
 import { cardDown, nextClash, roundShown, sidesToPlay, type ClashSession } from "@/domain/clash/clash";
-import type { StatCard } from "@/domain/cards/cards";
 import { FORMATS } from "@/domain/config/formats";
 import { list, sideOnClock } from "@/domain/match/match";
-import { currentRound, trumpScores, trumpStat, type CardRound, type TrumpStat, type TrumpStatId } from "@/domain/trumps/trumps";
+import { currentRound, statName, tieBreak, trumpScores, trumpStat, winsBy, type CardRound, type PlayingCard, type TrumpStat, type TrumpStatId } from "@/domain/trumps/trumps";
 import { play } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
-const winsBy = (stat: TrumpStat) => (stat.better === "high" ? "Highest wins" : "Lowest wins");
+const gameOf = (match: ClashSession) => (match.deckOf ? "ring" : "clash");
 
 /** Between one card turning over and the next, unless there are many. */
 const TURN_MS = 600;
@@ -55,7 +54,7 @@ export function ClashTable({
     ? leads
       ? ["Play a card and name a number in secret", shared ? `The others ${secret}` : `The others are picking a card too. They ${secret}`]
       : ["Pick a card to play", `${names[round.caller]}'s number is secret until every card is down.`]
-    : [own ? `You played ${own.name}` : "Everyone is choosing a card", `${own && leads && round.stat ? `You named ${trumpStat(round.stat).label.toLowerCase()}. ` : ""}Waiting for ${list(waiting.map((side) => names[side]))}.`];
+    : [own ? `You played ${own.name}` : "Everyone is choosing a card", `${own && leads && round.stat ? `You named ${statName(trumpStat(round.stat))}. ` : ""}Waiting for ${list(waiting.map((side) => names[side]))}.`];
   return (
     // A new hand, and a new round, start from the same place.
     <Play
@@ -70,7 +69,7 @@ export function ClashTable({
     >
       {(content, dock) => (
         <Table
-          game="clash"
+          game={gameOf(match)}
           side={shared ? waiting[0] : round.caller}
           title={shared ? turnTitle(seat, waiting[0], names[waiting[0]], leads ? "lead" : "turn") : turnTitle(seat, round.caller, names[round.caller], "lead")}
           seat={seat}
@@ -87,7 +86,7 @@ export function ClashTable({
           {content}
           {!mine && !content && (
             <EmptyHand>
-              {own ? "That was your last card. Everything turns over when the others have played." : holder === null ? "You're watching, so there is no hand to show." : "You're not in this Super Over. The cards turn over when everyone in it has played."}
+              {own ? "That was your last card. Everything turns over when the others have played." : holder === null ? "You're watching, so there is no hand to show." : "You're not in this tie-break. The cards turn over when everyone in it has played."}
             </EmptyHand>
           )}
         </Table>
@@ -165,7 +164,7 @@ function Play({
   onPlay,
   children,
 }: {
-  hand: StatCard[];
+  hand: PlayingCard[];
   format: string;
   /** They lead this round, so they name the number. */
   leading: boolean;
@@ -181,7 +180,7 @@ function Play({
   const [chosen, setChosen] = useState(false);
   const [picked, setPicked] = useState<TrumpStatId | null>(null);
   const front = Math.min(index, hand.length - 1);
-  const card = hand[front] as StatCard | undefined;
+  const card = hand[front] as PlayingCard | undefined;
   const stat = leading && mine && picked ? trumpStat(picked) : null;
   const blank = !!stat && !!card && stat.value(card) === null;
   const ready = mine && !busy && (!leading || (!!stat && !blank));
@@ -207,7 +206,7 @@ function Play({
       <div className="grid gap-x-12 gap-y-5 pt-1 lg:grid-cols-[22rem_1fr]">
         <CardFan hand={hand} front={front} format={format} stat={stat?.id ?? null} onFront={pickCard} onStat={leading && mine ? setPicked : undefined} />
         <section>
-          <h3 className="mb-2 text-lg">Your hand <span className="font-normal text-quiet">{stat ? stat.label.toLowerCase() : hand.length}</span></h3>
+          <h3 className="mb-2 text-lg">Your hand <span className="font-normal text-quiet">{stat ? statName(stat) : hand.length}</span></h3>
           <ul className="grid auto-rows-fr grid-cols-2 gap-1.5 sm:grid-cols-3">
             {hand.map((c, i) => (
               <li key={c.id} className="min-w-0">
@@ -257,7 +256,7 @@ function RoundOver({ match, seat, onNext }: { match: ClashSession; seat: Seat; o
   }, [n, won]);
 
   const stat = trumpStat(round.stat!);
-  const clock = sideOnClock({ game: "clash", session: match })!;
+  const clock = sideOnClock({ game: gameOf(match), session: match })!;
   const mine = isMine(seat, clock);
   const next = nextClash(match);
   const hand = seat.viewer == null ? null : match.hands[seat.viewer];
@@ -265,18 +264,18 @@ function RoundOver({ match, seat, onNext }: { match: ClashSession; seat: Seat; o
   const rounds = over ? match.rounds : match.rounds.slice(0, -1);
   return (
     <Table
-      game="clash"
+      game={gameOf(match)}
       side={over && winner !== null ? winner : round.caller}
       title={turnTitle(seat, round.caller, names[round.caller], "lead")}
       seat={seat}
       header={
         <>
-          <h2 className="text-3xl" aria-live="polite">{!over ? `${names[round.caller]} named ${stat.label.toLowerCase()}` : winner === null ? "Level, so nobody wins it" : `${names[winner]} wins the round`}</h2>
+          <h2 className="text-3xl" aria-live="polite">{!over ? `${names[round.caller]} named ${statName(stat)}` : winner === null ? "Level, so nobody wins it" : `${names[winner]} wins the round`}</h2>
           <p className="mt-2">{stat.label}. {winsBy(stat)}.{over && !mine && ` ${names[clock]} ${next.kind === "finish" ? "ends the match" : "leads the next round"}.`}</p>
         </>
       }
       strip={<Strip match={match} scores={trumpScores({ names, rounds })} />}
-      dock={over && mine && <Dock><Button className="flex-1" disabled={seat.busy} onClick={onNext}>{next.kind === "finish" ? "See result" : next.stage > round.stage ? "Super Over" : "Next round"}</Button></Dock>}
+      dock={over && mine && <Dock><Button className="flex-1" disabled={seat.busy} onClick={onNext}>{next.kind === "finish" ? "See result" : next.stage > round.stage ? tieBreak(match) : "Next round"}</Button></Dock>}
     >
       <Reveal round={round} names={names} stat={stat} turned={turned} />
       <div className="mt-6 grid gap-x-12 gap-y-6 lg:grid-cols-2">
@@ -288,7 +287,7 @@ function RoundOver({ match, seat, onNext }: { match: ClashSession; seat: Seat; o
                 {hand.map((c) => <li key={c.id} className="flex min-h-13 min-w-0 items-center rounded-2xl bg-mist px-3 py-2 text-sm leading-tight font-medium wrap-anywhere">{c.name}</li>)}
               </ul>
             ) : (
-              <EmptyHand>{over && next.kind === "round" && next.players.includes(seat.viewer!) ? "You've played every card. New ones are dealt for the Super Over." : "You've played every card."}</EmptyHand>
+              <EmptyHand>{over && next.kind === "round" && next.players.includes(seat.viewer!) ? "You've played every card. New ones are dealt for the tie-break." : "You've played every card."}</EmptyHand>
             )}
           </section>
         )}
@@ -298,7 +297,7 @@ function RoundOver({ match, seat, onNext }: { match: ClashSession; seat: Seat; o
             <ol className="divide-y divide-line">
               {rounds.map((r, i) => (
                 <li key={i} className="flex min-h-11 items-center justify-between gap-4 py-2 text-sm">
-                  <span className="text-quiet">{r.stage > 0 ? "Super Over" : `Round ${i + 1}`}, {trumpStat(r.stat!).label.toLowerCase()}</span>
+                  <span className="text-quiet">{r.stage > 0 ? tieBreak(match) : `Round ${i + 1}`}, {statName(trumpStat(r.stat!))}</span>
                   {r.winner === null ? <span className="text-quiet">Level</span> : <span className="flex min-w-0 items-center gap-1.5 font-semibold"><SideDot side={r.winner} /> <span className="truncate">{names[r.winner]}</span></span>}
                 </li>
               )).reverse()}
@@ -312,7 +311,7 @@ function RoundOver({ match, seat, onNext }: { match: ClashSession; seat: Seat; o
 
 /** Every card that was played, best first. The ones still to turn over give nothing away. */
 function Reveal({ round, names, stat, turned }: { round: CardRound; names: string[]; stat: TrumpStat; /** How many are face up, from the bottom. */ turned: number }) {
-  const worth = (card: StatCard) => {
+  const worth = (card: PlayingCard) => {
     const value = stat.value(card);
     return value === null ? -Infinity : stat.better === "high" ? value : -value;
   };

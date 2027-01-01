@@ -26,7 +26,7 @@ Every team, player and number comes from real match records. A roll gives a real
 
 ## Capabilities and Constraints
 
-- Six versus games: Draft XI (2 to 6 players), Auction Room (2 to 6, party only), Who Am I? (2 to 6, party only), Trump Cards (2 to 4), Noughts & Crosses (2) and Card Clash (2 to 6).
+- Eight versus games: Draft XI (2 to 6 players), Auction Room (2 to 6, party only), Who Am I? (2 to 6, party only), Trump Cards (2 to 4), Noughts & Crosses (2), Card Clash (2 to 6), Jersey Number (2 to 6, party only, ODI and T20) and Ring Clash (2 to 6, wrestlers instead of cricketers, no format).
 - Four formats: IPL (franchise and season), ODI, Test and T20 (country, whole career).
 - Everyone signs in before playing, with Google or with email and password.
 - Match history belongs to the account and follows it across devices.

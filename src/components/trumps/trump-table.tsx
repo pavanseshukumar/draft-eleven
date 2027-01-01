@@ -12,10 +12,13 @@ import {
   callBlocked,
   currentRound,
   nextStep,
+  statName,
+  tieBreak,
   TRUMP_STATS,
   trumpScores,
   trumpStat,
   type CardMatch,
+  type PlayingCard,
   type TrumpRound,
   type TrumpSession,
   type TrumpStat,
@@ -24,12 +27,15 @@ import {
 import { num } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export const statText = (stat: TrumpStat, card: StatCard) =>
-  `${num(stat.value(card), stat.digits)}${stat.id === "highScore" && card.highScoreNotOut ? "*" : ""}`;
+export const statText = (stat: TrumpStat, card: PlayingCard) => {
+  const value = stat.value(card);
+  if (value !== null && stat.text) return stat.text(value);
+  return `${num(value, stat.digits)}${stat.id === "highScore" && "highScoreNotOut" in card && card.highScoreNotOut ? "*" : ""}`;
+};
 
 export const stageName = (match: CardMatch) => {
   const { stage } = currentRound(match);
-  return stage === 0 ? `Round ${match.rounds.length}` : stage === 1 ? "Super Over" : `Super Over ${stage}`;
+  return stage === 0 ? `Round ${match.rounds.length}` : stage === 1 ? tieBreak(match) : `${tieBreak(match)} ${stage}`;
 };
 
 const CardHeader = ({ card, format }: { card: StatCard; format: string }) => (
@@ -56,7 +62,7 @@ export function TrumpTable({ match, seat, onCall, onNext }: { match: TrumpSessio
       <Table
         game="trumps"
         side={round.winner ?? round.caller}
-        title={`${match.names[round.caller]} called ${stat.label.toLowerCase()}`}
+        title={`${match.names[round.caller]} called ${statName(stat)}`}
         seat={seat}
         header={
           <>

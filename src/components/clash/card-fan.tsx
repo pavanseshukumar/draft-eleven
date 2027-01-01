@@ -4,8 +4,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { statText } from "@/components/trumps/trump-table";
 import { Button } from "@/components/ui/button";
-import { yearsLabel, type StatCard } from "@/domain/cards/cards";
-import { TRUMP_STATS, type TrumpStatId } from "@/domain/trumps/trumps";
+import { yearsLabel } from "@/domain/cards/cards";
+import { isWrestler, RING_STATS, TRUMP_STATS, type PlayingCard, type TrumpStatId } from "@/domain/trumps/trumps";
 import { cn } from "@/lib/utils";
 
 /** Red, orange, yellow, green, blue and purple, as `data-side` colours. They tell cards apart and belong to no player. */
@@ -38,9 +38,10 @@ export function CardFan({
   onFront,
   onStat,
 }: {
-  hand: StatCard[];
+  hand: PlayingCard[];
   /** Index of the card in front. */
   front: number;
+  /** Cricketers only. */
   format: string;
   /** The number about to be named. */
   stat: TrumpStatId | null;
@@ -180,14 +181,14 @@ export function CardFan({
   );
 }
 
-function Face({ card, format, stat: chosen, onStat }: { card: StatCard; format: string; stat: TrumpStatId | null; onStat?: (stat: TrumpStatId) => void }) {
+function Face({ card, format, stat: chosen, onStat }: { card: PlayingCard; format: string; stat: TrumpStatId | null; onStat?: (stat: TrumpStatId) => void }) {
   return (
     <div className="p-3.5">
-      <p className="truncate text-sm font-medium">{card.teamsLabel}</p>
+      {!isWrestler(card) && <p className="truncate text-sm font-medium">{card.teamsLabel}</p>}
       <h3 className="truncate text-xl">{card.name}</h3>
-      <p className="text-xs">{format}, {yearsLabel(card)}</p>
+      {!isWrestler(card) && <p className="text-xs">{format}, {yearsLabel(card)}</p>}
       <ul className="mt-2.5 grid grid-cols-2 gap-1.5">
-        {TRUMP_STATS.map((stat) => {
+        {(isWrestler(card) ? RING_STATS : TRUMP_STATS).map((stat) => {
           const on = stat.id === chosen;
           const body = (
             <>

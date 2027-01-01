@@ -112,6 +112,20 @@ export default function DataPage() {
           </Section>
         )}
 
+        <Section title="Shirt numbers and wrestlers" id="other-games">
+          <p>
+            Both come from <a className="link" href="https://en.wikipedia.org/" target="_blank" rel="noreferrer">Wikipedia</a> (CC BY-SA 4.0).
+          </p>
+          <ul>
+            <li>Shirt numbers in Jersey Number are the ones in each player&apos;s article. Players without one there are left out.</li>
+            <li>
+              Ring Clash uses the published lists of champions and each wrestler&apos;s article. World titles are the WWE, World
+              Heavyweight, Universal and women&apos;s world titles, without those of WCW and ECW. Heights and weights are the billed ones.
+            </li>
+          </ul>
+          <p className="text-sm text-quiet">Gully Club is not affiliated with WWE or any wrestler.</p>
+        </Section>
+
         <Section title="Who can play where">
           <ul>
             {POSITIONS.map((p) => (

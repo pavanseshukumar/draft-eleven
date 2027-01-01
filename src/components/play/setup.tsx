@@ -11,6 +11,7 @@ import { SideMark } from "@/components/ui/row";
 import { ColorPicker } from "@/components/ui/side-colors";
 import { COLORS, swapColor } from "@/domain/colors";
 import { FORMATS, type Format } from "@/domain/config/formats";
+import { maxHandIn } from "@/domain/clash/clash";
 import { CLASH, TRUMPS, WHOAMI } from "@/domain/config/game-config";
 import { GAMES, playersLabel, type GameId, type MatchMode } from "@/domain/match/match";
 import { MAX_NAME_LENGTH } from "@/domain/names";
@@ -25,9 +26,9 @@ export interface SetupValues {
   colors: number[];
   hideRatings: boolean;
   callsEach: number;
-  /** Who Am I? only. */
+  /** Who Am I? and Jersey Number only. */
   rounds: number;
-  /** Card Clash only. */
+  /** Card Clash and Ring Clash only. */
   handSize: number;
   /** Party only. */
   turnSeconds: number;
@@ -50,11 +51,11 @@ export function GameOptions({ game, party, value, onChange }: { game: GameId; pa
       {game === "trumps" && (
         <CountChoice label="Calls each" value={value.callsEach} options={TRUMPS.callOptions} min={TRUMPS.minCalls} max={TRUMPS.maxCalls} onChange={(callsEach) => onChange({ callsEach })} />
       )}
-      {game === "clash" && (
-        <CountChoice label="Cards each" value={value.handSize} options={CLASH.handOptions} min={CLASH.minHand} max={CLASH.maxHand} onChange={(handSize) => onChange({ handSize })} />
+      {(game === "clash" || game === "ring") && (
+        <CountChoice key={game} label="Cards each" value={Math.min(value.handSize, maxHandIn(game))} options={CLASH.handOptions} min={CLASH.minHand} max={maxHandIn(game)} onChange={(handSize) => onChange({ handSize })} />
       )}
-      {game === "whoami" && (
-        <Choice label="Players to name" value={value.rounds} options={WHOAMI.roundOptions.map((n) => ({ value: n as number, label: String(n) }))} onChange={(rounds) => onChange({ rounds })} />
+      {(game === "whoami" || game === "jersey") && (
+        <Choice label={game === "jersey" ? "Shirts to name" : "Players to name"} value={value.rounds} options={WHOAMI.roundOptions.map((n) => ({ value: n as number, label: String(n) }))} onChange={(rounds) => onChange({ rounds })} />
       )}
       {party && (
         <Choice
@@ -126,13 +127,15 @@ export function Setup({
         }}
       >
         {partyOnly ? <p className="lg:col-span-2">A phone each, for {playersLabel(GAMES[game])}. Open a room and send friends the link.</p> : <Choice label="How are you playing?" value={v.mode} options={MODES} onChange={(mode) => set({ mode })} hint={`${MODES.find((m) => m.value === v.mode)!.hint} For ${playersLabel(GAMES[game])}.`} />}
-        <Choice
-          label="Format"
-          value={v.format}
-          options={formats.map((f) => ({ value: f, label: FORMATS[f].label }))}
-          onChange={(format) => set({ format })}
-          hint={game === "draft" ? FORMATS[v.format].tagline : undefined}
-        />
+        {formats.length > 0 && (
+          <Choice
+            label="Format"
+            value={v.format}
+            options={formats.map((f) => ({ value: f, label: FORMATS[f].label }))}
+            onChange={(format) => set({ format })}
+            hint={game === "draft" ? FORMATS[v.format].tagline : undefined}
+          />
+        )}
 
         {!party && (
           <div>

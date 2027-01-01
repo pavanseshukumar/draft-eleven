@@ -1007,6 +1007,89 @@ describe("party who am I", () => {
   });
 });
 
+describe("party jersey number", () => {
+  const who = (r: PartyRoom) => r.match!.session as WhoSession;
+  const SHIRTS: PartySettings = { ...SETTINGS, game: "jersey", format: "odi", turnSeconds: 8 };
+
+  it("shows a shirt, and takes anyone who wore it", async () => {
+    const p = await setup(["A", "B"], SHIRTS);
+    await p.act("u0", { type: "start" });
+    let seenShared = false;
+    const shirts: string[] = [];
+    for (let guard = 0; isPlaying(await p.room()) && guard < 50; guard++) {
+      let r = await p.room();
+      const round = whoRound(who(r))!;
+      const answer = getMysteries("odi", true).find((m) => m.playerId === unseal(round.sealed))!;
+      expect(round.shirt).toEqual(answer.shirt);
+      shirts.push(`${round.shirt!.team} ${round.shirt!.number}`);
+      expect(JSON.stringify(r)).not.toContain(answer.playerId);
+      const [other] = answer.alsoRight!;
+      seenShared ||= !!other;
+      await p.act("u1", { type: "buzz", turn: actionKey(r, "buzz")! });
+      await p.act("u1", { type: "guess", turn: turnKey(await p.room())!, playerId: other ?? answer.playerId });
+      r = await p.room();
+      expect(whoRound(who(r))!.answer!.playerId).toBe(answer.playerId);
+      expect(whoRound(who(r))!.winner).toBe(r.order.indexOf("u1"));
+      p.wait(WHOAMI.revealSeconds);
+      await p.act("u0", { type: "timeout", turn: turnKey(r)! });
+    }
+    expect(new Set(shirts).size).toBe(5);
+    expect(p.history.u1[0]).toMatchObject({ game: "jersey", format: "odi" });
+  });
+
+  it.each(["odi", "t20"] as const)("has six clues for every %s shirt, none of which name the player", (format) => {
+    const all = getMysteries(format, true);
+    expect(all).toHaveLength(WHOAMI.poolSize);
+    for (const { name, clues, line, shirt, alsoRight, playerId } of all) {
+      expect(clues).toHaveLength(WHOAMI.clues);
+      expect(clues[0]).toContain(`number ${shirt!.number} for ${shirt!.team}`);
+      expect([...clues, line].join(" ")).not.toMatch(/undefined|null|NaN/);
+      expect(clues.join(" ").toLowerCase()).not.toContain(name.split(" ").at(-1)!.toLowerCase() + " ");
+      expect(alsoRight).not.toContain(playerId);
+    }
+    expect(all.some((m) => m.alsoRight!.length > 0)).toBe(true);
+  });
+
+  it("is only played where shirts have numbers", () => {
+    expect(parseSettings({ ...SHIRTS, format: "test" })!.format).toBe("odi");
+    expect(parseSettings({ ...SHIRTS, format: "t20" })!.format).toBe("t20");
+  });
+});
+
+describe("party ring clash", () => {
+  const RING: PartySettings = { ...SETTINGS, game: "ring", turnSeconds: 30 };
+  const session = (r: PartyRoom) => r.match!.session as ClashSession;
+
+  it("plays a whole match without the cricket cards, with some rounds left to the clock", async () => {
+    const p = await setup(["A", "B", "C"], RING);
+    await p.act("u0", { type: "start" });
+    for (let guard = 0; guard < 200; guard++) {
+      const r = await p.room();
+      if (!isPlaying(r)) break;
+      const s = session(r);
+      if (roundShown(s)) await p.act(seatOnClock(r)!.id, { type: "next", turn: turnKey(r)! });
+      else if (guard === 2) {
+        p.wait(120);
+        await p.act("u0", { type: "timeout", turn: turnKey(r)! });
+        for (const id of p.ids) await p.act(id, { type: "back" });
+      } else
+        for (const { id } of seatsWaiting(r)) {
+          const side = r.order.indexOf(id);
+          await p.act(id, { type: "play", turn: turnKey(r)!, cardId: s.hands[side][0].id, stat: side === currentRound(s).caller ? "allTitles" : null });
+        }
+    }
+    const done = await p.room();
+    expect(done.match!.game).toBe("ring");
+    expect(done.match!.session.status).toBe("finished");
+    expect(p.history.u2[0]).toMatchObject({ game: "ring" });
+  });
+
+  it("deals no more cards than it has, when a room changes over from Card Clash", () => {
+    expect(parseSettings({ ...RING, handSize: 20 })!.handSize).toBe(CLASH.maxRingHand);
+    expect(parseSettings({ ...RING, game: "clash", handSize: 20 })!.handSize).toBe(20);
+  });
+});
+
 describe("pausing a party draft", () => {
   const left = (r: PartyRoom, p: Party) => (turnDeadline(r)! - Math.max(p.now(), Date.parse(r.clockHeldUntil))) / 1000;
 
@@ -1056,7 +1139,7 @@ describe("pausing a party draft", () => {
 });
 
 describe("ending a party match early", () => {
-  it.each(["draft", "auction", "whoami", "trumps", "noughts", "clash"] as const)("takes everyone in %s back to the lobby without a result", async (game) => {
+  it.each(["draft", "auction", "whoami", "trumps", "noughts", "clash", "jersey", "ring"] as const)("takes everyone in %s back to the lobby without a result", async (game) => {
     const time = GAMES[game].time.default;
     const p = await setup(["A", "B"], { ...SETTINGS, game, turnSeconds: time });
     await expect(p.act("u0", { type: "stop" })).rejects.toThrow(/already over/);

@@ -4,7 +4,9 @@ import { FORMAT_IDS } from "@/domain/config/formats";
 import { CLASH } from "@/domain/config/game-config";
 import { sideOnClock, summarize, type Match } from "@/domain/match/match";
 import { soundBetween } from "@/domain/match/sounds";
-import { currentRound, trumpScores, trumpWinners } from "@/domain/trumps/trumps";
+import { WRESTLERS } from "@/domain/ring/wrestlers";
+import { currentRound, isWrestler, RING_STATS, trumpScores, trumpWinners, type PlayingCard } from "@/domain/trumps/trumps";
+import { statText } from "@/components/trumps/trump-table";
 import { getCardSet } from "@/server/dataset";
 
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -23,6 +25,60 @@ const playRound = (s: ClashSession): ClashSession => {
   while (!roundShown(s));
   return s;
 };
+
+describe("Ring Clash", () => {
+  const ring = (players: number, seed: number, handSize = 7) => createClash("r", seed, NAMES.slice(0, players), null, NOW, { format: "ipl", handSize });
+
+  it("has a full card for every wrestler, apart from some weights", () => {
+    expect(new Set(WRESTLERS.map((w) => w.id)).size).toBe(WRESTLERS.length);
+    for (const w of WRESTLERS)
+      for (const stat of RING_STATS) {
+        const value = stat.value(w);
+        if (value === null) expect(stat.id).toBe("weight");
+        else expect(Number.isInteger(value) && value >= 0, `${w.name} ${stat.id}`).toBe(true);
+      }
+  });
+
+  it("always finishes, with no card played twice, and is rarely level", () => {
+    let rounds = 0;
+    let level = 0;
+    for (let seed = 0; seed < 60; seed++) {
+      let s = ring(2 + (seed % 5), seed, [7, 11, CLASH.maxRingHand][seed % 3]);
+      for (let guard = 0; s.status === "in-progress"; guard++) {
+        expect(guard).toBeLessThan(400);
+        s = step(s);
+      }
+      const ids = s.rounds.flatMap((r) => r.cards.map((c) => c!.id));
+      expect(new Set(ids).size).toBe(ids.length);
+      rounds += s.rounds.length;
+      level += s.rounds.filter((r) => r.winner === null).length;
+      expect(summarize({ game: "ring", session: s }).detail).not.toContain("Super Over");
+    }
+    expect(level / rounds).toBeLessThan(0.15);
+  });
+
+  it("takes only its own numbers, and no more cards than there are", () => {
+    const s = ring(2, 1);
+    expect(() => playCard(s, 0, s.hands[0][0].id, "runs", NOW)).toThrow(/no record/);
+    expect(() => playCard(create(), 0, create().hands[0][0].id, "height", NOW)).toThrow(/no record/);
+    expect(() => ring(6, 1, CLASH.maxRingHand + 1)).toThrow(/7 to 14/);
+  });
+
+  it("gives a round on debut to whoever started first", () => {
+    const s = ring(2, 4);
+    const shown = playCard(playCard(s, 0, s.hands[0][0].id, "debut", NOW), 1, s.hands[1][0].id, null, NOW);
+    const [a, b] = currentRound(shown).cards.map((c) => (c && isWrestler(c) ? c.debut : NaN));
+    expect(currentRound(shown).winner).toBe(a === b ? null : a < b ? 0 : 1);
+  });
+
+  it("writes heights, weights and years the way people say them", () => {
+    const cena = WRESTLERS.find((w) => w.name === "John Cena")!;
+    const text = (id: string) => statText(RING_STATS.find((s) => s.id === id)!, cena);
+    expect(text("height")).toBe(`6'${cena.height - 72}"`);
+    expect(text("weight")).toBe(`${cena.weight} lb`);
+    expect(text("debut")).toBe(String(cena.debut));
+  });
+});
 
 describe("Card Clash", () => {
   it("always finishes, with no card played twice, for every format and number of players", () => {
@@ -63,7 +119,8 @@ describe("Card Clash", () => {
     const { cards, winner } = currentRound(shown);
     expect(cards.map((c) => c!.id)).toEqual([a.id, b.id, s.hands[2][0].id]);
     expect(shown.hands.map((h) => h.length)).toEqual([6, 6, 6]);
-    expect(cards[winner!]!.runs).toBe(Math.max(...cards.map((c) => c!.runs)));
+    const runs = (c: PlayingCard | null) => (c && !isWrestler(c) ? c.runs : NaN);
+    expect(runs(cards[winner!])).toBe(Math.max(...cards.map(runs)));
     expect(() => playCard(shown, 0, s.hands[0][0].id, "runs", NOW)).toThrow(/Everyone has played/);
   });
 

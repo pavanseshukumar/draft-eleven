@@ -1,6 +1,6 @@
 # Gully Club
 
-Cricket games to play with friends, built on real match records. Six games, for 2 to 6 people:
+Games to play with friends, built on real records. Seven are about cricket and one about wrestling, for 2 to 6 people:
 
 - **Draft XI:** roll a team, pick a player who was in it, and build the strongest XI.
 - **Auction Room:** bid against each other for a squad of 15, then pick your strongest XI from it. Party only.
@@ -8,8 +8,10 @@ Cricket games to play with friends, built on real match records. Six games, for 
 - **Trump Cards:** call your card's best number. The top number wins the point.
 - **Noughts & Crosses:** name a player who fits the row and the column.
 - **Card Clash:** hold a hand of players and choose which one to play each round.
+- **Jersey Number:** see a country and a shirt number. Buzz first and say who wore it. Party only.
+- **Ring Clash:** Card Clash with wrestling legends.
 
-Each can be played in IPL, ODI, Test or T20 records. The ones that aren't party only can be played in two ways:
+The cricket games can be played in IPL, ODI, Test or T20 records, except Jersey Number, which is ODI or T20. The ones that aren't party only can be played in two ways:
 
 - **Pass & Play:** one phone goes round the group.
 - **Party:** a phone each. One person opens a room and the others join with a link or a 5-letter code.
@@ -30,8 +32,8 @@ Sign-in, party rooms and history need a Firebase project; see [Set up Firebase](
 | `npm run dev` / `build` / `start` | Next.js 16 (App Router, Turbopack, Cache Components) |
 | `npm test` | Vitest: eligibility, draft rules, ratings, the games, party rooms, match results, sign-in tokens |
 | `npm run lint` / `typecheck` | ESLint / `tsc --noEmit` |
-| `npm run data:fetch` | Download Cricsheet IPL + international archives, the people register, Wikidata names/styles and Wikipedia career totals into `data/raw/` |
-| `npm run data:build` | Rebuild the IPL, ODI, Test and T20 datasets in `data/processed/` and their reports |
+| `npm run data:fetch` | Download Cricsheet IPL + international archives, the people register, Wikidata names/styles, Wikipedia career totals and championship lists into `data/raw/` |
+| `npm run data:build` | Rebuild the IPL, ODI, Test and T20 datasets, shirt numbers and wrestlers in `data/processed/`, and their reports |
 | `npm run data:demo` | Rebuild the fictional demo dataset |
 
 The data scripts need Python 3.10+ and only the standard library.
@@ -75,6 +77,9 @@ The eleven positions are the same everywhere. Eligibility thresholds and rating 
   - Most rounds won wins. Level leaders get new cards and lead once each in a Super Over, up to 3 times.
   - In a party, one clock runs for the whole round: 20, 30, 45 or 60 seconds (`roundSeconds`). It doesn't wait for people who are away. A card picked before time runs out is played. If none was, the server plays a strong one without using the secret stat. The stat is hidden on screen but is in the room's log, as the deal is.
   - Logic lives in `src/domain/clash/`.
+- **Ring Clash:** the rules and code of Card Clash, with 147 wrestlers of all eras (`src/domain/ring/`) and ten numbers of their own (`RING_STATS`).
+  - 7 to 14 cards each (`maxRingHand`). It has no formats, and its tie-break is called sudden death. A session with `deckOf: "wrestlers"` is one of these.
+  - Names and facts only: no logos, photos or win-loss records. Which titles count is in `data/processed/wrestlers_report.md`.
 - **The toss:** in every game where someone goes first, a toss decides who, and every phone shows it for 4 seconds (`PARTY.tossSeconds`) before the first clock starts. Nobody starts twice in a row in a room, or when a match on one phone is played again.
 - **Auction Room:** 2 to 6 players with 100 crore each. Players come up one at a time and everyone bids at once, from 25 lakh and in steps of 25 lakh (`basePrice` and `bidStep`, in crores).
   - The highest bid wins when the time runs out. A bid leaves at least 6 seconds to answer it, and one already on its way when the clock stops still counts (`graceMs`). A lot ends early when nobody could or would bid higher.
@@ -85,6 +90,8 @@ The eleven positions are the same everywhere. Eligibility thresholds and rating 
   - Six clues go from vague to obvious. The first to buzz stops them and has 15 seconds to answer: 6 points on the first clue, down to 1 on the last. A wrong answer, or none, puts them out until the next player.
   - The first buzz to reach the server wins. Clues come from the records in `src/data/mysteries.ts`.
   - Phones can read a room's log, so the answer is written there encrypted and each clue only when it is due (`src/server/seal.ts`).
+- **Jersey Number:** the rules and code of Who Am I?, in ODIs and T20Is. The first clue is the country and the number, drawn on a shirt, and the rest are about the player.
+  - Shirts belong to the 150 with the most matches whose number is known. Anyone in the data who wore that number for that country is a right answer, and a match never shows the same shirt twice.
 - Settings for these are `AUCTION`, `WHOAMI`, `TRUMPS` and `NOUGHTS` in `game-config.ts`, and the feats are in `src/domain/noughts/criteria.ts`.
 - **Team rating:** 0.45 × batting (mean of the best seven batting ratings) + 0.45 × bowling (mean of the best five bowling ratings) + 0.10 × balance. While drafting, each open position counts as a weak stand-in (`openPositionScore`), so a good pick never lowers the rating; a complete XI has none.
 
@@ -92,11 +99,11 @@ The eleven positions are the same everywhere. Eligibility thresholds and rating 
 
 ```
 src/domain/        pure TypeScript game logic (no React): config, eligibility, draft, team validation, ratings,
-                   the games (duel, auction, whoami, trumps, noughts, clash), match results (match) and rooms (party)
+                   the games (duel, auction, whoami, trumps, noughts, clash, ring), match results (match) and rooms (party)
 src/data/          dataset indexing (pure)
 src/server/        server-only: dataset loading, sign-in checks, party rooms, Firebase access
 src/persistence/   what the browser keeps (matches in progress, last room), history and calls to the party API
-src/app/           routes: / (play), /play/{draft,auction,whoami,trumps,noughts,clash}, /party/[code], /history, /account, /data
+src/app/           routes: / (play), /play/{draft,auction,whoami,trumps,noughts,clash,jersey,ring}, /party/[code], /history, /account, /data
                    API: /api/pool, /api/cards, /api/party
 src/components/    UI (Tailwind, Radix primitives). The design system is described in DESIGN.md
 scripts/data/      Python import pipeline

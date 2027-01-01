@@ -10,6 +10,7 @@ import type { Format } from "../config/formats";
 import { TRUMPS } from "../config/game-config";
 import { cleanNames } from "../names";
 import { createRng } from "../rng";
+import type { Wrestler } from "../ring/wrestlers";
 
 export type TrumpStatId =
   | "matches"
@@ -21,7 +22,21 @@ export type TrumpStatId =
   | "wickets"
   | "bowlAverage"
   | "economy"
-  | "catches";
+  | "catches"
+  // Ring Clash
+  | "height"
+  | "weight"
+  | "debut"
+  | "worldTitles"
+  | "worldDays"
+  | "icTitles"
+  | "usTitles"
+  | "tagTitles"
+  | "rumbles"
+  | "allTitles";
+
+/** A cricketer's career, or a wrestler's in Ring Clash. */
+export type PlayingCard = StatCard | Wrestler;
 
 export interface TrumpStat {
   id: TrumpStatId;
@@ -29,26 +44,57 @@ export interface TrumpStat {
   better: "high" | "low";
   digits: number;
   /** Null when the player has no such record, or too little of one to be a fair number. */
-  value: (c: StatCard) => number | null;
+  value: (c: PlayingCard) => number | null;
+  /** In a sentence, where the label in lower case won't do. */
+  inText?: string;
+  /** In place of "Highest wins" or "Lowest wins". */
+  wins?: string;
+  /** For a number that isn't written as one. */
+  text?: (value: number) => string;
 }
 
-const whenBatted = (f: (c: StatCard) => number | null) => (c: StatCard) => (c.innings >= TRUMPS.minInnings ? f(c) : null);
-const whenBowled = (f: (c: StatCard) => number | null) => (c: StatCard) => (c.ballsBowled >= TRUMPS.minBallsBowled ? f(c) : null);
+export const isWrestler = (c: PlayingCard): c is Wrestler => "height" in c;
+/** Cricket numbers only exist on a cricketer, and wrestling ones on a wrestler. */
+const cricket = (f: (c: StatCard) => number | null) => (c: PlayingCard) => (isWrestler(c) ? null : f(c));
+const ring = (f: (c: Wrestler) => number | null) => (c: PlayingCard) => (isWrestler(c) ? f(c) : null);
+const whenBatted = (f: (c: StatCard) => number | null) => cricket((c) => (c.innings >= TRUMPS.minInnings ? f(c) : null));
+const whenBowled = (f: (c: StatCard) => number | null) => cricket((c) => (c.ballsBowled >= TRUMPS.minBallsBowled ? f(c) : null));
 
 export const TRUMP_STATS: readonly TrumpStat[] = [
-  { id: "matches", label: "Matches", better: "high", digits: 0, value: (c) => c.matches },
-  { id: "runs", label: "Runs", better: "high", digits: 0, value: (c) => c.runs },
-  { id: "highScore", label: "High score", better: "high", digits: 0, value: (c) => c.highScore },
+  { id: "matches", label: "Matches", better: "high", digits: 0, value: cricket((c) => c.matches) },
+  { id: "runs", label: "Runs", better: "high", digits: 0, value: cricket((c) => c.runs) },
+  { id: "highScore", label: "High score", better: "high", digits: 0, value: cricket((c) => c.highScore) },
   { id: "batAverage", label: "Bat average", better: "high", digits: 2, value: whenBatted((c) => c.batAverage) },
   { id: "strikeRate", label: "Strike rate", better: "high", digits: 1, value: whenBatted((c) => c.strikeRate) },
-  { id: "sixes", label: "Sixes", better: "high", digits: 0, value: (c) => c.sixes },
-  { id: "wickets", label: "Wickets", better: "high", digits: 0, value: (c) => c.wickets },
+  { id: "sixes", label: "Sixes", better: "high", digits: 0, value: cricket((c) => c.sixes) },
+  { id: "wickets", label: "Wickets", better: "high", digits: 0, value: cricket((c) => c.wickets) },
   { id: "bowlAverage", label: "Bowl average", better: "low", digits: 2, value: whenBowled((c) => c.bowlAverage) },
   { id: "economy", label: "Economy", better: "low", digits: 2, value: whenBowled((c) => c.economy) },
-  { id: "catches", label: "Catches", better: "high", digits: 0, value: (c) => c.catches },
+  { id: "catches", label: "Catches", better: "high", digits: 0, value: cricket((c) => c.catches) },
 ];
 
-export const trumpStat = (id: TrumpStatId): TrumpStat => TRUMP_STATS.find((s) => s.id === id)!;
+/** Six foot two, as in 6'2". */
+const feet = (inches: number) => `${Math.floor(inches / 12)}'${inches % 12}"`;
+
+export const RING_STATS: readonly TrumpStat[] = [
+  { id: "worldTitles", label: "World titles", better: "high", digits: 0, value: ring((c) => c.world) },
+  { id: "worldDays", label: "Days as champion", inText: "days as world champion", better: "high", digits: 0, value: ring((c) => c.worldDays) },
+  { id: "icTitles", label: "IC titles", inText: "Intercontinental titles", better: "high", digits: 0, value: ring((c) => c.intercontinental) },
+  { id: "usTitles", label: "US titles", inText: "United States titles", better: "high", digits: 0, value: ring((c) => c.unitedStates) },
+  { id: "tagTitles", label: "Tag team titles", better: "high", digits: 0, value: ring((c) => c.tag) },
+  { id: "allTitles", label: "Titles in all", better: "high", digits: 0, value: ring((c) => c.world + c.intercontinental + c.unitedStates + c.tag) },
+  { id: "rumbles", label: "Rumble wins", inText: "Royal Rumble wins", better: "high", digits: 0, value: ring((c) => c.rumble) },
+  { id: "debut", label: "Debut", better: "low", digits: 0, wins: "Earliest wins", text: String, value: ring((c) => c.debut) },
+  { id: "height", label: "Height", better: "high", digits: 0, wins: "Tallest wins", text: feet, value: ring((c) => c.height) },
+  { id: "weight", label: "Weight", better: "high", digits: 0, wins: "Heaviest wins", text: (v) => `${v} lb`, value: ring((c) => c.weight) },
+];
+
+const ALL_STATS = [...TRUMP_STATS, ...RING_STATS];
+export const isStat = (x: unknown): x is TrumpStatId => ALL_STATS.some((s) => s.id === x);
+export const trumpStat = (id: TrumpStatId): TrumpStat => ALL_STATS.find((s) => s.id === id)!;
+export const winsBy = (stat: TrumpStat) => stat.wins ?? (stat.better === "high" ? "Highest wins" : "Lowest wins");
+/** As part of a sentence: "named strike rate". */
+export const statName = (stat: TrumpStat) => stat.inText ?? stat.label.toLowerCase();
 
 export interface TrumpRound {
   /** 0 for the main game, then 1, 2, … for each Super Over. */
@@ -82,9 +128,11 @@ export interface TrumpSession {
 export class TrumpRuleError extends Error {}
 
 /** The part of a match that says who won what. Card Clash keeps its rounds in the same way. */
-export type CardMatch = { names: string[]; rounds: CardRound[] };
+export type CardMatch = { names: string[]; rounds: CardRound[]; deckOf?: "wrestlers" };
+/** What a tie-break is called. */
+export const tieBreak = (s: CardMatch) => (s.deckOf ? "Sudden death" : "Super Over");
 /** In Card Clash a card is null until its player puts it down. */
-export type CardRound = Omit<TrumpRound, "cards"> & { cards: (StatCard | null)[] };
+export type CardRound = Omit<TrumpRound, "cards"> & { cards: (PlayingCard | null)[] };
 
 /** The most experienced players, so the cards are mostly familiar names. One card per person. */
 export function trumpPool(cards: StatCard[]): StatCard[] {
@@ -97,8 +145,11 @@ export function trumpPool(cards: StatCard[]): StatCard[] {
 }
 
 /** The pool in the order the seed deals it. */
-export function shuffledPool(cards: StatCard[], seed: number): StatCard[] {
-  const deck = trumpPool(cards);
+export const shuffledPool = (cards: StatCard[], seed: number): StatCard[] => shuffled(trumpPool(cards), seed);
+
+/** Any cards in the order the seed deals them. */
+export function shuffled<T>(cards: readonly T[], seed: number): T[] {
+  const deck = [...cards];
   const rng = createRng(seed);
   for (let i = deck.length - 1; i > 0; i--) {
     const j = rng.int(i + 1);
@@ -174,7 +225,7 @@ export function callBlocked(s: TrumpSession, stat: TrumpStatId): "used" | "no-re
 }
 
 /** Index into `cards` of the best number, or null when it is shared. A missing number never wins. */
-export function bestCard(cards: StatCard[], id: TrumpStatId): number | null {
+export function bestCard(cards: PlayingCard[], id: TrumpStatId): number | null {
   const stat = trumpStat(id);
   const scores = cards.map((c) => {
     const v = stat.value(c);

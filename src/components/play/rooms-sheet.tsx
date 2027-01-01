@@ -8,9 +8,8 @@ import { Ball } from "@/components/ui/ball";
 import { Button } from "@/components/ui/button";
 import { RowText, TAP_ROW } from "@/components/ui/row";
 import { Confirm, Sheet } from "@/components/ui/sheet";
-import { FORMATS } from "@/domain/config/formats";
 import { PARTY } from "@/domain/config/game-config";
-import { GAMES } from "@/domain/match/match";
+import { gameLabel } from "@/domain/match/match";
 import { deleteRoom } from "@/persistence/party-api";
 import { forgetRoom, type SavedRoom } from "@/persistence/saves";
 
@@ -44,7 +43,7 @@ export function RoomsSheet({ uid, rooms, onClose }: { uid: string; rooms: SavedR
               <Link href={`/party/${room.code}`} onClick={onClose} className={TAP_ROW}>
                 <RowText
                   name={`Room ${room.code}`}
-                  note={[room.game && GAMES[room.game].name, room.format && FORMATS[room.format].label, room.at && when.format(new Date(room.at))].filter(Boolean).join(", ") || "Party"}
+                  note={[room.game && gameLabel(room.game, room.format), room.at && when.format(new Date(room.at))].filter(Boolean).join(", ") || "Party"}
                 />
               </Link>
               <Confirm

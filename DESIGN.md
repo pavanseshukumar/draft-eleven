@@ -218,7 +218,7 @@ The last row of the top section: the round and everyone's points, squares held, 
 Places in an XI and the players of a roll are mist tiles, two across on phones, three or four on wider screens, 6px apart. All eleven places fit one phone screen without scrolling; a filled place turns tint. In an auction the bench follows in tiles of its own, and your tiles can be dragged (after a short hold on a phone) or tapped: places the player can go to get a dashed ink outline, and the rest fade. A player tile has three short lines: name, role, and the one figure they are known by. Long first names shorten to an initial.
 
 ### Games
-Each game has a picture drawn from how it is played (the snake of picks, a gavel, an unknown face, two cards, a grid, a fanned hand) in `game-art.tsx`, on its own colour. The home page shows them as tiles: two across on a phone, three from 768px. Lists of games start each row with the same picture. A new game needs a picture and a colour that no other game has.
+Each game has a picture drawn from how it is played (the snake of picks, a gavel, an unknown face, two cards, a grid, a fanned hand, a shirt, a ring) in `game-art.tsx`, on its own colour. The home page shows them as tiles: two across on a phone, four from 768px. Lists of games start each row with the same picture. A new game needs a picture and a colour that no other game has.
 
 ### Hand of cards
 In Card Clash a hand is a fan: one card in front with its numbers, and the edges of three more on each side in red, orange, yellow, green, blue and purple. These colours tell cards apart and belong to no player. The front card follows a finger while the next one rises; let go, and it flies off and slides in behind (0.48s). Arrows, the edges and the list of names under the fan do the same. With reduced motion the cards change places at once.
@@ -226,6 +226,11 @@ In Card Clash a hand is a fan: one card in front with its numbers, and the edges
 While cards are chosen, the top section has the leader's colour. A dot in the scores becomes a tick when that player's card is down. Once yours is, "On the table" shows a place for everyone: a dashed outline while they choose, their ink when they have played. A hand with no cards left is an outline of a fan and a sentence, never a blank.
 
 When every card is down they turn over one by one, worst first, within 2.4 seconds. Only then do the headline, the scores and the colour say who won. Under them are your hand and the rounds so far.
+
+Ring Clash looks the same. Its cards have only a name on top of the numbers.
+
+### Shirt
+Jersey Number shows the back of a shirt at the end of the top section: white, with the country and the number in the ink of the section. It is the same shirt for every country, with no team colours or badges, and it stays there until the next one.
 
 ### The toss
 Before the first turn, the app's colour covers the screen and a marker runs down the names, slows and lands on whoever starts. Then the screen takes their colour. It goes by the server's time, so every phone shows the same thing at once, and the clock waits for it. Names are in alphabetical order, because the playing order would give it away.

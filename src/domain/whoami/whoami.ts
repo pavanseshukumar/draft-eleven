@@ -3,6 +3,8 @@
  * buzz stops the clues and has a few seconds to name them. Right, and the points are theirs: more
  * for fewer clues. Wrong, and they are out until the next round. Most points wins.
  *
+ * Jersey Number is the same game, where the first clue is a country and the number on a shirt.
+ *
  * Only the server knows the answer until a round is over. Until then it is `sealed`.
  */
 import type { Format } from "../config/formats";
@@ -16,7 +18,15 @@ export interface Mystery {
   line: string;
 }
 
+/** What Jersey Number shows from the start. */
+export interface Shirt {
+  team: string;
+  number: number;
+}
+
 export interface WhoRound {
+  /** Jersey Number only. */
+  shirt?: Shirt;
   /** The answer, encrypted by the server. */
   sealed: string;
   clues: string[];
@@ -54,7 +64,7 @@ const plus = (at: string, ms: number) => new Date(Date.parse(at) + ms).toISOStri
 
 export function createWho(id: string, names: string[], now: string, { format, rounds, clueSeconds }: { format: Format; rounds: number; clueSeconds: number }): WhoSession {
   if (names.length < WHOAMI.minPlayers || names.length > WHOAMI.maxPlayers)
-    throw new WhoRuleError(`Who Am I? needs ${WHOAMI.minPlayers} to ${WHOAMI.maxPlayers} players.`);
+    throw new WhoRuleError(`This game needs ${WHOAMI.minPlayers} to ${WHOAMI.maxPlayers} players.`);
   return { id, format, createdAt: now, updatedAt: now, status: "in-progress", names: cleanNames(names), length: rounds, clueSeconds, rounds: [], endsAt: now, paused: 0 };
 }
 
@@ -83,10 +93,10 @@ function requirePhase(s: WhoSession, phase: WhoPhase, message: string) {
   if (whoPhase(s) !== phase) throw new WhoRuleError(message);
 }
 
-export function openRound(s: WhoSession, sealed: string, clue: string, now: string): WhoSession {
+export function openRound(s: WhoSession, sealed: string, clue: string, now: string, shirt?: Shirt): WhoSession {
   requirePhase(s, "reveal", "This round isn't over.");
   if (s.rounds.length >= s.length) throw new WhoRuleError("That was the last round.");
-  const round: WhoRound = { sealed, clues: [clue], buzz: null, wrong: [], answer: null, winner: null, points: 0 };
+  const round: WhoRound = { ...(shirt && { shirt }), sealed, clues: [clue], buzz: null, wrong: [], answer: null, winner: null, points: 0 };
   return { ...s, rounds: [...s.rounds, round], updatedAt: now, endsAt: plus(now, s.clueSeconds * 1000), paused: 0 };
 }
 

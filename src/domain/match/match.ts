@@ -1,5 +1,5 @@
 /** What the versus games have in common: whose turn it is, when it ends and how it went. */
-import type { Format } from "../config/formats";
+import { FORMAT_IDS, FORMATS, type Format } from "../config/formats";
 import { asDuel, type AuctionSession } from "../auction/auction";
 import { nextClash, roundShown, type ClashSession } from "../clash/clash";
 import { AUCTION, CLASH, PARTY, POSITIONS, TRUMPS, VERSUS, WHOAMI } from "../config/game-config";
@@ -11,17 +11,22 @@ import { currentRound, nextStep, trumpScores, trumpWinners, type CardMatch, type
 import { displayName, recordLabel } from "../types";
 import { whoScores, type WhoSession } from "../whoami/whoami";
 
-export type GameId = "draft" | "auction" | "whoami" | "trumps" | "noughts" | "clash";
+export type GameId = "draft" | "auction" | "whoami" | "trumps" | "noughts" | "clash" | "jersey" | "ring";
 
 /** `colors` holds the colour each side chose. Without it, sides take the colours in order. */
 export type Match = { colors?: number[] } & (
   | { game: "draft"; session: DuelSession }
   | { game: "auction"; session: AuctionSession }
-  | { game: "whoami"; session: WhoSession }
+  | { game: "whoami" | "jersey"; session: WhoSession }
   | { game: "trumps"; session: TrumpSession }
   | { game: "noughts"; session: NoughtsSession }
-  | { game: "clash"; session: ClashSession }
+  | { game: "clash" | "ring"; session: ClashSession }
 );
+
+/** Clues, a buzzer and a name: Who Am I? and Jersey Number. */
+export const isQuiz = (m: Match): m is Extract<Match, { session: WhoSession; game: "whoami" | "jersey" }> => m.game === "whoami" || m.game === "jersey";
+/** A hand of cards to choose from: Card Clash and Ring Clash. */
+export const isClash = (m: Match): m is Extract<Match, { session: ClashSession; game: "clash" | "ring" }> => m.game === "clash" || m.game === "ring";
 
 export interface GameInfo {
   id: GameId;
@@ -34,6 +39,8 @@ export interface GameInfo {
   pitch: string;
   /** Everyone plays at once, so it needs a phone each. */
   partyOnly: boolean;
+  /** The records it can be played with. None for a game that isn't about cricket. */
+  formats: readonly Format[];
   /** What the clock in a party measures, and the times to choose from. */
   time: { label: string; per: string; options: readonly number[]; default: number };
 }
@@ -49,6 +56,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     short: "Roll a team, pick a player and build the best XI.",
     pitch: "Roll a team, pick a player who was in it, and build the strongest XI.",
     partyOnly: false,
+    formats: FORMAT_IDS,
     time: TURN,
   },
   auction: {
@@ -59,6 +67,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     short: "Outbid your friends for every player.",
     pitch: "Bid against each other for every player. Buy a squad of 15, then pick the strongest XI from it.",
     partyOnly: true,
+    formats: FORMAT_IDS,
     time: { label: "Time to open the bidding", per: "a player", options: AUCTION.lotSeconds, default: AUCTION.defaultLotSeconds },
   },
   whoami: {
@@ -69,6 +78,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     short: "Buzz first and name the player.",
     pitch: "Clues appear one by one. Buzz first and name the player.",
     partyOnly: true,
+    formats: FORMAT_IDS,
     time: { label: "Time for each clue", per: "a clue", options: WHOAMI.clueSeconds, default: WHOAMI.defaultClueSeconds },
   },
   trumps: {
@@ -79,6 +89,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     short: "Beat the others with your best number.",
     pitch: "Call your card's best number. The top number wins the point.",
     partyOnly: false,
+    formats: FORMAT_IDS,
     time: TURN,
   },
   noughts: {
@@ -89,6 +100,7 @@ export const GAMES: Record<GameId, GameInfo> = {
     short: "Name players to get three in a row.",
     pitch: "Name a player who fits the row and the column. Three in a row wins.",
     partyOnly: false,
+    formats: FORMAT_IDS,
     time: TURN,
   },
   clash: {
@@ -99,12 +111,44 @@ export const GAMES: Record<GameId, GameInfo> = {
     short: "Pick which card to play from your hand.",
     pitch: "Hold a hand of players and choose which to play each round. Win the most rounds.",
     partyOnly: false,
+    formats: FORMAT_IDS,
+    time: { label: "Time for each round", per: "a round", options: CLASH.roundSeconds, default: CLASH.defaultRoundSeconds },
+  },
+  jersey: {
+    id: "jersey",
+    name: "Jersey Number",
+    minPlayers: WHOAMI.minPlayers,
+    maxPlayers: WHOAMI.maxPlayers,
+    short: "See a shirt. Buzz and say who wore it.",
+    pitch: "A country and a shirt number. Buzz first and name who wore it.",
+    partyOnly: true,
+    formats: ["odi", "t20"],
+    time: { label: "Time for each clue", per: "a clue", options: WHOAMI.clueSeconds, default: WHOAMI.defaultClueSeconds },
+  },
+  ring: {
+    id: "ring",
+    name: "Ring Clash",
+    minPlayers: CLASH.minPlayers,
+    maxPlayers: CLASH.maxPlayers,
+    short: "Card Clash with wrestling legends.",
+    pitch: "Hold a hand of wrestlers and choose who to send in each round. Win the most rounds.",
+    partyOnly: false,
+    formats: [],
     time: { label: "Time for each round", per: "a round", options: CLASH.roundSeconds, default: CLASH.defaultRoundSeconds },
   },
 };
 
 export const GAME_IDS = Object.keys(GAMES) as GameId[];
 export const isGame = (x: unknown): x is GameId => typeof x === "string" && Object.hasOwn(GAMES, x);
+
+/** The format asked for, or the first the game can be played in. */
+export const formatFor = (game: GameId, format: Format): Format => {
+  const { formats } = GAMES[game];
+  return formats.length === 0 || formats.includes(format) ? format : formats[0];
+};
+
+/** "Card Clash, IPL". Only the name where formats mean nothing. */
+export const gameLabel = (game: GameId, format: Format | undefined) => (format && GAMES[game].formats.length > 0 ? `${GAMES[game].name}, ${FORMATS[format].label}` : GAMES[game].name);
 
 export const playersLabel = ({ minPlayers: a, maxPlayers: b }: GameInfo) => (a === b ? `${a} players` : `${a} to ${b} players`);
 
@@ -115,15 +159,15 @@ export const sideNames = (m: Match): string[] => (m.game === "draft" || m.game =
 
 /** True while the cards of a round lie face up and the next round has yet to be dealt. */
 export const cardsShown = (m: Match) =>
-  m.session.status === "in-progress" && ((m.game === "trumps" && currentRound(m.session).stat !== null) || (m.game === "clash" && roundShown(m.session)));
+  m.session.status === "in-progress" && ((m.game === "trumps" && currentRound(m.session).stat !== null) || (isClash(m) && roundShown(m.session)));
 
 /** The side that must act next. Null when the match is over, and while everyone plays at once, as when cards are chosen in Card Clash. Whoever calls next deals the next round. */
 export function sideOnClock(m: Match): number | null {
-  if (m.session.status !== "in-progress" || m.game === "auction" || m.game === "whoami") return null;
+  if (m.session.status !== "in-progress" || m.game === "auction" || isQuiz(m)) return null;
   if (m.game === "draft") return activeSide(m.session);
   if (m.game === "noughts") return sideToPlay(m.session);
-  if (!cardsShown(m)) return m.game === "clash" ? null : currentRound(m.session).caller;
-  const next = m.game === "clash" ? nextClash(m.session) : nextStep(m.session);
+  if (!cardsShown(m)) return isClash(m) ? null : currentRound(m.session).caller;
+  const next = isClash(m) ? nextClash(m.session) : nextStep(m.session);
   return next.kind === "round" ? next.caller : currentRound(m.session).caller;
 }
 
@@ -180,13 +224,13 @@ const ranked = (names: string[], scores: number[]): PlayerResult[] =>
     .map((name, side) => ({ side, name, rank: 1 + scores.filter((x) => x > scores[side]).length, score: String(scores[side]) }))
     .sort((a, b) => a.rank - b.rank);
 
-function trumpsSummary(s: CardMatch): MatchSummary {
+function trumpsSummary(s: CardMatch, ring = false): MatchSummary {
   const scores = trumpScores(s);
   const winners = trumpWinners(s);
   const players = ranked(s.names, scores);
   if (winners.length > 1)
     return { headline: "It's a draw", detail: `${list(winners.map((w) => s.names[w]))} finished level on ${scores[winners[0]]}.`, winner: null, players };
-  const over = currentRound(s).stage > 0 ? " after a Super Over" : "";
+  const over = currentRound(s).stage > 0 ? ` after ${ring ? "sudden death" : "a Super Over"}` : "";
   return {
     headline: `${s.names[winners[0]]} wins`,
     detail: `${players[0].score} to ${players[1].score}${over}, in ${s.rounds.length} rounds.`,
@@ -226,8 +270,8 @@ function whoSummary(s: WhoSession): MatchSummary {
 export function summarize(m: Match): MatchSummary {
   if (m.game === "draft") return draftSummary(m.session, "Nobody completed an XI before running out of rolls.");
   if (m.game === "auction") return draftSummary(asDuel(m.session), "Nobody bought enough players for a full XI.");
-  if (m.game === "whoami") return whoSummary(m.session);
-  return m.game === "noughts" ? noughtsSummary(m.session) : trumpsSummary(m.session);
+  if (isQuiz(m)) return whoSummary(m.session);
+  return m.game === "noughts" ? noughtsSummary(m.session) : trumpsSummary(m.session, m.game === "ring");
 }
 
 export type MatchMode = "party" | "pass";

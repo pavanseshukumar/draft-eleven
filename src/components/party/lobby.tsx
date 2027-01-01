@@ -11,8 +11,7 @@ import { Ball } from "@/components/ui/ball";
 import { Button } from "@/components/ui/button";
 import { ROW, RowText, SideMark } from "@/components/ui/row";
 import { ColorPicker } from "@/components/ui/side-colors";
-import { FORMATS } from "@/domain/config/formats";
-import { GAMES } from "@/domain/match/match";
+import { gameLabel, GAMES } from "@/domain/match/match";
 import { hostOf, type PartyRoom, type PartySeat } from "@/domain/party/party";
 import { cn } from "@/lib/utils";
 
@@ -92,8 +91,8 @@ export function Lobby({
           <h1 className="text-lg font-medium">Room code<span className="sr-only"> {[...room.code].join(" ")}</span></h1>
           <p aria-hidden="true" className="-ml-0.5 text-[clamp(3rem,17vw,4.75rem)] leading-[1.1] font-semibold tracking-[0.02em]">{room.code}</p>
           <p className="mt-1">
-            {name}, {FORMATS[format].label}. {secondsLabel(turnSeconds)} {GAMES[game].time.per}
-            {game === "trumps" && `, ${callsEach} calls each`}{game === "clash" && `, ${handSize} cards each`}{game === "whoami" && `, ${rounds} players to name`}{game === "draft" && hideRatings && ", ratings hidden"}.
+            {gameLabel(game, format)}. {secondsLabel(turnSeconds)} {GAMES[game].time.per}
+            {game === "trumps" && `, ${callsEach} calls each`}{(game === "clash" || game === "ring") && `, ${handSize} cards each`}{game === "whoami" && `, ${rounds} players to name`}{game === "jersey" && `, ${rounds} shirts to name`}{game === "draft" && hideRatings && ", ratings hidden"}.
           </p>
           <div className="flex flex-wrap gap-x-5">
             <Link href={`/rules/${game}`} className="link flex min-h-11 items-center font-medium">How to play</Link>

@@ -10,7 +10,7 @@ import { Choice } from "@/components/ui/field";
 import { RowText, TAP_ROW } from "@/components/ui/row";
 import { Sheet } from "@/components/ui/sheet";
 import { FORMATS, type Format } from "@/domain/config/formats";
-import { GAME_IDS, GAMES, playersLabel, type GameId } from "@/domain/match/match";
+import { formatFor, GAME_IDS, GAMES, playersLabel, type GameId } from "@/domain/match/match";
 import { CLASH } from "@/domain/config/game-config";
 import type { PartySettings } from "@/domain/party/party";
 import { cn } from "@/lib/utils";
@@ -37,6 +37,7 @@ export function SettingsSheet({
   // A room from before Card Clash doesn't say how many cards to deal.
   const [v, setV] = useState({ ...settings, handSize: settings.handSize ?? CLASH.defaultHand, turnSeconds: timeFor(settings.game, settings.turnSeconds) });
   const set = (change: Partial<PartySettings>) => setV((old) => ({ ...old, ...change }));
+  const playable = formats.filter((f) => GAMES[v.game].formats.includes(f));
   const tooMany = players > GAMES[v.game].maxPlayers;
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()} title="Change the game" description="Everyone stays in the room. You start the match when you're all ready.">
@@ -57,7 +58,7 @@ export function SettingsSheet({
         })}
       </fieldset>
       <div className="mt-5 space-y-5">
-        <Choice label="Format" value={v.format} options={formats.map((f) => ({ value: f, label: FORMATS[f].label }))} onChange={(format) => set({ format })} />
+        {playable.length > 0 && <Choice label="Format" value={formatFor(v.game, v.format)} options={playable.map((f) => ({ value: f, label: FORMATS[f].label }))} onChange={(format) => set({ format })} />}
         <GameOptions game={v.game} party value={v} onChange={set} />
       </div>
       <Button size="lg" className="mt-6 w-full sm:w-full" disabled={busy || tooMany} onClick={() => onSave(v)}>

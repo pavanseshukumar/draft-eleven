@@ -123,6 +123,8 @@ export const CLASH = {
   minHand: 7,
   /** Six players then use 120 of the 200 cards. */
   maxHand: 20,
+  /** In Ring Clash, which has 147 wrestlers. Six players then use 84. */
+  maxRingHand: 14,
   maxSuperOvers: 3,
   /** In a party everyone chooses at once, so this is for a whole round. */
   roundSeconds: [20, 30, 45, 60],
