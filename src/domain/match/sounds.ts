@@ -1,7 +1,7 @@
 import { roundShown, sidesToPlay } from "../clash/clash";
 import { currentRound } from "../trumps/trumps";
 import { whoRound } from "../whoami/whoami";
-import type { Match } from "./match";
+import { isClash, isQuiz, type Match } from "./match";
 
 /** Something in a match that is worth hearing. */
 export type MatchSound = "start" | "finish" | "pick" | "flip" | "right" | "wrong" | "clue" | "buzz" | "bid" | "hammer";
@@ -24,7 +24,7 @@ export function soundBetween(before: Match | null, now: Match | null): MatchSoun
     if (now.session.sales.length > before.session.sales.length) return "hammer";
     return now.session.sales.length === before.session.sales.length && (now.session.lot?.bid?.amount ?? 0) > (before.session.lot?.bid?.amount ?? 0) ? "bid" : null;
   }
-  if (now.game === "whoami" && before.game === "whoami") {
+  if (isQuiz(now) && isQuiz(before)) {
     if (now.session.rounds.length !== before.session.rounds.length) return now.session.rounds.length > before.session.rounds.length ? "clue" : null;
     const [a, b] = [whoRound(before.session), whoRound(now.session)];
     if (!a || !b) return null;
@@ -37,7 +37,7 @@ export function soundBetween(before: Match | null, now: Match | null): MatchSoun
     if (now.session.rounds.length !== before.session.rounds.length) return null;
     return currentRound(now.session).stat && !currentRound(before.session).stat ? "flip" : null;
   }
-  if (now.game === "clash" && before.game === "clash") {
+  if (isClash(now) && isClash(before)) {
     if (now.session.rounds.length !== before.session.rounds.length) return null;
     if (sidesToPlay(now.session).length >= sidesToPlay(before.session).length) return null;
     return roundShown(now.session) ? "flip" : "pick";

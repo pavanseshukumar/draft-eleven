@@ -7,8 +7,7 @@ import { AppScreen } from "@/components/layout/app-screen";
 import { RowSkeletons } from "@/components/layout/screen";
 import { Button } from "@/components/ui/button";
 import { Chip, RowText, TAP_ROW } from "@/components/ui/row";
-import { FORMATS } from "@/domain/config/formats";
-import { GAMES, record, type HistoryEntry } from "@/domain/match/match";
+import { gameLabel, record, type HistoryEntry } from "@/domain/match/match";
 import { cn } from "@/lib/utils";
 import { useDeviceStore } from "@/persistence/device-store";
 import { useHistory } from "@/persistence/history";
@@ -59,7 +58,7 @@ function Entry({ entry }: { entry: HistoryEntry }) {
       <summary className={TAP_ROW}>
         <RowText
           name={entry.headline}
-          note={`${GAMES[entry.game].name}, ${FORMATS[entry.format].label}. ${day.format(new Date(entry.at))}${entry.mode === "pass" ? ", on one phone" : ""}`}
+          note={`${gameLabel(entry.game, entry.format)}. ${day.format(new Date(entry.at))}${entry.mode === "pass" ? ", on one phone" : ""}`}
         />
         {outcome && <Chip value={outcome} strong={won} />}
         <ChevronDown className="size-5 shrink-0 text-quiet transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />

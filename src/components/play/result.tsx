@@ -14,18 +14,17 @@ import { Sheet } from "@/components/ui/sheet";
 import { SideTint } from "@/components/ui/side-colors";
 import { asDuel, type Sale } from "@/domain/auction/auction";
 import { groupPlayers } from "@/domain/cards/cards";
-import { FORMATS } from "@/domain/config/formats";
 import { duelResult, type DuelSession } from "@/domain/duel/duel";
-import { GAMES, summarize, type Match } from "@/domain/match/match";
+import { gameLabel, isQuiz, summarize, type Match } from "@/domain/match/match";
 import { answersFor, cellCriteria, type NoughtsSession } from "@/domain/noughts/noughts";
 import { displayRating } from "@/domain/rating/display";
-import { trumpStat, type CardMatch } from "@/domain/trumps/trumps";
+import { statName, tieBreak, trumpStat, type CardMatch } from "@/domain/trumps/trumps";
 import { displayName, rollLabel } from "@/domain/types";
 import type { WhoSession } from "@/domain/whoami/whoami";
 import { cn } from "@/lib/utils";
 import { useCardSet } from "./use-card-set";
 
-const UNIT: Record<Match["game"], [one: string, many: string]> = { draft: ["rating", "rating"], auction: ["rating", "rating"], whoami: ["point", "points"], trumps: ["point", "points"], noughts: ["square", "squares"], clash: ["round", "rounds"] };
+const UNIT: Record<Match["game"], [one: string, many: string]> = { draft: ["rating", "rating"], auction: ["rating", "rating"], whoami: ["point", "points"], trumps: ["point", "points"], noughts: ["square", "squares"], clash: ["round", "rounds"], jersey: ["point", "points"], ring: ["round", "rounds"] };
 const PLACE = ["Winner", "2nd", "3rd", "4th", "5th", "6th"];
 
 /** A finished match, with the winner's colour on top. */
@@ -39,7 +38,7 @@ export function Result({ match, viewer = null, actions, note }: { match: Match; 
         <>
           <Wordmark />
           <div className="flex min-w-0 items-center gap-3">
-            <span className="truncate font-medium">{GAMES[match.game].name}, {FORMATS[match.session.format ?? "ipl"].label}</span>
+            <span className="truncate font-medium">{gameLabel(match.game, match.session.format ?? "ipl")}</span>
             <ReactButton />
           </div>
         </>
@@ -67,12 +66,12 @@ export function Result({ match, viewer = null, actions, note }: { match: Match; 
         <DraftDetails duel={match.session} order={players.map((p) => p.side)} />
       ) : match.game === "auction" ? (
         <DraftDetails duel={asDuel(match.session)} order={players.map((p) => p.side)} sales={match.session.sales} />
-      ) : match.game === "whoami" ? (
+      ) : isQuiz(match) ? (
         <Mysteries match={match.session} />
-      ) : match.game === "trumps" || match.game === "clash" ? (
-        <Rounds match={match.session} />
-      ) : (
+      ) : match.game === "noughts" ? (
         <GridDetails match={match.session} />
+      ) : (
+        <Rounds match={match.session} />
       )}
     </Screen>
   );
@@ -165,7 +164,7 @@ function Mysteries({ match }: { match: WhoSession }) {
         {match.rounds.map((r, i) => (
           <li key={i} className="flex items-center justify-between gap-4 py-3">
             <span className="min-w-0">
-              <span className="block font-semibold">{r.answer!.name}</span>
+              <span className="block font-semibold">{r.shirt && <span className="tnum mr-1.5">{r.shirt.number}</span>}{r.answer!.name}</span>
               <span className="block text-sm text-quiet">{r.answer!.line}</span>
             </span>
             <span className="flex shrink-0 items-center gap-1.5 text-sm">
@@ -187,7 +186,7 @@ function Rounds({ match }: { match: CardMatch }) {
           return (
             <li key={i} className="py-3">
               <p className="text-sm text-quiet">
-                {r.stage > 0 ? "Super Over" : `Round ${i + 1}`}: {match.names[r.caller]} called {stat.label.toLowerCase()}{r.winner === null && ", level"}
+                {r.stage > 0 ? tieBreak(match) : `Round ${i + 1}`}: {match.names[r.caller]} called {statName(stat)}{r.winner === null && ", level"}
               </p>
               <ul className="mt-1 space-y-0.5">
                 {r.players.map((p, j) => (

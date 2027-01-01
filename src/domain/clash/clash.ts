@@ -4,15 +4,21 @@
  * the stat are shown, and the best number wins the round. The lead moves on one player each
  * round, and a stat can be named as often as anyone likes: what runs out is the good cards.
  * Level scores go to a Super Over, with new cards for the players who are level and one lead each.
+ *
+ * Ring Clash is the same game with wrestlers for cards. Its tie-break is called sudden death.
  */
 import type { StatCard } from "../cards/cards";
 import type { Format } from "../config/formats";
 import { CLASH } from "../config/game-config";
 import { cleanNames } from "../names";
-import { bestCard, currentRound, shuffledPool, stepAfter, TRUMP_STATS, trumpStat, type CardRound, type NextStep, type TrumpStatId } from "../trumps/trumps";
+import { WRESTLERS } from "../ring/wrestlers";
+import { bestCard, currentRound, RING_STATS, shuffled, shuffledPool, stepAfter, TRUMP_STATS, trumpStat, type CardRound, type NextStep, type PlayingCard, type TrumpStatId } from "../trumps/trumps";
 
 export interface ClashSession {
   id: string;
+  /** Missing with cricketers. */
+  deckOf?: "wrestlers";
+  /** Means nothing with wrestlers. */
   format: Format;
   seed: number;
   createdAt: string;
@@ -21,16 +27,18 @@ export interface ClashSession {
   names: string[];
   handSize: number;
   /** What each side still holds. */
-  hands: StatCard[][];
+  hands: PlayingCard[][];
   /** The last one is on the table. `players` start with whoever leads. A card is null, or missing, until its player puts it down. */
   rounds: CardRound[];
   /** Cards nobody was dealt, for a Super Over. */
-  deck: StatCard[];
+  deck: PlayingCard[];
 }
 
 export class ClashRuleError extends Error {}
 
 export const isHandSize = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= CLASH.minHand && (n as number) <= CLASH.maxHand;
+/** There are fewer wrestlers than cricketers to deal. */
+export const maxHandIn = (game: "clash" | "ring") => (game === "ring" ? CLASH.maxRingHand : CLASH.maxHand);
 
 /** One more than they will play, so that even the last round is a choice. */
 const superOverHand = (players: number) => players + 1;
@@ -39,19 +47,22 @@ export function createClash(
   id: string,
   seed: number,
   names: string[],
-  cards: StatCard[],
+  /** Career cards, or null to play with wrestlers. */
+  cards: StatCard[] | null,
   now: string,
   { format, handSize }: { format: Format; handSize: number },
 ): ClashSession {
   const n = names.length;
-  if (n < CLASH.minPlayers || n > CLASH.maxPlayers) throw new ClashRuleError(`Card Clash needs ${CLASH.minPlayers} to ${CLASH.maxPlayers} players.`);
-  if (!isHandSize(handSize)) throw new ClashRuleError(`A hand has ${CLASH.minHand} to ${CLASH.maxHand} cards.`);
-  const deck = shuffledPool(cards, seed);
+  if (n < CLASH.minPlayers || n > CLASH.maxPlayers) throw new ClashRuleError(`This game needs ${CLASH.minPlayers} to ${CLASH.maxPlayers} players.`);
+  const max = maxHandIn(cards ? "clash" : "ring");
+  if (!isHandSize(handSize) || handSize > max) throw new ClashRuleError(`A hand has ${CLASH.minHand} to ${max} cards.`);
+  const deck: PlayingCard[] = cards ? shuffledPool(cards, seed) : shuffled(WRESTLERS, seed);
   const dealt = n * handSize;
   if (deck.length < dealt) throw new ClashRuleError("There are not enough players in this format for that many cards.");
   const players = names.map((_, i) => i);
   return {
     id,
+    ...(cards ? {} : { deckOf: "wrestlers" as const }),
     format,
     seed,
     createdAt: now,
@@ -72,11 +83,14 @@ export const sidesToPlay = (s: ClashSession): number[] => {
   return players.filter((_, i) => !cards[i]);
 };
 
+/** The numbers on the cards of this match. */
+export const statsOf = (s: ClashSession) => (s.deckOf === "wrestlers" ? RING_STATS : TRUMP_STATS);
+
 /** True once everyone has played a card and they lie face up. */
 export const roundShown = (s: ClashSession): boolean => sidesToPlay(s).length === 0;
 
 /** The card a side has put down this round. */
-export const cardDown = (s: ClashSession, side: number): StatCard | null => {
+export const cardDown = (s: ClashSession, side: number): PlayingCard | null => {
   const { cards, players } = currentRound(s);
   return cards[players.indexOf(side)] ?? null;
 };
@@ -147,7 +161,7 @@ export function advanceClash(s: ClashSession, now: string): ClashSession {
 export function bestPlay(s: ClashSession, side: number): { cardId: string; stat: TrumpStatId | null } {
   const leading = currentRound(s).caller === side;
   const plays = s.hands[side].flatMap((card) => {
-    const stats = TRUMP_STATS.filter((stat) => stat.value(card) !== null).map(({ id, value, better }) => {
+    const stats = statsOf(s).filter((stat) => stat.value(card) !== null).map(({ id, value, better }) => {
       const own = value(card)!;
       const beaten = s.deck.filter((c) => {
         const other = value(c);

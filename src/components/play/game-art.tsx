@@ -68,6 +68,25 @@ const PICTURES: Record<GameId, React.ReactNode> = {
       <path d="M23 29H41M23 37H41M23 45H34" className="stroke-white/50" strokeWidth="3" strokeLinecap="round" />
     </>
   ),
+  // The back of a shirt.
+  jersey: (
+    <>
+      <path d="M22 7 5 16l6 15 8-3v30h26V28l8 3 6-15-17-9c-2 4-5.500 6-10 6s-8-2-10-6z" className="fill-ink" strokeLinejoin="round" />
+      <path d="M8.200 24.500l8.800-3.800M55.800 24.500l-8.800-3.800" className="stroke-mark" strokeWidth="4" />
+      <path d="M26 24H38L30.500 46" className="stroke-white" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  // A wrestling ring, from above one side.
+  ring: (
+    <>
+      <path d="M14 34H50L60 50H4z" className="fill-bright" />
+      <path d="M4 50H60V58H4z" className="fill-ink" />
+      <path d="M14 14H50M14 21H50M14 28H50" className="stroke-mark" strokeWidth="2.5" />
+      <path d="M14 11V35M50 11V35" className="stroke-ink" strokeWidth="4" strokeLinecap="round" />
+      <path d="M14 14 5 24M14 21 5 32M14 28 5 40M50 14l9 10M50 21l9 11M50 28l9 12" className="stroke-mark" strokeWidth="2.5" />
+      <path d="M5 21V50M59 21V50" className="stroke-ink" strokeWidth="5" strokeLinecap="round" />
+    </>
+  ),
 };
 
 /** What a game looks like, drawn in the colours around it. Its name always stands beside it. */

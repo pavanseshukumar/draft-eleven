@@ -1,14 +1,19 @@
 import { yearsLabel, type StatCard } from "@/domain/cards/cards";
-import type { Format } from "@/domain/config/formats";
+import { FORMATS, type Format } from "@/domain/config/formats";
 import { ELIGIBILITY, WHOAMI } from "@/domain/config/game-config";
 import { CAREER_SEASON, recordedPart, type Dataset, type StatLine } from "@/domain/types";
-import type { Mystery } from "@/domain/whoami/whoami";
+import { list } from "@/domain/match/match";
+import type { Mystery, Shirt } from "@/domain/whoami/whoami";
 import { highScore, num, pluralize } from "@/lib/format";
 import { buildCardSet } from "./stat-cards";
 
 export interface MysteryPlayer extends Mystery {
   /** From vague to obvious. Always `WHOAMI.clues` of them. */
   clues: string[];
+  /** Jersey Number only. */
+  shirt?: Shirt;
+  /** Ids of others who wore the same number for the same country, so naming them is right too. */
+  alsoRight?: string[];
 }
 
 const share = (pos: number[], from: number, to: number) => {
@@ -38,7 +43,7 @@ function role(card: StatCard, keeper: boolean, type: "pace" | "spin" | null, lin
   return share(pos, 1, 4) >= 0.5 ? "I'm a top-order batter." : "I'm a middle-order batter.";
 }
 
-function numbers(c: StatCard): [string, string] {
+function figures(c: StatCard): [string, string] {
   if (isBowler(c)) {
     return [
       `I took ${pluralize(c.wickets, "wicket")}${c.bowlAverage === null ? "" : ` at an average of ${num(c.bowlAverage, 1)}`}.`,
@@ -49,6 +54,36 @@ function numbers(c: StatCard): [string, string] {
     `I made ${num(c.runs)} runs${c.batAverage === null ? "" : ` at an average of ${num(c.batAverage, 1)}`}.`,
     [c.highScore !== null && `My highest score is ${highScore(c.highScore, false)}${c.highScoreNotOut ? " not out" : ""}`, c.hundreds > 0 ? `I made ${pluralize(c.hundreds, "hundred")}` : `I never made a hundred`].filter(Boolean).join(", and ") + ".",
   ];
+}
+
+/** What they did, and when they played. */
+const roleAndYears = (card: StatCard, player: Dataset["players"][number], line: StatLine) => [
+  role(card, player.wicketkeeper, player.bowlingType, line),
+  `I played ${pluralize(card.matches, "match", "matches")}, ${card.from === card.to ? `in ${card.from}` : `from ${card.from} to ${card.to}`}.`,
+];
+
+/** Shirts of the best known players in an international format. `numbers` has what each player wore, the latest first. */
+export function buildShirts(dataset: Dataset, format: Format, numbers: Record<string, number[]>): MysteryPlayer[] {
+  const players = new Map(dataset.players.map((p) => [p.id, p]));
+  const careers = new Map(dataset.playerSeasons.map((s) => [s.playerId, s]));
+  const cards = buildCardSet(dataset).cards.filter((c) => numbers[c.id]);
+  return cards
+    .toSorted((a, b) => b.matches - a.matches)
+    .slice(0, WHOAMI.poolSize)
+    .map((card) => {
+      const [number] = numbers[card.id];
+      const team = card.teamsLabel;
+      const others = cards.filter((c) => c.id !== card.id && c.teams[0] === card.teams[0] && numbers[c.id].includes(number)).sort((a, b) => b.matches - a.matches);
+      const [main, extra] = figures(card);
+      return {
+        playerId: card.id,
+        name: card.name,
+        line: `${team}, ${yearsLabel(card)}${others.length > 0 ? `. ${list(others.map((c) => c.name))} wore it too` : ""}`,
+        shirt: { team, number },
+        alsoRight: others.map((c) => c.id),
+        clues: [`I wore number ${number} for ${team} in ${FORMATS[format].plural}.`, ...roleAndYears(card, players.get(card.id)!, careers.get(card.id)!), main, extra, `My initials are ${initials(card.name)}`],
+      };
+    });
 }
 
 /** The best known players of a format, with their clues. */
@@ -64,9 +99,8 @@ export function buildMysteries(dataset: Dataset, format: Format): MysteryPlayer[
     .map((card) => {
       const player = players.get(card.id)!;
       const line: StatLine = player.career ?? careers.get(`${card.id}:${card.teams[0]}`)!;
-      const [main, extra] = numbers(card);
-      const span = card.from === card.to ? `in ${card.from}` : `from ${card.from} to ${card.to}`;
-      const first = [role(card, player.wicketkeeper, player.bowlingType, line), `I played ${pluralize(card.matches, "match", "matches")}, ${span}.`];
+      const [main, extra] = figures(card);
+      const first = roleAndYears(card, player, line);
       const last = `My initials are ${initials(card.name)}`;
       const clues =
         format === "ipl"

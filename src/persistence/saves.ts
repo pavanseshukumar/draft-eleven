@@ -34,7 +34,7 @@ export function savesFor(uid: string): Saves {
     // The app's first name. Changing it would lose the matches people have in progress.
     const store = <T,>(name: string) => deviceStore<T>(`draft-xi:${uid}:${name}`);
     saves = {
-      match: { draft: store("draft"), auction: store("auction"), whoami: store("whoami"), trumps: store("trumps"), noughts: store("noughts"), clash: store("clash") },
+      match: { draft: store("draft"), auction: store("auction"), whoami: store("whoami"), trumps: store("trumps"), noughts: store("noughts"), clash: store("clash"), jersey: store("jersey"), ring: store("ring") },
       room: store("room"),
       rooms: store("rooms"),
       outbox: store("outbox"),

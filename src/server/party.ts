@@ -6,7 +6,7 @@ import { bestPlay, ClashRuleError, sidesToPlay } from "@/domain/clash/clash";
 import { PARTY, WHOAMI } from "@/domain/config/game-config";
 import { DraftRuleError } from "@/domain/draft/draft";
 import { activeSide, DuelRuleError, duelCanSkip, duelEvaluate, duelReroll, duelRoll, pendingRollFor, type DuelSession } from "@/domain/duel/duel";
-import { cardsShown, hasToss, historyEntry, type HistoryEntry } from "@/domain/match/match";
+import { cardsShown, hasToss, historyEntry, isClash, isQuiz, type HistoryEntry } from "@/domain/match/match";
 import { NoughtsRuleError } from "@/domain/noughts/noughts";
 import {
   actionKey,
@@ -237,36 +237,38 @@ function inAuction(room: PartyRoom, moves: PartyMove[], at: string): PartyMove[]
 }
 
 function nextMystery(room: PartyRoom): PartyMove {
-  const all = getMysteries(room.settings.format);
-  const fresh = all.filter((m) => !room.asked.includes(m.playerId));
+  const all = getMysteries(room.settings.format, room.settings.game === "jersey");
+  // Two players who shared a shirt would be the same question twice.
+  const shirts = all.filter((m) => m.shirt && room.asked.includes(m.playerId)).map((m) => `${m.shirt!.team} ${m.shirt!.number}`);
+  const fresh = all.filter((m) => !room.asked.includes(m.playerId) && !(m.shirt && shirts.includes(`${m.shirt.team} ${m.shirt.number}`)));
   const pick = (fresh.length > 0 ? fresh : all)[randomInt(fresh.length || all.length)];
-  return { type: "mystery", sealed: seal(pick.playerId), clue: pick.clues[0] };
+  return { type: "mystery", sealed: seal(pick.playerId), clue: pick.clues[0], ...(pick.shirt && { shirt: pick.shirt }) };
 }
 
-/** The answer to the round being played. */
-function mysteryOf(room: PartyRoom): { answer: Mystery; clues: string[] } {
-  const id = room.match?.game === "whoami" ? unseal(whoRound(room.match.session)!.sealed) : null;
-  const found = getMysteries(room.settings.format).find((m) => m.playerId === id);
-  if (!found) return { answer: { playerId: "", name: "Lost in the scorebook", line: "This round couldn't be finished." }, clues: [] };
-  const { playerId, name, line, clues } = found;
-  return { answer: { playerId, name, line }, clues };
+/** The answer to the round being played. `accepts` has the ids of everyone who would be right: others may have worn the same shirt. */
+function mysteryOf(room: PartyRoom): { answer: Mystery; clues: string[]; accepts: string[] } {
+  const id = room.match && isQuiz(room.match) ? unseal(whoRound(room.match.session)!.sealed) : null;
+  const found = getMysteries(room.settings.format, room.settings.game === "jersey").find((m) => m.playerId === id);
+  if (!found) return { answer: { playerId: "", name: "Lost in the scorebook", line: "This round couldn't be finished." }, clues: [], accepts: [] };
+  const { playerId, name, line, clues, alsoRight = [] } = found;
+  return { answer: { playerId, name, line }, clues, accepts: [playerId, ...alsoRight] };
 }
 
 /** Takes a wrong answer, or none in time. The round ends when nobody is left to try. */
 function missed(room: PartyRoom, name: string | null, at: string): PartyMove[] {
   const wrong: PartyMove = { type: "guess", name };
   const next = after(room, [wrong], at);
-  const round = next.match?.game === "whoami" ? whoRound(next.match.session)! : null;
+  const round = next.match && isQuiz(next.match) ? whoRound(next.match.session)! : null;
   return round && present(next).every((side) => lockedOut(round, side)) ? [wrong, { type: "reveal", answer: mysteryOf(room).answer }] : [wrong];
 }
 
 /** What happens by itself at the start of a match. */
 const opening = (room: PartyRoom): PartyMove[] =>
-  room.match?.game === "auction" ? nextLot(room) : room.match?.game === "whoami" ? [nextMystery(room)] : [];
+  room.match?.game === "auction" ? nextLot(room) : room.match && isQuiz(room.match) ? [nextMystery(room)] : [];
 
 /** The next step of a round of Who Am I? when its time is up. */
 function whoTimeUp(room: PartyRoom, at: string): PartyMove[] {
-  if (room.match?.game !== "whoami") return [];
+  if (!room.match || !isQuiz(room.match)) return [];
   const s = room.match.session;
   switch (whoPhase(s)) {
     case "answering":
@@ -285,10 +287,10 @@ function whoTimeUp(room: PartyRoom, at: string): PartyMove[] {
 function playFor(room: PartyRoom, at: string): PartyMove[] {
   const match = room.match!;
   if (match.game === "auction") return match.session.choosing ? [{ type: "finish" }] : sell(room, at);
-  if (match.game === "whoami") return whoTimeUp(room, at);
+  if (isQuiz(match)) return whoTimeUp(room, at);
   // Turning to the next round is not a decision, so nobody is marked away for leaving it.
   if (cardsShown(match)) return [{ type: "next" }];
-  if (match.game === "clash") {
+  if (isClash(match)) {
     // Everyone who hasn't put a card down, at once.
     return sidesToPlay(match.session).flatMap((side): PartyMove[] => {
       const { id, away } = seatOf(room, room.order[side])!;
@@ -384,11 +386,11 @@ function movesFor(room: PartyRoom, seat: string, action: PartyAction, now: numbe
     if (action.type === "buzz") return [...back, { type: "buzz", seat }];
     if (action.type === "bid") return [...back, ...inAuction(here, [{ type: "bid", seat, amount: action.amount }], at)];
     if (action.type === "drop") return [...back, ...inAuction(here, [{ type: "drop", seat }], at)];
-    const s = here.match?.game === "whoami" ? here.match.session : null;
+    const s = here.match && isQuiz(here.match) ? here.match.session : null;
     if (!s || whoRound(s)?.buzz !== here.order.indexOf(seat)) throw new PartyRuleError("Buzz first.");
     const { name } = personIn(getCardSet(here.settings.format), action.playerId);
-    const { answer } = mysteryOf(here);
-    return [...back, ...(answer.playerId === action.playerId ? [{ type: "guess" as const, name, answer }] : missed(here, name, at))];
+    const { answer, accepts } = mysteryOf(here);
+    return [...back, ...(accepts.includes(action.playerId) ? [{ type: "guess" as const, name, answer }] : missed(here, name, at))];
   }
 
   if (action.type === "play") {

@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { SideColors } from "@/components/ui/side-colors";
 import type { Format } from "@/domain/config/formats";
 import { PARTY } from "@/domain/config/game-config";
-import { cardsShown, GAMES, hasToss, sideNames } from "@/domain/match/match";
+import { cardsShown, GAMES, hasToss, isClash, isQuiz, sideNames } from "@/domain/match/match";
 import {
   actionKey,
   applyMove,
@@ -57,7 +57,7 @@ import { usePartyRoom } from "./use-party-room";
 const HURRY_SECONDS = 10;
 /** Where the whole clock is only a few seconds long. */
 const SHORT_HURRY_SECONDS = 3;
-/** A card picked in Card Clash is sent this long before time runs out, so that it gets there. */
+/** A card picked in Card Clash or Ring Clash is sent this long before time runs out, so that it gets there. */
 const SEND_EARLY_MS = 700;
 
 type Options = Partial<Record<Format, RollOptions>>;
@@ -335,7 +335,7 @@ function LiveMatch({
   }, [myTurn]);
 
   // The last seconds can be heard by whoever has to act, and by everyone when bidding.
-  const answering = match.game === "whoami" && me !== null && whoRound(match.session)?.buzz === room.order.indexOf(me.id);
+  const answering = isQuiz(match) && me !== null && whoRound(match.session)?.buzz === room.order.indexOf(me.id);
   const acting = (myTurn && !me.away && !cardsShown(match)) || answering;
   useTicks(!paused && !rolling && (acting || match.game === "auction") ? deadline : null, acting ? 5 : 3, clockOffset);
 
@@ -395,7 +395,7 @@ function LiveMatch({
 
   if (match.game === "trumps")
     return <TrumpTable match={match.session} seat={seat} onCall={(stat) => act({ type: "call", turn, stat }, [{ type: "call", stat }])} onNext={() => act({ type: "next", turn }, [{ type: "next" }])} />;
-  if (match.game === "clash")
+  if (isClash(match))
     return (
       <ClashTable
         match={match.session}
@@ -415,9 +415,10 @@ function LiveMatch({
       />
     );
 
-  if (match.game === "whoami")
+  if (isQuiz(match))
     return (
       <WhoTable
+        game={match.game}
         match={match.session}
         seat={seat}
         onBuzz={() => act({ type: "buzz", turn: actionKey(room, "buzz")! }, [{ type: "buzz", seat: me!.id }])}

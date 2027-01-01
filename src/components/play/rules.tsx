@@ -65,6 +65,27 @@ export const RULES_OF: Record<GameId, string[]> = {
     "Most rounds won wins the match. It ends early when nobody can catch the leader.",
     "Level at the end? The leaders get new cards and lead once each in a Super Over.",
   ],
+  jersey: [
+    "You see a country and the number on a shirt. Who wore it?",
+    "Know it? Buzz. The clues stop, and nobody else can buzz.",
+    `You have ${WHOAMI.answerSeconds} seconds to name the player. Anyone in the game who wore that number for that country is right.`,
+    `Right, and you score: ${WHOAMI.clues} points from the shirt alone, one fewer with each clue after that.`,
+    "Wrong or too slow, and you're out until the next shirt. The clues carry on for the others.",
+    `The shirts belong to the ${WHOAMI.poolSize} players with the most ODIs or T20Is whose number is listed on Wikipedia. It can miss a number, above all one worn only for a while.`,
+    "Most points at the end wins.",
+  ],
+  ring: [
+    `Everyone is dealt the same number of wrestlers as cards: ${CLASH.handOptions.join(", ").replace(/, (\d+)$/, " or $1")}, or any number from ${CLASH.minHand} to ${CLASH.maxRingHand}. All eras are mixed.`,
+    "Each round, everyone picks a card at the same time and plays it face down. On one phone, you pass it round.",
+    "Whoever leads also names a number on their card. It stays secret, so the others choose without knowing it.",
+    "When every card is down, the cards and the number are shown, and the best number wins the round: the highest, or the earliest for the year of their debut.",
+    "World titles are the WWE and World Heavyweight, Universal, and women's world titles. WCW and ECW world titles don't count.",
+    "A toss decides who leads first. Then the lead moves on one player each round. A number can be named as often as you like, but each card is played only once.",
+    "If the best number is shared, nobody wins the round. A dash never wins.",
+    "Most rounds won wins the match. It ends early when nobody can catch the leader.",
+    "Level at the end? The leaders get new cards and lead once each in sudden death.",
+    "Heights and weights are the billed ones. This is a fan game, with no connection to WWE.",
+  ],
 };
 
 const TIMEOUT: Partial<Record<GameId, string>> = {
@@ -72,13 +93,14 @@ const TIMEOUT: Partial<Record<GameId, string>> = {
   trumps: "your card's strongest number is called for you",
   noughts: "you pass",
   clash: "the card you picked is played, or a strong one if you hadn't picked",
+  ring: "the card you picked is played, or a strong one if you hadn't picked",
 };
 
 /** What is different when everyone has a phone, for games that can also share one. */
 export const partyRules = (game: GameId): string[] => [
   ...(game === "draft" ? ["In a party, anyone can pause the draft and anyone can resume it. The clock stops, and the players on offer are hidden."] : []),
-  ...(game === "clash" ? [`In a party, one clock runs for the whole round: ${list(CLASH.roundSeconds.map(String))} seconds. The cards turn over as soon as everyone has played.`] : []),
-  ...(GAMES[game].partyOnly ? [] : [`In a party, if your time runs out, ${TIMEOUT[game]}. ${game === "clash" ? "After that the others don't wait for you until you're back." : `After that your turns take ${PARTY.awaySeconds} seconds until you're back.`}`]),
+  ...(game === "clash" || game === "ring" ? [`In a party, one clock runs for the whole round: ${list(CLASH.roundSeconds.map(String))} seconds. The cards turn over as soon as everyone has played.`] : []),
+  ...(GAMES[game].partyOnly ? [] : [`In a party, if your time runs out, ${TIMEOUT[game]}. ${game === "clash" || game === "ring" ? "After that the others don't wait for you until you're back." : `After that your turns take ${PARTY.awaySeconds} seconds until you're back.`}`]),
 ];
 
 /** For the menu of a match. Before one, the rules have a page of their own. */

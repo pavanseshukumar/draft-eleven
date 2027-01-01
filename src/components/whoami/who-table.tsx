@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Dock, DockNote } from "@/components/layout/screen";
+import { Shirt } from "./shirt";
 import { NameSearch } from "@/components/play/name-search";
 import { Scores, Table, type Seat } from "@/components/play/table";
 import { useCardSet } from "@/components/play/use-card-set";
@@ -14,7 +15,7 @@ import { lockedOut, whoPhase, whoRound, whoScores, worth, type WhoRound, type Wh
 import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export function WhoTable({ match, seat, onBuzz, onGuess }: { match: WhoSession; seat: Seat; onBuzz: () => void; onGuess: (player: CardPlayer) => void }) {
+export function WhoTable({ game, match, seat, onBuzz, onGuess }: { game: "whoami" | "jersey"; match: WhoSession; seat: Seat; onBuzz: () => void; onGuess: (player: CardPlayer) => void }) {
   const round = whoRound(match)!;
   const phase = whoPhase(match);
   const scores = whoScores(match);
@@ -26,16 +27,18 @@ export function WhoTable({ match, seat, onBuzz, onGuess }: { match: WhoSession; 
   /** The attempt whose search was closed, to read the clues again. */
   const attempt = `${match.rounds.length}:${round.wrong.length}`;
   const [closed, setClosed] = useState<string | null>(null);
+  const question = game === "jersey" ? "Who wore this?" : "Who am I?";
   const name = (side: number) => (side === me ? "You" : match.names[side]);
 
   return (
     <Table
-      game="whoami"
+      game={game}
       side={round.buzz ?? round.winner ?? me ?? 0}
-      title={`Player ${match.rounds.length} of ${match.length}`}
+      title={`${game === "jersey" ? "Shirt" : "Player"} ${match.rounds.length} of ${match.length}`}
       seat={seat}
       header={
-        <div aria-live="polite" className="flex min-h-19 flex-col justify-center">
+        <div className="flex items-center justify-between gap-4">
+        <div aria-live="polite" className="flex min-h-19 min-w-0 flex-col justify-center">
           {phase === "reveal" ? (
             <>
               <h2 className="text-3xl">{round.answer!.name}</h2>
@@ -48,10 +51,12 @@ export function WhoTable({ match, seat, onBuzz, onGuess }: { match: WhoSession; 
             </>
           ) : (
             <>
-              <h2 className="text-3xl">Who am I?</h2>
+              <h2 className="text-3xl">{question}</h2>
               <p className="mt-1">Worth {pluralize(worth(round), "point")} now.</p>
             </>
           )}
+        </div>
+        {round.shirt && <Shirt shirt={round.shirt} className="h-24 shrink-0 md:h-28" />}
         </div>
       }
       strip={<Scores name="Points" players={match.names.map((n, i) => ({ side: i, name: i === me ? "You" : n, score: scores[i], out: phase !== "reveal" && lockedOut(round, i) }))} />}
@@ -71,7 +76,7 @@ export function WhoTable({ match, seat, onBuzz, onGuess }: { match: WhoSession; 
                 Buzz
               </Button>
             ) : (
-              <DockNote>{phase === "reveal" ? (match.rounds.length < match.length ? "Next player coming up" : "Final scores coming up") : out ? "Out until the next player" : `${name(round.buzz!)} is answering`}</DockNote>
+              <DockNote>{phase === "reveal" ? (match.rounds.length < match.length ? game === "jersey" ? "Next shirt coming up" : "Next player coming up" : "Final scores coming up") : out ? game === "jersey" ? "Out until the next shirt" : "Out until the next player" : `${name(round.buzz!)} is answering`}</DockNote>
             )}
           </Dock>
         )
@@ -91,8 +96,8 @@ export function WhoTable({ match, seat, onBuzz, onGuess }: { match: WhoSession; 
         side={me}
         clock={seat.clock}
         onOpenChange={(open) => !open && setClosed(attempt)}
-        title="Who am I?"
-        description="Tap a name to answer. If it's wrong, you're out until the next player."
+        title={question}
+        description={`Tap a name to answer. If it's wrong, you're out until the next ${game === "jersey" ? "shirt" : "player"}.`}
       >
         <NameSearch key={attempt} players={players} busy={seat.busy} failed={failed} onRetry={retry} onAnswer={onGuess}>
           <Clues round={round} />
