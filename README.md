@@ -1,12 +1,13 @@
 # Gully Club
 
-Cricket games to play with friends, built on real match records. Five games, for 2 to 6 people:
+Cricket games to play with friends, built on real match records. Six games, for 2 to 6 people:
 
 - **Draft XI:** roll a team, pick a player who was in it, and build the strongest XI.
 - **Auction Room:** bid against each other for a squad of 15, then pick your strongest XI from it. Party only.
 - **Who Am I?:** clues about a mystery player appear one by one. Buzz first and name them. Party only.
 - **Trump Cards:** call your card's best number. The top number wins the point.
 - **Noughts & Crosses:** name a player who fits the row and the column.
+- **Card Clash:** hold a hand of players and choose which one to play each round.
 
 Each can be played in IPL, ODI, Test or T20 records. The ones that aren't party only can be played in two ways:
 
@@ -62,12 +63,18 @@ The eleven positions are the same everywhere. Eligibility thresholds and rating 
   - Logic lives in `src/domain/duel/`.
 - **Trump Cards:** 2 to 4 players. Each round deals everyone one career card, from the 200 most experienced players in the format.
   - The player on the call sees only their own card and names a stat. The best number wins a point: the highest, or the lowest for bowling average and economy. A shared best number scores nothing.
-  - Players call in turn, 3 or 5 times each, and may call each stat once. The match ends early when a lead cannot be caught.
+  - Players call in turn, 3, 5, 7 or 9 times each, or any number from 1 to 12. A stat can be called again only after all the others on the caller's card. The match ends early when a lead cannot be caught.
   - Level leaders play a Super Over of one more call each, up to 3 times, then it is a draw.
 - **Noughts & Crosses:** 2 players and a 3×3 grid. Rows are teams; columns are career feats, or sometimes a second franchise in the IPL. Name a player who fits both to claim a square.
   - A wrong answer or a pass ends the turn. A player can be used once per match. Each side has one steal, an attempt at a square the other side holds.
   - Three in a row wins. If the grid fills up, or 6 turns in a row go unanswered, whoever holds more squares wins.
   - Every square has at least 6 possible answers. Feats cover the whole career in the format, for any team. If a player's record is too incomplete to check, the answer is refused without costing the turn.
+- **Card Clash:** 2 to 6 players, each dealt 7, 9 or 11 of the Trump Cards, or any number from 7 to 20 (`CLASH`).
+  - Whoever leads plays a card and names a stat, which stays secret. The others answer in turn with a card of their own, then the cards and the stat are shown together. The best number wins the round, and a shared one wins nothing.
+  - The lead moves on one player each round. Stats can be repeated; a card is played only once.
+  - Most rounds won wins. Level leaders get new cards and lead once each in a Super Over, up to 3 times.
+  - In a party, a card picked before time runs out is played. If none was, the server plays a strong one without using the secret stat. The stat is hidden on screen but is in the room's log, as the deal is.
+  - Logic lives in `src/domain/clash/`.
 - **Auction Room:** 2 to 6 players with 100 crore each. Players come up one at a time and everyone bids at once, from 25 lakh and in steps of 25 lakh (`basePrice` and `bidStep`, in crores).
   - The highest bid wins when the time runs out. A bid leaves at least 6 seconds to answer it, and one already on its way when the clock stops still counts (`graceMs`). A lot ends early when nobody could or would bid higher.
   - Each side buys 15 players (`squadSize`). They go into an XI, under the same positions and team limits as a draft, or onto the bench, which has no limits. Their owner can drag them to another place, or on and off the bench, at any time. Once they have, a purchase moves nobody: the new player takes an open place, or goes to the bench. A bid must leave 25 lakh for every place in the squad, and a player who would make a full XI impossible can't be bought.
@@ -84,11 +91,11 @@ The eleven positions are the same everywhere. Eligibility thresholds and rating 
 
 ```
 src/domain/        pure TypeScript game logic (no React): config, eligibility, draft, team validation, ratings,
-                   the games (duel, auction, whoami, trumps, noughts), match results (match) and rooms (party)
+                   the games (duel, auction, whoami, trumps, noughts, clash), match results (match) and rooms (party)
 src/data/          dataset indexing (pure)
 src/server/        server-only: dataset loading, sign-in checks, party rooms, Firebase access
 src/persistence/   what the browser keeps (matches in progress, last room), history and calls to the party API
-src/app/           routes: / (play), /play/{draft,auction,whoami,trumps,noughts}, /party/[code], /history, /account, /data
+src/app/           routes: / (play), /play/{draft,auction,whoami,trumps,noughts,clash}, /party/[code], /history, /account, /data
                    API: /api/pool, /api/cards, /api/party
 src/components/    UI (Tailwind, Radix primitives). The design system is described in DESIGN.md
 scripts/data/      Python import pipeline

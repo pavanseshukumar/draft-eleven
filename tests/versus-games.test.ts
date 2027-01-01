@@ -136,11 +136,12 @@ describe("Trump Cards", () => {
     for (const format of FORMATS)
       for (let seed = 0; seed < 60; seed++) {
         const names = ["A", "B", "C", "D"].slice(0, 2 + (seed % 3));
-        const s = playTrumps(create(names, seed, TRUMPS.callOptions[seed % 2], SETS[format].cards));
+        const s = playTrumps(create(names, seed, [...TRUMPS.callOptions, TRUMPS.maxCalls][seed % 5], SETS[format].cards));
         const ids = s.rounds.flatMap((r) => r.cards.map((c) => c.id));
         expect(new Set(ids).size).toBe(ids.length);
         const winners = trumpWinners(s);
-        if (winners.length > 1) expect(s.rounds.at(-1)!.stage).toBe(TRUMPS.maxSuperOvers);
+        // A draw only after every Super Over there are cards for.
+        if (winners.length > 1) expect(s.rounds.at(-1)!.stage === TRUMPS.maxSuperOvers || 200 - ids.length < winners.length ** 2).toBe(true);
       }
   });
 
@@ -167,6 +168,22 @@ describe("Trump Cards", () => {
     expect(currentRound(s).caller).toBe(0);
     expect(callBlocked(s, "runs")).toBe("used");
     expect(() => callStat(s, "runs", NOW)).toThrow(/already called/);
+  });
+
+  it("brings a stat back once the caller has used all the others on their card", () => {
+    let s = create(["A", "B"], 5, 12);
+    // Nobody scores, so the match runs its full length.
+    while (currentRound(s).stage === 0 && s.status === "in-progress") {
+      const { caller } = currentRound(s);
+      const open = TRUMP_STATS.filter((t) => callBlocked(s, t.id) === null);
+      expect(open.length).toBeGreaterThan(0);
+      const times = (id: string) => s.rounds.filter((r) => r.caller === caller && r.stat === id).length;
+      const onCard = TRUMP_STATS.filter((t) => t.value(currentRound(s).cards[currentRound(s).players.indexOf(caller)]) !== null);
+      expect(Math.max(...open.map((t) => times(t.id)))).toBe(Math.min(...onCard.map((t) => times(t.id))));
+      s = callStat(s, open[0].id, NOW);
+      s = advance({ ...s, rounds: s.rounds.map((r) => ({ ...r, winner: null })) }, NOW);
+    }
+    expect(s.rounds.filter((r) => r.stage === 0)).toHaveLength(24);
   });
 
   it("needs a call before moving on, and refuses a second call", () => {

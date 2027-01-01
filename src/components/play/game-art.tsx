@@ -56,6 +56,18 @@ const PICTURES: Record<GameId, React.ReactNode> = {
       <O x={52} y={12} /><O x={12} y={32} /><O x={32} y={52} />
     </>
   ),
+  // A hand of cards, fanned out.
+  clash: (
+    <>
+      <rect x="18" y="10" width="28" height="42" rx="5" transform="rotate(-22 32 62)" className="fill-mark" />
+      <rect x="18" y="10" width="28" height="42" rx="5" transform="rotate(22 32 62)" className="fill-mark" />
+      <rect x="18" y="9" width="28" height="42" rx="5" transform="rotate(-11 32 62)" className="fill-bright" />
+      <rect x="18" y="9" width="28" height="42" rx="5" transform="rotate(11 32 62)" className="fill-bright" />
+      <rect x="17" y="10" width="30" height="46" rx="5" className="fill-ink" />
+      <rect x="22" y="16" width="13" height="4" rx="2" className="fill-white" />
+      <path d="M23 29H41M23 37H41M23 45H34" className="stroke-white/50" strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
 };
 
 /** What a game looks like, drawn in the colours around it. Its name always stands beside it. */

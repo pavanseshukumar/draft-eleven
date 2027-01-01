@@ -19,13 +19,13 @@ import { duelResult, type DuelSession } from "@/domain/duel/duel";
 import { GAMES, summarize, type Match } from "@/domain/match/match";
 import { answersFor, cellCriteria, type NoughtsSession } from "@/domain/noughts/noughts";
 import { displayRating } from "@/domain/rating/display";
-import { trumpStat, type TrumpSession } from "@/domain/trumps/trumps";
+import { trumpStat, type CardMatch } from "@/domain/trumps/trumps";
 import { displayName, rollLabel } from "@/domain/types";
 import type { WhoSession } from "@/domain/whoami/whoami";
 import { cn } from "@/lib/utils";
 import { useCardSet } from "./use-card-set";
 
-const UNIT: Record<Match["game"], [one: string, many: string]> = { draft: ["rating", "rating"], auction: ["rating", "rating"], whoami: ["point", "points"], trumps: ["point", "points"], noughts: ["square", "squares"] };
+const UNIT: Record<Match["game"], [one: string, many: string]> = { draft: ["rating", "rating"], auction: ["rating", "rating"], whoami: ["point", "points"], trumps: ["point", "points"], noughts: ["square", "squares"], clash: ["round", "rounds"] };
 const PLACE = ["Winner", "2nd", "3rd", "4th", "5th", "6th"];
 
 /** A finished match, with the winner's colour on top. */
@@ -69,7 +69,7 @@ export function Result({ match, viewer = null, actions, note }: { match: Match; 
         <DraftDetails duel={asDuel(match.session)} order={players.map((p) => p.side)} sales={match.session.sales} />
       ) : match.game === "whoami" ? (
         <Mysteries match={match.session} />
-      ) : match.game === "trumps" ? (
+      ) : match.game === "trumps" || match.game === "clash" ? (
         <Rounds match={match.session} />
       ) : (
         <GridDetails match={match.session} />
@@ -178,7 +178,7 @@ function Mysteries({ match }: { match: WhoSession }) {
   );
 }
 
-function Rounds({ match }: { match: TrumpSession }) {
+function Rounds({ match }: { match: CardMatch }) {
   return (
     <Section title="Round by round">
       <ol className="divide-y divide-line">

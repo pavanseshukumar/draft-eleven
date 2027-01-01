@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { asDuel, auctionDraft, benchOf, canBid, canMove, maxBid, nextBid, type AuctionSession, type AuctionSide } from "@/domain/auction/auction";
+import { roundShown, sideToPlayCard, type ClashSession } from "@/domain/clash/clash";
 import { FORMATS } from "@/domain/config/formats";
 import { AUCTION, PARTY, POSITIONS, WHOAMI } from "@/domain/config/game-config";
 import { rerollsRemaining } from "@/domain/draft/draft";
@@ -40,7 +41,7 @@ import { getCardSet, getDataset, getMysteries } from "@/server/dataset";
 import { seal, unseal } from "@/server/seal";
 import { createPartyServer, RoomNotFoundError, type PartyLog } from "@/server/party";
 
-const SETTINGS: PartySettings = { game: "draft", format: "ipl", hideRatings: false, turnSeconds: 60, callsEach: 3, rounds: 5 };
+const SETTINGS: PartySettings = { game: "draft", format: "ipl", hideRatings: false, turnSeconds: 60, callsEach: 3, rounds: 5, handSize: 7 };
 
 /** A room log in memory that, like the database, stores text and lets only one writer win each number. */
 function memoryLog() {
@@ -131,10 +132,13 @@ describe("party codes and requests", () => {
 
   it("rejects malformed codes, settings and actions", () => {
     for (const bad of ["", "BCD", "BCDFGH", "AEIOU", "../..", "BC/DF"]) expect(parseCode(bad)).toBeNull();
-    for (const bad of [null, {}, { ...SETTINGS, format: "toString" }, { ...SETTINGS, turnSeconds: 1 }, { ...SETTINGS, hideRatings: "yes" }, { ...SETTINGS, game: "chess" }, { ...SETTINGS, callsEach: 4 }])
+    for (const bad of [null, {}, { ...SETTINGS, format: "toString" }, { ...SETTINGS, turnSeconds: 1 }, { ...SETTINGS, hideRatings: "yes" }, { ...SETTINGS, game: "chess" }, { ...SETTINGS, callsEach: 0 }, { ...SETTINGS, callsEach: 13 }, { ...SETTINGS, callsEach: 4.5 }, { ...SETTINGS, handSize: 6 }, { ...SETTINGS, handSize: 21 }, { ...SETTINGS, handSize: "7" }])
       expect(parseSettings(bad)).toBeNull();
-    for (const bad of [null, {}, { type: "open" }, { type: "away", seat: "x" }, { type: "pick", turn: "1:0:1" }, { type: "roll" }, { type: "call", turn: "1", stat: "luck" }, { type: "answer", turn: "1", cell: 9, playerId: "x" }])
+    for (const bad of [null, {}, { type: "open" }, { type: "away", seat: "x" }, { type: "pick", turn: "1:0:1" }, { type: "roll" }, { type: "call", turn: "1", stat: "luck" }, { type: "answer", turn: "1", cell: 9, playerId: "x" }, { type: "play", turn: "1", stat: null }, { type: "play", turn: "1", cardId: "x", stat: "luck" }, { type: "play", turn: "1", cardId: "x" }])
       expect(parseAction(bad)).toBeNull();
+    // Any length within the limits, and rooms from before Card Clash.
+    expect(parseSettings({ ...SETTINGS, callsEach: 4, handSize: 13 })).toMatchObject({ callsEach: 4, handSize: 13 });
+    expect(parseSettings({ ...SETTINGS, handSize: undefined })).toEqual(SETTINGS);
   });
 });
 
@@ -504,6 +508,50 @@ describe("party trump cards", () => {
     r = await p.room();
     expect(session(r).rounds).toHaveLength(2);
     expect(r.seats.filter((s) => s.away)).toHaveLength(1);
+  });
+});
+
+describe("party card clash", () => {
+  const session = (r: PartyRoom) => r.match!.session as ClashSession;
+
+  it("plays a whole match, one card at a time and in turn", async () => {
+    const p = await setup(["A", "B", "C"], { ...SETTINGS, game: "clash" });
+    await p.act("u0", { type: "start" });
+    for (let guard = 0; guard < 200; guard++) {
+      const r = await p.room();
+      const seat = seatOnClock(r);
+      if (!seat) break;
+      const turn = turnKey(r)!;
+      const s = session(r);
+      if (roundShown(s)) {
+        await p.act(seat.id, { type: "next", turn });
+        continue;
+      }
+      const action = { type: "play" as const, turn, cardId: s.hands[sideToPlayCard(s)][0].id, stat: currentRound(s).stat ? null : ("runs" as const) };
+      await expect(p.act(p.ids.find((x) => x !== seat.id)!, action)).rejects.toThrow(/not your turn/);
+      await p.act(seat.id, action);
+      // A second tap belongs to a turn that is over.
+      await expect(p.act(seat.id, action)).rejects.toThrow(/not your turn|moved on/);
+    }
+    const done = await p.room();
+    expect(done.match!.session.status).toBe("finished");
+    expect(p.history.u2[0]).toMatchObject({ game: "clash", headline: summarize(done.match!).headline });
+  });
+
+  it("plays for people who run out of time, leading or not, then turns to the next round", async () => {
+    const p = await setup(["A", "B"], { ...SETTINGS, game: "clash" });
+    await p.act("u0", { type: "start" });
+    for (let i = 0; i < 2; i++) {
+      p.wait(PARTY.handoverSeconds + 60);
+      await p.act("u0", { type: "timeout", turn: turnKey(await p.room())! });
+    }
+    let r = await p.room();
+    expect(roundShown(session(r))).toBe(true);
+    expect(r.seats.every((s) => s.away)).toBe(true);
+    p.wait(PARTY.revealSeconds);
+    await p.act("u0", { type: "timeout", turn: turnKey(r)! });
+    r = await p.room();
+    expect(session(r).rounds).toHaveLength(2);
   });
 });
 
@@ -937,7 +985,7 @@ describe("pausing a party draft", () => {
 });
 
 describe("ending a party match early", () => {
-  it.each(["draft", "auction", "whoami", "trumps", "noughts"] as const)("takes everyone in %s back to the lobby without a result", async (game) => {
+  it.each(["draft", "auction", "whoami", "trumps", "noughts", "clash"] as const)("takes everyone in %s back to the lobby without a result", async (game) => {
     const time = GAMES[game].time.default;
     const p = await setup(["A", "B"], { ...SETTINGS, game, turnSeconds: time });
     await expect(p.act("u0", { type: "stop" })).rejects.toThrow(/already over/);

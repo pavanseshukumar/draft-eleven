@@ -25,7 +25,7 @@ const RESUME = "flex min-h-11 items-center gap-1 rounded-full bg-tint pr-3 pl-4 
 export function Home({ formats }: { formats: Format[] }) {
   const { account } = useAccount();
   const { match, room, rooms } = savesFor(account.uid);
-  const saved = [useDeviceStore(match.draft), useDeviceStore(match.trumps), useDeviceStore(match.noughts)];
+  const saved = [useDeviceStore(match.draft), useDeviceStore(match.trumps), useDeviceStore(match.noughts), useDeviceStore(match.clash)];
   const unfinished = saved.filter((m): m is Match => m?.session.status === "in-progress");
   const lastRoom = useDeviceStore(room);
   const listed = useDeviceStore(rooms) ?? [];
@@ -61,33 +61,29 @@ export function Home({ formats }: { formats: Format[] }) {
       )}
       <section>
         <h2 className="mb-2 text-lg">New match</h2>
-        {/* One wide and four small on a phone, then two over three. */}
-        <ul className="grid grid-cols-2 gap-2 md:grid-cols-6 md:gap-3">
-          {GAME_IDS.map((id, i) => <GameTile key={id} game={id} size={i === 0 ? "wide" : i === 1 ? "wide on large screens" : "small"} />)}
+        {/* Two across on a phone, then three. */}
+        <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3">
+          {GAME_IDS.map((id) => <GameTile key={id} game={id} />)}
         </ul>
       </section>
     </AppScreen>
   );
 }
 
-function GameTile({ game, size }: { game: GameId; size: "wide" | "wide on large screens" | "small" }) {
+function GameTile({ game }: { game: GameId }) {
   const { name, short } = GAMES[game];
   return (
-    <li data-side={gameSide(game)} className={cn("min-w-0 text-ink", size === "wide" && "col-span-2", size === "small" ? "md:col-span-2" : "md:col-span-3")}>
+    <li data-side={gameSide(game)} className="min-w-0 text-ink">
       <Link
         href={`/play/${game}`}
-        className={cn(
-          "relative flex h-full gap-2.5 rounded-3xl bg-tint p-4 transition duration-150 hover:bg-bright active:scale-[0.98] md:p-5",
-          size === "wide" ? "flex-row-reverse items-center" : "flex-col",
-          size === "wide on large screens" && "md:flex-row-reverse md:items-center",
-        )}
+        className="relative flex h-full flex-col gap-2.5 rounded-3xl bg-tint p-4 transition duration-150 hover:bg-bright active:scale-[0.98] md:p-5"
       >
-        <GameArt game={game} className={cn(size === "wide" ? "size-22" : "size-14 md:size-16", size !== "small" && "md:size-28")} />
+        <GameArt game={game} className="size-14 md:size-16" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-lg leading-tight font-semibold">{name}</span>
           <span className="mt-1 text-sm leading-snug">{short}</span>
-          {/* Beside the picture on a small tile, where it saves a line. */}
-          <span className={cn("text-xs font-medium", size === "wide" ? "mt-2" : "absolute top-4 right-4 w-12 text-right md:top-5 md:right-5", size === "wide on large screens" && "md:static md:mt-2 md:w-auto md:text-left")}>{playersLabel(GAMES[game])}</span>
+          {/* Beside the picture, where it saves a line. */}
+          <span className="absolute top-4 right-4 w-12 text-right text-xs font-medium md:top-5 md:right-5">{playersLabel(GAMES[game])}</span>
         </span>
       </Link>
     </li>

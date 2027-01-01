@@ -1,4 +1,4 @@
-import { AUCTION, NOUGHTS, PARTY, RULES, WHOAMI } from "@/domain/config/game-config";
+import { AUCTION, CLASH, NOUGHTS, PARTY, RULES, WHOAMI } from "@/domain/config/game-config";
 import { GAMES, type GameId } from "@/domain/match/match";
 import { pluralize } from "@/lib/format";
 
@@ -37,7 +37,7 @@ export const RULES_OF: Record<GameId, string[]> = {
     "Each round, everyone is dealt a player with their career numbers.",
     "Whoever is calling names a number from their own card. Then all the cards are turned over.",
     "The best number takes the point: the highest, or the lowest for bowling average and economy.",
-    "You take turns to call, and can call each number only once. Save your good ones.",
+    "You take turns to call. Once you've called a number, you can't call it again until you've used all the others on your card. Save your good ones.",
     "If the best number is shared, nobody gets the point.",
     "Level at the end? Each leader gets one more call in a Super Over.",
     "A dash means there is no fair number for that player. It can't be called and never wins.",
@@ -50,12 +50,23 @@ export const RULES_OF: Record<GameId, string[]> = {
     "A player can be used once in a match. Most who retired before about 2003 aren't in the game.",
     `Three in a row wins. If the grid fills up, or ${NOUGHTS.maxBlankTurns} turns in a row go unanswered, whoever holds more squares wins.`,
   ],
+  clash: [
+    `Everyone is dealt the same number of players as cards: ${CLASH.handOptions.join(", ").replace(/, (\d+)$/, " or $1")}, or any number from ${CLASH.minHand} to ${CLASH.maxHand}.`,
+    "Whoever leads plays any card from their hand and names one of its numbers. Both stay secret.",
+    "Then the others take turns to play a card of their own face down, without knowing the number.",
+    "When every card is down, the cards and the number are shown, and the best number wins the round: the highest, or the lowest for bowling average and economy.",
+    "The lead moves on one player each round. A number can be named as often as you like, but each card is played only once.",
+    "If the best number is shared, nobody wins the round. A dash never wins.",
+    "Most rounds won wins the match. It ends early when nobody can catch the leader.",
+    "Level at the end? The leaders get new cards and lead once each in a Super Over.",
+  ],
 };
 
 const TIMEOUT: Partial<Record<GameId, string>> = {
   draft: "the best player who fits is picked for you",
   trumps: "your card's strongest number is called for you",
   noughts: "you pass",
+  clash: "the card you picked is played, or a strong one if you hadn't picked",
 };
 
 /** What is different when everyone has a phone, for games that can also share one. */

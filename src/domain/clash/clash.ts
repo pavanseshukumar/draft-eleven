@@ -1,0 +1,155 @@
+/**
+ * Card Clash. Everyone is dealt a hand of career cards and plays one of them each round. Whoever leads
+ * plays a card and names a stat in secret, and the others answer in turn with a card of their own.
+ * Then the cards and the stat are shown, and the best number wins the round. The lead moves on one player each
+ * round, and a stat can be named as often as anyone likes: what runs out is the good cards.
+ * Level scores go to a Super Over, with new cards for the players who are level and one lead each.
+ */
+import type { StatCard } from "../cards/cards";
+import type { Format } from "../config/formats";
+import { CLASH } from "../config/game-config";
+import { cleanNames } from "../names";
+import { bestCard, currentRound, shuffledPool, stepAfter, TRUMP_STATS, trumpStat, type NextStep, type TrumpRound, type TrumpStatId } from "../trumps/trumps";
+
+export interface ClashSession {
+  id: string;
+  format: Format;
+  seed: number;
+  createdAt: string;
+  updatedAt: string;
+  status: "in-progress" | "finished";
+  names: string[];
+  handSize: number;
+  /** What each side still holds. */
+  hands: StatCard[][];
+  /** The last one is on the table. `players` are in playing order, and `cards` fills up in that order. */
+  rounds: TrumpRound[];
+  /** Cards nobody was dealt, for a Super Over. */
+  deck: StatCard[];
+}
+
+export class ClashRuleError extends Error {}
+
+export const isHandSize = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= CLASH.minHand && (n as number) <= CLASH.maxHand;
+
+/** One more than they will play, so that even the last round is a choice. */
+const superOverHand = (players: number) => players + 1;
+
+export function createClash(
+  id: string,
+  seed: number,
+  names: string[],
+  cards: StatCard[],
+  now: string,
+  { format, handSize }: { format: Format; handSize: number },
+): ClashSession {
+  const n = names.length;
+  if (n < CLASH.minPlayers || n > CLASH.maxPlayers) throw new ClashRuleError(`Card Clash needs ${CLASH.minPlayers} to ${CLASH.maxPlayers} players.`);
+  if (!isHandSize(handSize)) throw new ClashRuleError(`A hand has ${CLASH.minHand} to ${CLASH.maxHand} cards.`);
+  const deck = shuffledPool(cards, seed);
+  const dealt = n * handSize;
+  if (deck.length < dealt) throw new ClashRuleError("There are not enough players in this format for that many cards.");
+  const players = names.map((_, i) => i);
+  return {
+    id,
+    format,
+    seed,
+    createdAt: now,
+    updatedAt: now,
+    status: "in-progress",
+    names: cleanNames(names),
+    handSize,
+    hands: players.map((i) => deck.slice(i * handSize, (i + 1) * handSize)),
+    rounds: [{ stage: 0, players, caller: 0, cards: [], stat: null, winner: null }],
+    // Kept in the save, so only as many as the longest possible match can use.
+    deck: deck.slice(dealt, dealt + CLASH.maxSuperOvers * n * superOverHand(n)),
+  };
+}
+
+/** True once everyone has played a card and they lie face up. */
+export const roundShown = (s: ClashSession): boolean => {
+  const { cards, players } = currentRound(s);
+  return cards.length === players.length;
+};
+
+/** Who plays the next card of the round on the table. */
+export const sideToPlayCard = (s: ClashSession): number => {
+  const { cards, players } = currentRound(s);
+  return players[cards.length];
+};
+
+/** Plays a card from the hand of whoever is next. `stat` is for the one who leads, and null for everyone else. */
+export function playCard(s: ClashSession, cardId: string, stat: TrumpStatId | null, now: string): ClashSession {
+  const round = currentRound(s);
+  if (s.status !== "in-progress") throw new ClashRuleError("This match is over.");
+  if (roundShown(s)) throw new ClashRuleError("Everyone has played a card this round.");
+  const side = sideToPlayCard(s);
+  const card = s.hands[side].find((c) => c.id === cardId);
+  if (!card) throw new ClashRuleError("That card isn't in your hand.");
+  if (round.stat && stat) throw new ClashRuleError("The number for this round has been named.");
+  const called = round.stat ?? stat;
+  if (!called) throw new ClashRuleError("Choose a number first.");
+  if (!round.stat && trumpStat(called).value(card) === null) throw new ClashRuleError("That card has no record for this number.");
+  const cards = [...round.cards, card];
+  const best = cards.length === round.players.length ? bestCard(cards, called) : null;
+  return {
+    ...s,
+    updatedAt: now,
+    hands: s.hands.map((hand, i) => (i === side ? hand.filter((c) => c !== card) : hand)),
+    rounds: [...s.rounds.slice(0, -1), { ...round, stat: called, cards, winner: best === null ? null : round.players[best] }],
+  };
+}
+
+/** What follows the round on the table once its cards are up. Players come in playing order. */
+export function nextClash(s: ClashSession): NextStep {
+  const { stage, players } = currentRound(s);
+  const length = stage === 0 ? s.handSize : players.length;
+  const next = stepAfter(s, length, (leaders) => stage < CLASH.maxSuperOvers && s.deck.length >= leaders * superOverHand(leaders));
+  if (next.kind === "finish" || next.stage > stage) return next;
+  const [first, ...rest] = players;
+  return { ...next, players: [...rest, first], caller: rest[0] };
+}
+
+/** Clears the table for the next round, or ends the match. */
+export function advanceClash(s: ClashSession, now: string): ClashSession {
+  if (s.status !== "in-progress") throw new ClashRuleError("This match is over.");
+  if (!roundShown(s)) throw new ClashRuleError("Not everyone has played a card yet.");
+  const next = nextClash(s);
+  // Cards that are left are never needed again.
+  if (next.kind === "finish") return { ...s, updatedAt: now, status: "finished", hands: s.hands.map(() => []), deck: [] };
+  const { stage, players, caller } = next;
+  const rounds = [...s.rounds, { stage, players, caller, cards: [], stat: null, winner: null }];
+  if (stage === currentRound(s).stage) return { ...s, updatedAt: now, rounds };
+  const size = superOverHand(players.length);
+  return {
+    ...s,
+    updatedAt: now,
+    rounds,
+    hands: s.hands.map((_, side) => {
+      const i = players.indexOf(side);
+      return i < 0 ? [] : s.deck.slice(i * size, (i + 1) * size);
+    }),
+    deck: s.deck.slice(players.length * size),
+  };
+}
+
+/**
+ * A sound play for someone who ran out of time, going by how many of the undealt cards each number beats.
+ * Whoever leads gets their best number. The others get their best card all round, since they can't know the number.
+ */
+export function bestPlay(s: ClashSession): { cardId: string; stat: TrumpStatId | null } {
+  const leading = currentRound(s).stat === null;
+  const plays = s.hands[sideToPlayCard(s)].flatMap((card) => {
+    const stats = TRUMP_STATS.filter((stat) => stat.value(card) !== null).map(({ id, value, better }) => {
+      const own = value(card)!;
+      const beaten = s.deck.filter((c) => {
+        const other = value(c);
+        return other === null || (better === "high" ? own > other : own < other);
+      }).length;
+      return { cardId: card.id, stat: id as TrumpStatId | null, beaten };
+    });
+    return leading ? stats : [{ cardId: card.id, stat: null, beaten: stats.reduce((sum, x) => sum + x.beaten, 0) }];
+  });
+  const { cardId, stat } = plays.reduce((a, b) => (b.beaten > a.beaten ? b : a));
+  return { cardId, stat };
+}

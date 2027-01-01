@@ -6,16 +6,17 @@
  * same room. Two people acting at once compete for the same number, so only one of them succeeds.
  */
 import { closeAuction, confirmXi, createAuction, dropOut, finishAuction, hammer, isBid, movePlayer, openLot, placeBid, type AuctionSession } from "../auction/auction";
+import { advanceClash, createClash, isHandSize, playCard, roundShown, type ClashSession } from "../clash/clash";
 import { groupPlayers, type CardPlayer, type CardSet } from "../cards/cards";
 import { COLORS, freeColor, isColor } from "../colors";
 import { isFormat, type Format } from "../config/formats";
-import { AUCTION, PARTY, TRUMPS, WHOAMI } from "../config/game-config";
+import { AUCTION, CLASH, PARTY, WHOAMI } from "../config/game-config";
 import { pendingRoll, type RolledTeam } from "../draft/draft";
 import { activeSide, createDuel, duelRecordRoll, duelSelect, duelSkip, type DuelSession } from "../duel/duel";
 import { cardsShown, GAMES, isGame, sideOnClock, type GameId, type Match } from "../match/match";
 import { cleanName } from "../names";
 import { answer, createNoughts, pass, type NoughtsSession } from "../noughts/noughts";
-import { advance, callStat, createTrumps, currentRound, TRUMP_STATS, type TrumpSession, type TrumpStatId } from "../trumps/trumps";
+import { advance, callStat, createTrumps, currentRound, isCalls, TRUMP_STATS, type TrumpSession, type TrumpStatId } from "../trumps/trumps";
 import type { SeasonPlayer } from "../types";
 import { addClue, buzz, createWho, finishWho, guess, openRound, reveal, whoPhase, whoRound, type Mystery, type WhoSession } from "../whoami/whoami";
 
@@ -30,6 +31,8 @@ export interface PartySettings {
   callsEach: number;
   /** Who Am I? only. */
   rounds: number;
+  /** Card Clash only: the cards each player is dealt. */
+  handSize: number;
 }
 
 export interface PartySeat {
@@ -65,7 +68,10 @@ export type PartyMove =
   | { type: "skip"; auto?: boolean }
   // Trump Cards
   | { type: "call"; stat: TrumpStatId; auto?: boolean }
+  /** Also turns to the next round of Card Clash. */
   | { type: "next" }
+  // Card Clash. Only whoever leads the round names a stat.
+  | { type: "play"; cardId: string; stat: TrumpStatId | null; auto?: boolean }
   // Noughts & Crosses
   | { type: "answer"; cell: number; playerId: string }
   | { type: "pass"; auto?: boolean }
@@ -129,6 +135,7 @@ export type PartyAction =
   | { type: "roll" | "reroll" | "skip" | "next" | "pass" | "timeout"; turn: string }
   | { type: "pick"; turn: string; playerKey: string; positionId: string }
   | { type: "call"; turn: string; stat: TrumpStatId }
+  | { type: "play"; turn: string; cardId: string; stat: TrumpStatId | null }
   | { type: "answer"; turn: string; cell: number; playerId: string }
   | { type: "buzz"; turn: string }
   | { type: "drop"; turn: string }
@@ -140,7 +147,7 @@ export type PartyAction =
 
 export function parseAction(raw: unknown): PartyAction | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { type, turn, name, playerKey, positionId, stat, cell, playerId, color, settings, amount, to } = raw as Record<string, unknown>;
+  const { type, turn, name, playerKey, positionId, stat, cell, playerId, color, settings, amount, to, cardId } = raw as Record<string, unknown>;
   if (type === "start" || type === "leave" || type === "back" || type === "lobby" || type === "stop" || type === "pause" || type === "resume") return { type };
   if (type === "join") return typeof name === "string" ? { type, name } : null;
   if (type === "color") return isColor(color) ? { type, color } : null;
@@ -171,6 +178,10 @@ export function parseAction(raw: unknown): PartyAction | null {
       const known = TRUMP_STATS.find((s) => s.id === stat);
       return known ? { type, turn, stat: known.id } : null;
     }
+    case "play": {
+      const known = TRUMP_STATS.find((s) => s.id === stat);
+      return typeof cardId === "string" && (known || stat === null) ? { type, turn, cardId, stat: known?.id ?? null } : null;
+    }
     case "answer":
       return typeof playerId === "string" && Number.isInteger(cell) && (cell as number) >= 0 && (cell as number) < 9
         ? { type, turn, cell: cell as number, playerId }
@@ -196,13 +207,14 @@ export function parseCode(raw: string): string | null {
 
 export function parseSettings(raw: unknown): PartySettings | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { game, format, hideRatings, turnSeconds, callsEach, rounds: rawRounds } = raw as Record<string, unknown>;
+  const { game, format, hideRatings, turnSeconds, callsEach, rounds: rawRounds, handSize: rawHand } = raw as Record<string, unknown>;
   if (!isGame(game) || !isFormat(format) || typeof hideRatings !== "boolean") return null;
   const seconds = GAMES[game].time.options.find((s) => s === turnSeconds);
   // Rooms opened before Who Am I? existed don't say.
   const rounds = WHOAMI.roundOptions.find((n) => n === (rawRounds ?? WHOAMI.defaultRounds));
-  const calls = TRUMPS.callOptions.find((n) => n === callsEach);
-  return seconds && calls && rounds ? { game, format, hideRatings, turnSeconds: seconds, callsEach: calls, rounds } : null;
+  // The same goes for Card Clash.
+  const handSize = rawHand ?? CLASH.defaultHand;
+  return seconds && rounds && isCalls(callsEach) && isHandSize(handSize) ? { game, format, hideRatings, turnSeconds: seconds, callsEach, rounds, handSize } : null;
 }
 
 export const seatOf = (room: PartyRoom, id: string | null) => room.seats.find((s) => s.id === id) ?? null;
@@ -283,6 +295,7 @@ export function turnKey(room: PartyRoom): string | null {
     return `${matches}:${match.session.rounds.length}:${round?.clues.length}:${round?.wrong.length}:${whoPhase(match.session)}`;
   }
   if (match.game === "trumps") return `${matches}:${match.session.rounds.length}:${currentRound(match.session).stat ? "shown" : "call"}`;
+  if (match.game === "clash") return `${matches}:${match.session.rounds.length}:${roundShown(match.session) ? "shown" : currentRound(match.session).cards.length}`;
   return `${matches}:${match.session.turns.length}:${match.session.sides[activeSide(match.session)!].draft.rolls.length}`;
 }
 
@@ -306,6 +319,10 @@ const draftOf = (room: PartyRoom): DuelSession => {
 };
 const trumpsOf = (room: PartyRoom): TrumpSession => {
   if (room.match?.game !== "trumps") throw new PartyRuleError(WRONG_GAME);
+  return room.match.session;
+};
+const clashOf = (room: PartyRoom): ClashSession => {
+  if (room.match?.game !== "clash") throw new PartyRuleError(WRONG_GAME);
   return room.match.session;
 };
 const noughtsOf = (room: PartyRoom): NoughtsSession => {
@@ -378,12 +395,13 @@ function freeName(room: PartyRoom, raw: string): string {
 }
 
 function startMatch(room: PartyRoom, id: string, seed: number, names: string[], at: string, cards: CardSource): Match {
-  const { game, format, hideRatings, callsEach, rounds, turnSeconds } = room.settings;
+  const { game, format, hideRatings, callsEach, rounds, handSize, turnSeconds } = room.settings;
   // The server draws every roll and records it, so a draft never uses its seed.
   if (game === "draft") return { game, session: createDuel(id, 0, names, at, { format, hideRatings }) };
   if (game === "auction") return { game, session: createAuction(id, names, at, { format }) };
   if (game === "whoami") return { game, session: createWho(id, names, at, { format, rounds, clueSeconds: turnSeconds }) };
   if (game === "trumps") return { game, session: createTrumps(id, seed, names, cardsOf(room, cards).cards, at, { format, callsEach }) };
+  if (game === "clash") return { game, session: createClash(id, seed, names, cardsOf(room, cards).cards, at, { format, handSize }) };
   return { game, session: createNoughts(id, seed, names, cardsOf(room, cards), at, format) };
 }
 
@@ -471,7 +489,10 @@ export function applyMove(room: PartyRoom, move: PartyMove, at: string, cards: C
       return beginTurn(draft(duelSkip(draftOf(room), [], at)), at);
     case "call":
       return beginTurn({ ...room, match: { game: "trumps", session: callStat(trumpsOf(room), move.stat, at) } }, at);
+    case "play":
+      return beginTurn({ ...room, match: { game: "clash", session: playCard(clashOf(room), move.cardId, move.stat, at) } }, at);
     case "next":
+      if (room.match?.game === "clash") return beginTurn({ ...room, match: { game: "clash", session: advanceClash(room.match.session, at) } }, at);
       return beginTurn({ ...room, match: { game: "trumps", session: advance(trumpsOf(room), at) } }, at);
     case "answer": {
       const session = answer(noughtsOf(room), move.cell, personIn(cardsOf(room, cards), move.playerId), at);

@@ -10,7 +10,7 @@ import { Choice, FormError } from "@/components/ui/field";
 import { RowText, TAP_ROW } from "@/components/ui/row";
 import { Sheet } from "@/components/ui/sheet";
 import { FORMATS, type Format } from "@/domain/config/formats";
-import { PARTY, TRUMPS, WHOAMI } from "@/domain/config/game-config";
+import { CLASH, PARTY, TRUMPS, WHOAMI } from "@/domain/config/game-config";
 import { GAME_IDS, GAMES, playersLabel, type GameId } from "@/domain/match/match";
 import { openRoom } from "@/persistence/party-api";
 import { savesFor } from "@/persistence/saves";
@@ -30,7 +30,7 @@ export function PartySheet({ formats, onClose }: { formats: Format[]; onClose: (
     try {
       // Games where everyone plays at once have a pace of their own.
       const { time, partyOnly } = GAMES[game];
-      const code = await openRoom({ game, format, turnSeconds: partyOnly ? time.default : turnSeconds, hideRatings: false, callsEach: TRUMPS.callOptions[1], rounds: WHOAMI.defaultRounds }, account.name);
+      const code = await openRoom({ game, format, turnSeconds: partyOnly ? time.default : turnSeconds, hideRatings: false, callsEach: TRUMPS.defaultCalls, rounds: WHOAMI.defaultRounds, handSize: CLASH.defaultHand }, account.name);
       savesFor(account.uid).room.set(code);
       // The sheet stays up until the room is there, and is closed for coming back.
       startTransition(() => {

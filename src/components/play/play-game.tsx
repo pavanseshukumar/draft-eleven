@@ -5,20 +5,22 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAccount } from "@/components/auth/auth-provider";
+import { ClashTable } from "@/components/clash/clash-table";
 import { DraftTable, rollKey } from "@/components/draft/draft-table";
 import { Skeleton } from "@/components/layout/screen";
 import { NoughtsTable } from "@/components/noughts/noughts-table";
 import { TrumpTable } from "@/components/trumps/trump-table";
 import { Button } from "@/components/ui/button";
 import { SideColors } from "@/components/ui/side-colors";
+import { advanceClash, createClash, playCard, roundShown, type ClashSession } from "@/domain/clash/clash";
 import { freeColor } from "@/domain/colors";
 import type { Format } from "@/domain/config/formats";
-import { POSITIONS, TRUMPS, VERSUS, WHOAMI } from "@/domain/config/game-config";
+import { CLASH, POSITIONS, TRUMPS, VERSUS, WHOAMI } from "@/domain/config/game-config";
 import { createDuel, duelReroll, duelRoll, duelSelect, duelSkip, type DuelSession } from "@/domain/duel/duel";
 import { GAMES, historyEntry, sideNames, sideOnClock, type GameId, type Match } from "@/domain/match/match";
 import { answer, createNoughts, pass, type NoughtsSession } from "@/domain/noughts/noughts";
 import { randomSeed } from "@/domain/rng";
-import { advance, callStat, createTrumps, type TrumpSession } from "@/domain/trumps/trumps";
+import { advance, callStat, createTrumps, currentRound, type TrumpSession } from "@/domain/trumps/trumps";
 import type { RollOptions } from "@/domain/types";
 import { useMatchSounds, useSoundUnlock } from "@/lib/sound";
 import { useDeviceStore } from "@/persistence/device-store";
@@ -51,16 +53,18 @@ const setupOf = (m: Match, blank: SetupValues): SetupValues => ({
   colors: withSpares(m.colors ?? ANY_COLORS.slice(0, sideNames(m).length)),
   ...(m.game === "draft" ? { hideRatings: m.session.hideRatings ?? false } : {}),
   ...(m.game === "trumps" ? { callsEach: m.session.callsEach } : {}),
+  ...(m.game === "clash" ? { handSize: m.session.handSize } : {}),
 });
 
 const rotated = <T,>([first, ...rest]: T[]): T[] => [...rest, first];
 
-async function newMatch(game: GameId, { format, names, hideRatings, callsEach }: SetupValues): Promise<Match> {
+async function newMatch(game: GameId, { format, names, hideRatings, callsEach, handSize }: SetupValues): Promise<Match> {
   const id = crypto.randomUUID();
   if (game === "draft") return { game, session: createDuel(id, randomSeed(), names, now(), { format, hideRatings }) };
   const set = await loadCardSet(format);
   if (game === "trumps") return { game, session: createTrumps(id, randomSeed(), names, set.cards, now(), { format, callsEach }) };
   if (game === "noughts") return { game, session: createNoughts(id, randomSeed(), names, set, now(), format) };
+  if (game === "clash") return { game, session: createClash(id, randomSeed(), names, set.cards, now(), { format, handSize }) };
   throw new Error("This game needs a phone each.");
 }
 
@@ -77,6 +81,8 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
   const [animateKey, setAnimateKey] = useState<string | null>(null);
   /** The side about to take the phone, until they say they have it. */
   const [handoff, setHandoff] = useState<number | null>(null);
+  /** Card Clash: the turn whose player has said they have the phone. Until then no hand is shown, not even after a reload. */
+  const [holding, setHolding] = useState<string | null>(null);
 
   if (match === undefined) return <Skeleton />;
 
@@ -87,15 +93,16 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
     names: [account.name],
     colors: ANY_COLORS,
     hideRatings: false,
-    callsEach: TRUMPS.callOptions[1],
+    callsEach: TRUMPS.defaultCalls,
     rounds: WHOAMI.defaultRounds,
+    handSize: CLASH.defaultHand,
     turnSeconds: GAMES[game].time.default,
   };
 
   const start = async (values: SetupValues) => {
     if (values.mode === "party") {
-      const { format, hideRatings, callsEach, rounds, turnSeconds } = values;
-      const code = await openRoom({ game, format, hideRatings, callsEach, rounds, turnSeconds }, account.name);
+      const { format, hideRatings, callsEach, rounds, handSize, turnSeconds } = values;
+      const code = await openRoom({ game, format, hideRatings, callsEach, rounds, handSize, turnSeconds }, account.name);
       saves.room.set(code);
       router.push(`/party/${code}`);
       return;
@@ -168,6 +175,24 @@ export function PlayGame({ game, options }: { game: GameId; options: Partial<Rec
   if (match.game === "noughts") {
     const play = (f: (s: NoughtsSession) => NoughtsSession) => move(() => ({ game: "noughts", session: f(match.session) }));
     return <SideColors value={match.colors ?? null}><NoughtsTable match={match.session} seat={seat} onAnswer={(cell, player) => play((s) => answer(s, cell, player, now()))} onPass={() => play((s) => pass(s, now()))} /></SideColors>;
+  }
+
+  if (match.game === "clash") {
+    const session = match.session;
+    const round = currentRound(session);
+    const turn = `${session.id}:${session.rounds.length}:${round.cards.length}`;
+    const play = (f: (s: ClashSession) => ClashSession) => {
+      if (move(() => ({ game: "clash", session: f(session) }))) window.scrollTo({ top: 0 });
+    };
+    return (
+      <SideColors value={match.colors ?? null}>
+        {roundShown(session) || holding === turn ? (
+          <ClashTable match={session} seat={seat} onPlay={(cardId, named) => play((s) => playCard(s, cardId, named, now()))} onNext={() => play((s) => advanceClash(s, now()))} />
+        ) : (
+          <PassPhone key={turn} side={side} name={session.names[side]} note={round.stat ? `${session.names[round.caller]} has named a number. Answer with a card.` : "You lead this round"} onReady={() => setHolding(turn)} />
+        )}
+      </SideColors>
+    );
   }
 
   // The other games need a phone each, so none is ever kept here.
